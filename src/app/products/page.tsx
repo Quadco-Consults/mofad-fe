@@ -335,7 +335,7 @@ export default function ProductsPage() {
       subcategory: product.subcategory || '',
       brand: product.brand || '',
       code: product.code || '',
-      package_size: product.package_size,
+      package_size: product.package_size as ProductFormData['package_size'],
       unit_of_measure: product.unit_of_measure,
       cost_price: product.cost_price,
       direct_sales_price: (product as any).bulk_selling_price || 0,
@@ -498,11 +498,7 @@ export default function ProductsPage() {
         <ProductTypeTabs
           activeTab={productTypeTab}
           onTabChange={handleProductTypeTabChange}
-          counts={{
-            all: totalCount,
-            lubricants: products.filter(p => !filterCategories.includes(p.category)).length,
-            filters: products.filter(p => p.category === 'filter').length,
-          }}
+          totalCount={totalCount}
         />
 
         {/* Filters */}

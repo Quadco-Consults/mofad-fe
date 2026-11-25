@@ -358,7 +358,8 @@ export default function CustomerDetailPage() {
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-gray-600">Current Balance</span>
-                  <span className={`font-semibold text-lg ${customer.current_balance > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                  {/* Negative balance = customer owes the company */}
+                  <span className={`font-semibold text-lg ${customer.current_balance < 0 ? 'text-red-600' : 'text-green-600'}`}>
                     {formatCurrency(customer.current_balance)}
                   </span>
                 </div>
@@ -373,7 +374,7 @@ export default function CustomerDetailPage() {
                   <div className="flex justify-between">
                     <span className="text-gray-600">Available Credit</span>
                     <span className="font-medium text-green-600">
-                      {formatCurrency(customer.credit_limit - customer.current_balance)}
+                      {formatCurrency(Math.max(0, customer.credit_limit - Math.max(0, -customer.current_balance)))}
                     </span>
                   </div>
                   <div className="flex justify-between">

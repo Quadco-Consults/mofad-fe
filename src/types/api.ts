@@ -151,6 +151,8 @@ export interface Product {
   api_grade?: string | null
   sae_grade?: string | null
   package_sizes?: any[]
+  /** Frontend-only: set by the products page when it splits package_sizes into one row per size. */
+  package_size?: number | string | null
   bulk_size?: string | null
   retail_size?: string | null
   unit_of_measure: 'liters' | 'gallons' | 'kilograms' | 'pieces' | 'meters' | 'hours'

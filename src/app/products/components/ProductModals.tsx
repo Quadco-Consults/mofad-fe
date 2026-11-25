@@ -36,7 +36,7 @@ export function ProductModals({
         cancelText="Cancel"
         variant="danger"
         onConfirm={onDeleteConfirm}
-        onCancel={onDeleteCancel}
+        onClose={onDeleteCancel}
         isLoading={isDeleting}
       />
 
@@ -51,7 +51,7 @@ export function ProductModals({
         cancelText="Cancel"
         variant="danger"
         onConfirm={onBulkDeleteConfirm}
-        onCancel={onBulkDeleteCancel}
+        onClose={onBulkDeleteCancel}
         isLoading={isBulkDeleting}
       />
     </>
