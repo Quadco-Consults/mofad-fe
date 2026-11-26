@@ -221,7 +221,7 @@ export default function Dashboard() {
                   color=""
                   bgColor=""
                   link="/channels/substores"
-                  subtitle="Substore sales"
+                  subtitle="Customer PRFs and substore sales"
                 />
 
                 <MetricCard
