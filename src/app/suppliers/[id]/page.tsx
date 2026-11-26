@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import api from '@/lib/apiClient'
 import {
   ArrowLeft,
@@ -233,8 +234,8 @@ export default function SupplierDetailPage() {
                   <div className="bg-purple-50 p-4 rounded-lg">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-purple-700">Total Value</p>
-                        <p className="text-2xl font-bold text-purple-900">{formatCurrency(totalOrderValue)}</p>
+                        <p className="text-sm font-medium text-purple-700 flex items-center gap-1">Total Value <StatHint /></p>
+                        <p className="text-2xl font-bold text-purple-900"><StatValue value={totalOrderValue} /></p>
                       </div>
                       <DollarSign className="h-8 w-8 text-purple-600" />
                     </div>
@@ -242,8 +243,8 @@ export default function SupplierDetailPage() {
                   <div className="bg-green-50 p-4 rounded-lg">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-green-700">Received Value</p>
-                        <p className="text-2xl font-bold text-green-900">{formatCurrency(totalPaidValue)}</p>
+                        <p className="text-sm font-medium text-green-700 flex items-center gap-1">Received Value <StatHint /></p>
+                        <p className="text-2xl font-bold text-green-900"><StatValue value={totalPaidValue} /></p>
                       </div>
                       <CheckCircle className="h-8 w-8 text-green-600" />
                     </div>
@@ -251,8 +252,8 @@ export default function SupplierDetailPage() {
                   <div className="bg-red-50 p-4 rounded-lg">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-red-700">Pending Value</p>
-                        <p className="text-2xl font-bold text-red-900">{formatCurrency(totalOutstanding)}</p>
+                        <p className="text-sm font-medium text-red-700 flex items-center gap-1">Pending Value <StatHint /></p>
+                        <p className="text-2xl font-bold text-red-900"><StatValue value={totalOutstanding} /></p>
                       </div>
                       <Clock className="h-8 w-8 text-red-600" />
                     </div>

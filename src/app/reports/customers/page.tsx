@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 interface CustomerAnalyticsData {
   summary: {
@@ -317,8 +318,8 @@ function CustomerReportsPage() {
           <div className="mofad-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Avg. Lifetime Value</p>
-                <p className="text-2xl font-bold text-orange-600">{formatCurrency(summary.average_lifetime_value)}</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Avg. Lifetime Value <StatHint /></p>
+                <p className="text-2xl font-bold text-orange-600"><StatValue value={summary.average_lifetime_value} /></p>
               </div>
               <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center">
                 <DollarSign className="h-5 w-5 text-orange-600" />

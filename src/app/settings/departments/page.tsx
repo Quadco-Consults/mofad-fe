@@ -199,48 +199,29 @@ function DepartmentsPage() {
     }
   }
 
-  // Handle bulk actions
-  const handleBulkActivate = async () => {
+  // Bulk actions: one request per selected department (there is no bulk endpoint).
+  // Reports how many failed instead of hiding them.
+  const runBulk = async (label: string, action: (id: number | string) => Promise<unknown>) => {
+    const ids = [...selection.selectedIds]
+    if (!ids.length) return
     setSubmitting(true)
+    setError(null)
     try {
-      // TODO: Implement bulk activate when API is available
-      console.log('Bulk activating departments:', selection.selectedIds)
+      const results = await Promise.allSettled(ids.map((id) => action(id)))
+      const failed = results.filter((r) => r.status === 'rejected').length
+      if (failed) {
+        setError(`Could not ${label} ${failed} of ${ids.length} selected department${ids.length > 1 ? 's' : ''}.`)
+      }
       selection.clearSelection()
       fetchDepartments()
-    } catch (err: any) {
-      setError('Failed to activate selected departments')
     } finally {
       setSubmitting(false)
     }
   }
 
-  const handleBulkDeactivate = async () => {
-    setSubmitting(true)
-    try {
-      // TODO: Implement bulk deactivate when API is available
-      console.log('Bulk deactivating departments:', selection.selectedIds)
-      selection.clearSelection()
-      fetchDepartments()
-    } catch (err: any) {
-      setError('Failed to deactivate selected departments')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const handleBulkDelete = async () => {
-    setSubmitting(true)
-    try {
-      // TODO: Implement bulk delete when API is available
-      console.log('Bulk deleting departments:', selection.selectedIds)
-      selection.clearSelection()
-      fetchDepartments()
-    } catch (err: any) {
-      setError('Failed to delete selected departments')
-    } finally {
-      setSubmitting(false)
-    }
-  }
+  const handleBulkActivate = () => runBulk('activate', (id) => api.activateDepartment(id))
+  const handleBulkDeactivate = () => runBulk('deactivate', (id) => api.deactivateDepartment(id))
+  const handleBulkDelete = () => runBulk('delete', (id) => api.deleteDepartment(id))
 
   return (
     <AppLayout>

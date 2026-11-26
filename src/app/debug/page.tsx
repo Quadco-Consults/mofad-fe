@@ -1,6 +1,16 @@
 'use client'
 
+import { notFound } from 'next/navigation'
+
+// Development-only diagnostics. In production builds this route 404s so the
+// API base URL and environment details are never exposed to end users.
+const IS_DEV = process.env.NODE_ENV !== 'production'
+
 export default function DebugPage() {
+  if (!IS_DEV) {
+    notFound()
+  }
+
   const baseURL = process.env.NEXT_PUBLIC_API_BASE_URL
 
   return (

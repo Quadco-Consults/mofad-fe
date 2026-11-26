@@ -1,43 +1,48 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Search, Package, Building, DollarSign, Calendar, Clock, CheckCircle, AlertTriangle, Star } from 'lucide-react'
+import { ArrowLeft, Search, Package, Building, DollarSign, CheckCircle, AlertTriangle, XCircle } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
+import { Pagination } from '@/components/ui/Pagination'
 import apiClient from '@/lib/apiClient'
-import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { formatCurrency } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
-const getAvailabilityBadge = (status: string) => {
-  const colors: Record<string, string> = {
-    available: 'bg-green-100 text-green-800 border-green-200',
-    low_stock: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-    out_of_stock: 'bg-red-100 text-red-800 border-red-200',
-    discontinued: 'bg-gray-100 text-gray-800 border-gray-200'
+const CATEGORY_LABELS: Record<string, string> = {
+  engine_oil: 'Engine Oils',
+  hydraulic_oil: 'Hydraulic Oils',
+  gear_oil: 'Gear Oils',
+  brake_fluid: 'Brake Fluids',
+  coolant: 'Coolants',
+  grease: 'Greases',
+  filter: 'Filters',
+  additive: 'Additives',
+  other: 'Other',
+}
+
+const getAvailabilityBadge = (product: any) => {
+  if (!product.is_active) {
+    return (
+      <span className="px-2 py-1 rounded-full text-xs font-medium border bg-gray-100 text-gray-800 border-gray-200">Inactive</span>
+    )
   }
-
+  if (product.is_purchasable === false) {
+    return (
+      <span className="px-2 py-1 rounded-full text-xs font-medium border bg-yellow-100 text-yellow-800 border-yellow-200">Not purchasable</span>
+    )
+  }
   return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium border ${colors[status] || 'bg-gray-100 text-gray-800 border-gray-200'}`}>
-      {status.replace('_', ' ').charAt(0).toUpperCase() + status.replace('_', ' ').slice(1)}
-    </span>
+    <span className="px-2 py-1 rounded-full text-xs font-medium border bg-green-100 text-green-800 border-green-200">Active</span>
   )
 }
 
-const getCategoryBadge = (category: string) => {
-  const colors: Record<string, string> = {
-    Fuel: 'bg-blue-100 text-blue-800',
-    Lubricants: 'bg-purple-100 text-purple-800',
-    Additives: 'bg-orange-100 text-orange-800',
-    Services: 'bg-green-100 text-green-800'
-  }
-
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[category] || 'bg-gray-100 text-gray-800'}`}>
-      {category}
-    </span>
-  )
+const marginPercent = (cost: number, price: number): string | null => {
+  if (!(cost > 0) || !(price > 0)) return null
+  return (((price - cost) / cost) * 100).toFixed(1)
 }
 
 export default function SupplierProductsViewPage() {
@@ -45,65 +50,52 @@ export default function SupplierProductsViewPage() {
   const router = useRouter()
   const supplierId = params?.id as string
   const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const pageSize = 20
 
-  // Fetch suppliers to get supplier info
-  const { data: suppliersData } = useQuery({
-    queryKey: ['suppliers'],
-    queryFn: () => apiClient.get('/suppliers')
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [searchTerm])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [debouncedSearch])
+
+  const {
+    data: supplier,
+    isLoading: supplierLoading,
+    error: supplierError,
+  } = useQuery({
+    queryKey: ['supplier', supplierId],
+    queryFn: () => apiClient.getSupplierById(supplierId),
+    enabled: !!supplierId,
   })
 
-  // Fetch supplier products
-  const { data: productsData, isLoading, error } = useQuery({
-    queryKey: ['supplier-products', 'v3'], // Added version to force refresh
-    queryFn: () => apiClient.get('/suppliers/products/'),
-    staleTime: 0, // Disable cache
-    gcTime: 0 // Force fresh data (renamed from cacheTime in v5)
+  // Products whose primary supplier is this supplier (matched by name on the backend,
+  // ignoring case / spacing / punctuation).
+  const {
+    data: productsData,
+    isLoading: productsLoading,
+    error: productsError,
+    refetch,
+  } = useQuery({
+    queryKey: ['supplier-products', supplierId, debouncedSearch, currentPage],
+    queryFn: () => apiClient.get('/products/', {
+      supplier: supplierId,
+      search: debouncedSearch || undefined,
+      page: currentPage,
+      size: pageSize,
+    }),
+    enabled: !!supplierId,
   })
 
-  // Handle both array and paginated responses for suppliers
-  const extractResults = (data: any) => {
-    if (Array.isArray(data)) return data
-    if (data?.results && Array.isArray(data.results)) return data.results
-    return []
-  }
+  const products: any[] = (productsData as any)?.results || (Array.isArray(productsData) ? productsData : [])
+  const totalCount: number = (productsData as any)?.paginator?.count ?? products.length
+  const totalPages: number = (productsData as any)?.paginator?.total_pages || 1
 
-  const suppliers = extractResults(suppliersData)
-  const supplier = suppliers.find((s: any) => s.id === parseInt(supplierId))
-
-  // Filter products for this specific supplier
-  const supplierProducts = Array.isArray(productsData)
-    ? productsData.filter((product: any) => product.supplier_id === parseInt(supplierId))
-    : []
-
-  // Debug logging
-  console.log('Supplier Products Debug:', {
-    supplierId,
-    supplierProductsFound: supplierProducts.length,
-    totalProductsAvailable: Array.isArray(productsData) ? productsData.length : 0
-  })
-
-  // Filter products based on search
-  const filteredProducts = supplierProducts.filter((product: any) => {
-    if (!product) return false
-    const matchesSearch = (product.product_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (product.product_code || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (product.category || '').toLowerCase().includes(searchTerm.toLowerCase())
-    return matchesSearch
-  })
-
-  if (error) {
-    return (
-      <AppLayout>
-        <div className="p-6">
-          <div className="text-center py-12">
-            <p className="text-red-500">Error loading supplier products. Please try again.</p>
-          </div>
-        </div>
-      </AppLayout>
-    )
-  }
-
-  if (isLoading) {
+  if (supplierLoading) {
     return (
       <AppLayout>
         <div className="p-6">
@@ -116,18 +108,18 @@ export default function SupplierProductsViewPage() {
     )
   }
 
-  if (!supplier) {
+  if (supplierError || !supplier) {
     return (
       <AppLayout>
         <div className="p-6">
           <div className="text-center py-12">
             <Building className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-500">Supplier not found.</p>
-            <Button
-              variant="outline"
-              className="mt-4"
-              onClick={() => router.push('/suppliers/products')}
-            >
+            <p className="text-gray-500">
+              {(supplierError as any)?.status === 404 || !supplierError
+                ? 'Supplier not found.'
+                : (supplierError as any)?.message || 'Error loading supplier.'}
+            </p>
+            <Button variant="outline" className="mt-4" onClick={() => router.push('/suppliers/products')}>
               Back to Suppliers
             </Button>
           </div>
@@ -135,6 +127,10 @@ export default function SupplierProductsViewPage() {
       </AppLayout>
     )
   }
+
+  const activeCount = products.filter((p) => p.is_active).length
+  const costs = products.map((p) => Number(p.cost_price) || 0).filter((c) => c > 0)
+  const avgCost = costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : 0
 
   return (
     <AppLayout>
@@ -148,15 +144,11 @@ export default function SupplierProductsViewPage() {
               className="flex items-center gap-2"
             >
               <ArrowLeft className="h-4 w-4" />
-              Back to Suppliers
+              Back
             </Button>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">
-                Products from {supplier.name}
-              </h1>
-              <p className="text-gray-600">
-                All products we purchase from this supplier
-              </p>
+              <h1 className="text-2xl font-bold text-gray-900">Products from {supplier.name}</h1>
+              <p className="text-gray-600">Products whose primary supplier is {supplier.name}</p>
             </div>
           </div>
         </div>
@@ -164,18 +156,18 @@ export default function SupplierProductsViewPage() {
         {/* Supplier Info Card */}
         <Card>
           <CardContent className="p-4">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
               <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
                 <Building className="w-6 h-6 text-primary" />
               </div>
               <div className="flex-1">
                 <h3 className="font-semibold text-gray-900">{supplier.name}</h3>
                 <p className="text-sm text-gray-600">{supplier.contact_person}</p>
-                <p className="text-sm text-gray-500">{supplier.email} • {supplier.phone}</p>
+                <p className="text-sm text-gray-500">{[supplier.email, supplier.phone].filter(Boolean).join(' • ')}</p>
               </div>
-              <div className="text-right">
+              <div className="sm:text-right">
                 <div className="text-sm text-gray-500">Total Products</div>
-                <div className="text-2xl font-bold text-primary">{filteredProducts.length}</div>
+                <div className="text-2xl font-bold text-primary">{totalCount}</div>
               </div>
             </div>
           </CardContent>
@@ -200,15 +192,22 @@ export default function SupplierProductsViewPage() {
         {/* Products Table */}
         <Card>
           <CardContent className="p-0">
-            {filteredProducts.length === 0 ? (
+            {productsLoading ? (
+              <div className="p-12 text-center text-gray-500">Loading products...</div>
+            ) : productsError ? (
+              <div className="p-12 text-center">
+                <AlertTriangle className="w-12 h-12 text-red-400 mx-auto mb-4" />
+                <p className="text-red-500 mb-4">{(productsError as any)?.message || 'Error loading products.'}</p>
+                <Button variant="outline" onClick={() => refetch()}>Retry</Button>
+              </div>
+            ) : products.length === 0 ? (
               <div className="p-12 text-center">
                 <Package className="w-12 h-12 text-gray-400 mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-gray-900 mb-2">No products found</h3>
                 <p className="text-gray-500">
-                  {searchTerm
+                  {debouncedSearch
                     ? 'Try adjusting your search term'
-                    : `No products available from ${supplier.name}`
-                  }
+                    : `No products list ${supplier.name} as their primary supplier`}
                 </p>
               </div>
             ) : (
@@ -218,73 +217,65 @@ export default function SupplierProductsViewPage() {
                     <tr>
                       <th className="text-left py-3 px-4 font-medium text-gray-900">Product</th>
                       <th className="text-left py-3 px-4 font-medium text-gray-900">Category</th>
-                      <th className="text-left py-3 px-4 font-medium text-gray-900">Specifications</th>
-                      <th className="text-right py-3 px-4 font-medium text-gray-900">Supplier Price</th>
-                      <th className="text-right py-3 px-4 font-medium text-gray-900">Market Price</th>
-                      <th className="text-right py-3 px-4 font-medium text-gray-900">MOQ</th>
-                      <th className="text-center py-3 px-4 font-medium text-gray-900">Lead Time</th>
-                      <th className="text-center py-3 px-4 font-medium text-gray-900">Availability</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-900">Pack Sizes</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">Cost Price</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">Bulk Price</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">Retail Price</th>
+                      <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {filteredProducts.map((product: any) => (
-                      <tr key={product.id} className="hover:bg-gray-50">
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                              <Package className="w-4 h-4 text-blue-600" />
-                            </div>
-                            <div>
-                              <div className="font-medium text-gray-900">{product.product_name}</div>
-                              <div className="text-sm text-gray-500">{product.product_code}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          {getCategoryBadge(product.category)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="text-sm text-gray-900">
-                            {product.quality_grade && (
-                              <div className="flex items-center gap-1 mb-1">
-                                <Star className="w-3 h-3 text-yellow-500" />
-                                <span className="font-medium">{product.quality_grade}</span>
+                    {products.map((product: any) => {
+                      const cost = Number(product.cost_price) || 0
+                      const bulk = Number(product.bulk_selling_price) || 0
+                      const retail = Number(product.retail_selling_price) || 0
+                      const bulkMargin = marginPercent(cost, bulk)
+                      return (
+                        <tr
+                          key={product.id}
+                          className="hover:bg-gray-50 cursor-pointer"
+                          onClick={() => router.push(`/products/${product.id}`)}
+                        >
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                                <Package className="w-4 h-4 text-blue-600" />
                               </div>
-                            )}
-                            <div className="text-xs text-gray-500">{product.specifications}</div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="font-semibold text-gray-900">
-                            {formatCurrency(product.supplier_price)}
-                          </div>
-                          <div className="text-xs text-gray-500">per {product.unit_type}</div>
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="font-semibold text-green-600">
-                            {formatCurrency(product.current_market_price)}
-                          </div>
-                          <div className="text-xs text-gray-500">
-                            {((product.current_market_price - product.supplier_price) / product.supplier_price * 100).toFixed(1)}% margin
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="font-medium text-gray-900">
-                            {product.minimum_order_quantity?.toLocaleString()}
-                          </div>
-                          <div className="text-xs text-gray-500">{product.unit_type}</div>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          <div className="flex items-center justify-center gap-1">
-                            <Clock className="w-3 h-3 text-gray-400" />
-                            <span className="text-sm text-gray-900">{product.lead_time_days} days</span>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          {getAvailabilityBadge(product.availability_status)}
-                        </td>
-                      </tr>
-                    ))}
+                              <div>
+                                <div className="font-medium text-gray-900">{product.name}</div>
+                                <div className="text-sm text-gray-500">
+                                  {product.code || '-'}
+                                  {product.supplier_code ? ` • Supplier code ${product.supplier_code}` : ''}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                              {CATEGORY_LABELS[product.category] || product.category || '-'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-sm text-gray-700">
+                            {[
+                              product.bulk_size ? `Bulk ${Number(product.bulk_size)}` : null,
+                              product.retail_size ? `Retail ${Number(product.retail_size)}` : null,
+                            ].filter(Boolean).join(' / ') || '-'}
+                            <div className="text-xs text-gray-500">{product.unit_of_measure}</div>
+                          </td>
+                          <td className="py-3 px-4 text-right font-semibold text-gray-900">
+                            {formatCurrency(cost)}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <div className="font-semibold text-green-600">{formatCurrency(bulk)}</div>
+                            {bulkMargin && <div className="text-xs text-gray-500">{bulkMargin}% margin</div>}
+                          </td>
+                          <td className="py-3 px-4 text-right font-semibold text-gray-900">
+                            {formatCurrency(retail)}
+                          </td>
+                          <td className="py-3 px-4 text-center">{getAvailabilityBadge(product)}</td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -292,58 +283,54 @@ export default function SupplierProductsViewPage() {
           </CardContent>
         </Card>
 
-        {/* Summary Stats */}
-        {filteredProducts.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {!productsLoading && !productsError && totalCount > 0 && (
+          <Card>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalCount={totalCount}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+            />
+          </Card>
+        )}
+
+        {/* Summary Stats (current page) */}
+        {products.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card>
               <CardContent className="p-4">
                 <div className="flex items-center gap-2">
                   <Package className="w-5 h-5 text-blue-600" />
                   <div>
-                    <p className="text-sm text-gray-600">Total Products</p>
-                    <p className="text-xl font-bold text-gray-900">{filteredProducts.length}</p>
+                    <p className="text-sm text-gray-600 flex items-center gap-1">Total Products <StatHint /></p>
+                    <p className="text-xl font-bold text-gray-900"><StatValue value={totalCount} format="number" /></p>
                   </div>
                 </div>
               </CardContent>
             </Card>
-
             <Card>
               <CardContent className="p-4">
                 <div className="flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-green-600" />
+                  {activeCount === products.length ? (
+                    <CheckCircle className="w-5 h-5 text-green-600" />
+                  ) : (
+                    <XCircle className="w-5 h-5 text-yellow-600" />
+                  )}
                   <div>
-                    <p className="text-sm text-gray-600">Available</p>
-                    <p className="text-xl font-bold text-green-600">
-                      {filteredProducts.filter(p => p.availability_status === 'available').length}
-                    </p>
+                    <p className="text-sm text-gray-600 flex items-center gap-1">Active (this page) <StatHint /></p>
+                    <p className="text-xl font-bold text-green-600"><StatValue value={activeCount} format="number" /></p>
                   </div>
                 </div>
               </CardContent>
             </Card>
-
             <Card>
               <CardContent className="p-4">
                 <div className="flex items-center gap-2">
                   <DollarSign className="w-5 h-5 text-primary-600" />
                   <div>
-                    <p className="text-sm text-gray-600">Avg. Supplier Price</p>
-                    <p className="text-xl font-bold text-primary-600">
-                      {formatCurrency(filteredProducts.reduce((sum, p) => sum + p.supplier_price, 0) / filteredProducts.length)}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-orange-600" />
-                  <div>
-                    <p className="text-sm text-gray-600">Avg. Lead Time</p>
-                    <p className="text-xl font-bold text-orange-600">
-                      {Math.round(filteredProducts.reduce((sum, p) => sum + p.lead_time_days, 0) / filteredProducts.length)} days
-                    </p>
+                    <p className="text-sm text-gray-600 flex items-center gap-1">Avg. Cost Price (this page) <StatHint /></p>
+                    <p className="text-xl font-bold text-primary-600"><StatValue value={avgCost} /></p>
                   </div>
                 </div>
               </CardContent>

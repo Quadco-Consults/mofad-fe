@@ -1,10 +1,13 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { useToast } from '@/components/ui/Toast'
+import { OrderDocumentModal } from './OrderDocumentModal'
 import {
   Package,
   TrendingDown,
@@ -45,14 +48,6 @@ interface StoreKeeperItem {
   actions: string[]
 }
 
-interface Product {
-  id: string
-  code: string
-  name: string
-  quantity: number
-  description?: string
-}
-
 interface ProductSelection {
   productId: string
   productCode: string
@@ -63,18 +58,18 @@ interface ProductSelection {
 }
 
 const StorekeeperPage = () => {
+  const router = useRouter()
   const queryClient = useQueryClient()
+  const { addToast } = useToast()
   const [activeTab, setActiveTab] = useState<'issue' | 'receive'>('issue')
   const [searchTerm, setSearchTerm] = useState('')
   const [timeFilter, setTimeFilter] = useState('Last 30 days')
   const [filterBy, setFilterBy] = useState('Filter by')
 
   // Modal states
-  const [showIssueGoodsModal, setShowIssueGoodsModal] = useState(false)
   const [showReceiveGoodsModal, setShowReceiveGoodsModal] = useState(false)
-  const [showProductSelectionModal, setShowProductSelectionModal] = useState(false)
-  const [showInvoiceModal, setShowInvoiceModal] = useState(false)
-  const [showWaybillModal, setShowWaybillModal] = useState(false)
+  // Invoice / waybill preview for the selected PRF (issue tab) or PRO (receive tab)
+  const [documentView, setDocumentView] = useState<{ source: 'prf' | 'pro'; id: string; kind: 'invoice' | 'waybill' } | null>(null)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
   const [selectedItem, setSelectedItem] = useState<StoreKeeperItem | null>(null)
   const [selectedProducts, setSelectedProducts] = useState<ProductSelection[]>([])
@@ -121,13 +116,13 @@ const StorekeeperPage = () => {
     id: prf.id.toString(),
     invoiceId: prf.prf_number || prf.id.toString(),
     refCode: prf.reference_number || prf.prf_number || '',
-    customerName: prf.department_name || prf.requested_by_name || 'Unknown Department',
-    totalValue: prf.total_amount || 0,
+    customerName: prf.customer_name || prf.department || prf.requested_by_name || '-',
+    totalValue: Number(prf.estimated_total) || 0,
     salesRep: prf.requested_by_name || prf.created_by_name || '',
     issuedStatus: prf.goods_issued ? 'Received' : 'Not Received',
     checkout: prf.goods_issued ? 'INITIATED' : 'Issue Goods',
     approvedBy: prf.approved_by_name || prf.current_approver_name || '',
-    orderDate: prf.created_at || new Date().toISOString(),
+    orderDate: prf.created_at || '',
     actions: prf.goods_issued ? ['view', 'edit'] : ['view', 'issue']
   })
 
@@ -136,13 +131,13 @@ const StorekeeperPage = () => {
     id: pro.id.toString(),
     invoiceId: pro.pro_number || pro.id.toString(),
     refCode: pro.reference_number || pro.pro_number || '',
-    customerName: pro.supplier_name || 'Unknown Supplier',
-    totalValue: pro.total_amount || 0,
+    customerName: pro.supplier || '-',
+    totalValue: Number(pro.total_amount) || 0,
     salesRep: pro.created_by_name || '',
     issuedStatus: pro.delivery_status === 'completed' ? 'Received' : 'Not Received',
     checkout: pro.delivery_status === 'completed' ? 'INITIATED' : 'Receive Goods',
     approvedBy: pro.approved_by_name || '',
-    orderDate: pro.created_at || new Date().toISOString(),
+    orderDate: pro.created_at || '',
     actions: pro.delivery_status === 'completed' ? ['view', 'edit'] : ['view', 'receive']
   })
 
@@ -184,14 +179,6 @@ const StorekeeperPage = () => {
   const isLoading = activeTab === 'issue' ? prfLoading : proLoading
   const error = activeTab === 'issue' ? prfError : proError
 
-  // Sample products data
-  const availableProducts: Product[] = [
-    { id: 'MAG40', code: 'MAG40', name: 'MAGNETEC 10W40-1L', quantity: 100 },
-    { id: 'PET50', code: 'PET50', name: 'PETRONAS 2W 50-4L', quantity: 54 },
-    { id: 'EDG40', code: 'EDG40', name: 'EDGE 5W40-4L', quantity: 60 },
-    { id: 'MAG39', code: 'MAG39', name: 'MAGNETEC 10W30-4L', quantity: 15 }
-  ]
-
   // Helper functions
   const getStatusBadge = (status: string) => {
     if (status === 'Received') {
@@ -230,24 +217,18 @@ const StorekeeperPage = () => {
     setShowReceiveGoodsModal(true)
   }
 
-  const handleIssueGoods = (item: StoreKeeperItem) => {
-    setSelectedItem(item)
-    setShowIssueGoodsModal(true)
-  }
+  const documentSource: 'prf' | 'pro' = activeTab === 'issue' ? 'prf' : 'pro'
 
   const handleViewDetails = (item: StoreKeeperItem) => {
-    setSelectedItem(item)
-    // Open details modal
+    router.push(`/orders/${documentSource}/${item.id}`)
   }
 
   const handleGenerateInvoice = (item: StoreKeeperItem) => {
-    setSelectedItem(item)
-    setShowInvoiceModal(true)
+    setDocumentView({ source: documentSource, id: item.id, kind: 'invoice' })
   }
 
   const handleGenerateWaybill = (item: StoreKeeperItem) => {
-    setSelectedItem(item)
-    setShowWaybillModal(true)
+    setDocumentView({ source: documentSource, id: item.id, kind: 'waybill' })
   }
 
   // Receive goods mutation
@@ -261,13 +242,13 @@ const StorekeeperPage = () => {
       queryClient.invalidateQueries({ queryKey: ['pros-for-receive'] })
     },
     onError: (error: any) => {
-      alert(`Error receiving goods: ${error.message || 'Unknown error'}`)
+      addToast({ type: 'error', title: 'Error receiving goods', message: error?.message || 'Unknown error' })
     }
   })
 
   const handleConfirmReceiveGoods = () => {
     if (!selectedItem || selectedProducts.length === 0) {
-      alert('Please add at least one product with quantity to receive')
+      addToast({ type: 'warning', title: 'Nothing to receive', message: 'Add at least one product with a quantity to receive' })
       return
     }
 
@@ -523,7 +504,7 @@ const StorekeeperPage = () => {
                     {getActionButton(item.checkout, item)}
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-900">{item.approvedBy}</td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{item.orderDate}</td>
+                  <td className="px-4 py-3 text-sm text-gray-500">{item.orderDate ? formatDateTime(item.orderDate) : '-'}</td>
                   <td className="px-4 py-3">
                     <div className="flex space-x-2">
                       <button
@@ -556,16 +537,10 @@ const StorekeeperPage = () => {
           </div>
         )}
 
-        {/* Pagination */}
+        {/* Record count */}
         {!isLoading && !error && currentData.length > 0 && (
-          <div className="mt-6 flex items-center justify-between">
-            <div className="text-sm text-gray-500">
-              Showing {currentData.length} of {activeTab === 'issue' ? (prfData?.total || 0) : (proData?.total || 0)} items
-            </div>
-            <div className="flex space-x-1">
-              <button className="px-3 py-2 text-sm bg-orange-500 text-white rounded">1</button>
-              {/* Add more pagination controls as needed */}
-            </div>
+          <div className="mt-6 text-sm text-gray-500">
+            Showing {currentData.length} of {(activeTab === 'issue' ? (prfData as any)?.paginator?.count : (proData as any)?.paginator?.count) ?? currentData.length} records
           </div>
         )}
 
@@ -783,327 +758,14 @@ const StorekeeperPage = () => {
           </div>
         )}
 
-        {/* Invoice Modal */}
-        {showInvoiceModal && selectedItem && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-lg font-semibold text-gray-900">Invoice ID: #{selectedItem.invoiceId}</h3>
-                <button
-                  onClick={() => setShowInvoiceModal(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <XCircle className="w-6 h-6" />
-                </button>
-              </div>
-
-              {/* Invoice Content */}
-              <div className="bg-white border rounded-lg p-6">
-                {/* Header */}
-                <div className="flex justify-between items-start mb-6">
-                  <div>
-                    <div className="text-2xl font-bold text-orange-600 mb-1">MOFAD</div>
-                    <div className="text-sm text-gray-600">Energy Solutions Limited</div>
-                    <div className="text-sm text-gray-600">45 T.O.S Benson Crescent, Abuja</div>
-                    <div className="text-sm text-gray-600">info@mofadenergysolutions.com</div>
-                    <div className="text-sm text-gray-600">+234 803 3831 3791</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-bold text-orange-600 mb-1">MOFAD</div>
-                    <div className="text-lg font-semibold">Invoice</div>
-                    <div className="text-sm text-gray-600">Save Invoice</div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-8 mb-6">
-                  <div>
-                    <h4 className="font-semibold text-gray-900 mb-2">Bill From:</h4>
-                    <p className="text-gray-700">MOFAD Energy Services</p>
-                    <p className="text-gray-700">45 T.O.S Benson Crescent, Abuja</p>
-                    <p className="text-gray-700">info@mofadenergysolutions.com</p>
-                    <p className="text-gray-700">+234 803 3831 3791</p>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-gray-900 mb-2">Bill To:</h4>
-                    <p className="text-gray-700">ABM TECH LIMITED</p>
-                    <p className="text-gray-700">Magaji Hills Abuja</p>
-                  </div>
-                </div>
-
-                {/* Invoice Details */}
-                <div className="grid grid-cols-4 gap-4 mb-6 text-sm">
-                  <div>
-                    <span className="text-gray-500">Invoice ID:</span>
-                    <div className="font-medium">{selectedItem.invoiceId}</div>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Date Issue:</span>
-                    <div className="font-medium">2024-05-31 07:06:44</div>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Product Code:</span>
-                    <div className="font-medium">MAG40</div>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Description:</span>
-                    <div className="font-medium">MAGNETEC 10W40-1L</div>
-                  </div>
-                </div>
-
-                {/* Items Table */}
-                <div className="mb-6">
-                  <table className="w-full border">
-                    <thead>
-                      <tr className="bg-gray-50">
-                        <th className="border p-3 text-left text-sm font-semibold">Product Code</th>
-                        <th className="border p-3 text-left text-sm font-semibold">Description</th>
-                        <th className="border p-3 text-left text-sm font-semibold">Price/Unit</th>
-                        <th className="border p-3 text-right text-sm font-semibold">Quantity</th>
-                        <th className="border p-3 text-right text-sm font-semibold">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td className="border p-3">MAG40</td>
-                        <td className="border p-3">MAGNETEC 10W40-1L</td>
-                        <td className="border p-3">₦2,813.56</td>
-                        <td className="border p-3 text-right">100</td>
-                        <td className="border p-3 text-right">₦281,356.00</td>
-                      </tr>
-                      <tr>
-                        <td className="border p-3">PET50</td>
-                        <td className="border p-3">PETRONAS 2W 50-4L</td>
-                        <td className="border p-3">₦5,000.00</td>
-                        <td className="border p-3 text-right">48</td>
-                        <td className="border p-3 text-right">₦240,000.00</td>
-                      </tr>
-                      <tr>
-                        <td className="border p-3">EDG40</td>
-                        <td className="border p-3">EDGE 5W40-4L</td>
-                        <td className="border p-3">₦2,000.00</td>
-                        <td className="border p-3 text-right">20</td>
-                        <td className="border p-3 text-right">₦40,000.00</td>
-                      </tr>
-                      <tr>
-                        <td className="border p-3">MAG39</td>
-                        <td className="border p-3">MAGNETEC 10W30-4L</td>
-                        <td className="border p-3">₦1,000.00</td>
-                        <td className="border p-3 text-right">70</td>
-                        <td className="border p-3 text-right">₦70,000.00</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Totals */}
-                <div className="flex justify-end mb-6">
-                  <div className="w-64">
-                    <div className="flex justify-between py-2">
-                      <span>Subtotal:</span>
-                      <span>₦1,014,156.00</span>
-                    </div>
-                    <div className="flex justify-between py-2 border-t font-semibold">
-                      <span>Invoice Total:</span>
-                      <span>₦1,014,156.00</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Supervisor */}
-                <div className="text-center text-sm text-gray-600 mb-6">
-                  <p><strong>SUPERVISOR APPROVAL: Abubakar Abdullahi</strong></p>
-                  <p>Thanks for doing business with us</p>
-                </div>
-
-                {/* Action Buttons */}
-                <div className="flex justify-center space-x-4">
-                  <button className="px-6 py-2 bg-orange-500 text-white rounded hover:bg-orange-600">
-                    <Download className="w-4 h-4 inline mr-2" />
-                    Download Invoice
-                  </button>
-                  <button className="px-6 py-2 bg-green-600 text-white rounded hover:bg-green-700">
-                    <Printer className="w-4 h-4 inline mr-2" />
-                    Download Invoice
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Waybill Modal */}
-        {showWaybillModal && selectedItem && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-lg font-semibold text-gray-900">Waybill ID: #{selectedItem.invoiceId}</h3>
-                <button
-                  onClick={() => setShowWaybillModal(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <XCircle className="w-6 h-6" />
-                </button>
-              </div>
-
-              {/* Waybill Content */}
-              <div className="bg-white border rounded-lg p-6">
-                {/* Header */}
-                <div className="flex justify-between items-start mb-6">
-                  <div>
-                    <div className="text-2xl font-bold text-orange-600 mb-1">MOFAD</div>
-                    <div className="text-sm text-gray-600">Energy Solutions Limited</div>
-                    <div className="text-sm text-gray-600">45 T.O.S Benson Crescent, Abuja</div>
-                    <div className="text-sm text-gray-600">info@mofadenergysolutions.com</div>
-                    <div className="text-sm text-gray-600">+234 803 3831 3791</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-bold text-orange-600 mb-1">MOFAD</div>
-                    <div className="text-lg font-semibold">Waybill</div>
-                    <div className="text-sm text-gray-600">Delivery Waybill</div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-8 mb-6">
-                  <div>
-                    <h4 className="font-semibold text-gray-900 mb-2">Goods From:</h4>
-                    <p className="text-gray-700">MOFAD Energy Services</p>
-                    <p className="text-gray-700">45 T.O.S Benson Crescent, Abuja</p>
-                    <p className="text-gray-700">info@mofadenergysolutions.com</p>
-                    <p className="text-gray-700">+234 803 3831 3791</p>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-gray-900 mb-2">Delivery To:</h4>
-                    <p className="text-gray-700">ABM TECH LIMITED</p>
-                    <p className="text-gray-700">Magaji Hills Abuja</p>
-                    <p className="text-gray-700">entrepatrenergral.com</p>
-                    <p className="text-gray-700">+234 818 879 5679</p>
-                  </div>
-                </div>
-
-                {/* Waybill Details */}
-                <div className="grid grid-cols-4 gap-4 mb-6 text-sm">
-                  <div>
-                    <span className="text-gray-500">Product Code:</span>
-                    <div className="font-medium">MAG40</div>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Description:</span>
-                    <div className="font-medium">MAGNETEC 10W40-1L</div>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Price/Unit:</span>
-                    <div className="font-medium">₦2,813.56</div>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Quantity:</span>
-                    <div className="font-medium">100</div>
-                  </div>
-                </div>
-
-                {/* Items Table */}
-                <div className="mb-6">
-                  <table className="w-full border">
-                    <thead>
-                      <tr className="bg-gray-50">
-                        <th className="border p-3 text-left text-sm font-semibold">Product Code</th>
-                        <th className="border p-3 text-left text-sm font-semibold">Description</th>
-                        <th className="border p-3 text-left text-sm font-semibold">Price/Unit</th>
-                        <th className="border p-3 text-right text-sm font-semibold">Quantity</th>
-                        <th className="border p-3 text-right text-sm font-semibold">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td className="border p-3">MAG40</td>
-                        <td className="border p-3">MAGNETEC 10W40-1L</td>
-                        <td className="border p-3">₦2,813.56</td>
-                        <td className="border p-3 text-right">100</td>
-                        <td className="border p-3 text-right">₦281,356.00</td>
-                      </tr>
-                      <tr>
-                        <td className="border p-3">PET50</td>
-                        <td className="border p-3">PETRONAS 2W 50-4L</td>
-                        <td className="border p-3">₦5,000.00</td>
-                        <td className="border p-3 text-right">48</td>
-                        <td className="border p-3 text-right">₦240,000.00</td>
-                      </tr>
-                      <tr>
-                        <td className="border p-3">EDG40</td>
-                        <td className="border p-3">EDGE 5W40-4L</td>
-                        <td className="border p-3">₦2,000.00</td>
-                        <td className="border p-3 text-right">20</td>
-                        <td className="border p-3 text-right">₦40,000.00</td>
-                      </tr>
-                      <tr>
-                        <td className="border p-3">MAG39</td>
-                        <td className="border p-3">MAGNETEC 10W30-4L</td>
-                        <td className="border p-3">₦1,000.00</td>
-                        <td className="border p-3 text-right">70</td>
-                        <td className="border p-3 text-right">₦70,000.00</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Delivery Information */}
-                <div className="grid grid-cols-2 gap-8 mb-6">
-                  <div>
-                    <h4 className="font-semibold text-gray-900 mb-2">Delivered By:</h4>
-                    <div className="border border-gray-300 p-3 rounded">
-                      <p>Sign:</p>
-                      <div className="h-12"></div>
-                    </div>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-gray-900 mb-2">Received By:</h4>
-                    <div className="border border-gray-300 p-3 rounded">
-                      <p>Sign:</p>
-                      <div className="h-12"></div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Totals */}
-                <div className="flex justify-end mb-6">
-                  <div className="w-64">
-                    <div className="flex justify-between py-2">
-                      <span>Subtotal:</span>
-                      <span>₦1,014,156.00</span>
-                    </div>
-                    <div className="flex justify-between py-2 border-t font-semibold">
-                      <span>Service Total:</span>
-                      <span>₦1,014,156.00</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Share Options */}
-                <div className="text-right mb-6">
-                  <div className="text-sm text-gray-600">Share to:</div>
-                  <div className="flex justify-end space-x-2 mt-2">
-                    <button className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                      <span className="text-blue-600 text-xs">📧</span>
-                    </button>
-                    <button className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                      <span className="text-green-600 text-xs">📱</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Action Buttons */}
-                <div className="flex justify-center space-x-4">
-                  <button className="px-6 py-2 bg-orange-500 text-white rounded hover:bg-orange-600">
-                    <Download className="w-4 h-4 inline mr-2" />
-                    Download Waybill
-                  </button>
-                  <button className="px-6 py-2 bg-green-600 text-white rounded hover:bg-green-700">
-                    <Printer className="w-4 h-4 inline mr-2" />
-                    Print Waybill
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+        {/* Invoice / Waybill (real PRF / PRO data; PDFs from the backend) */}
+        {documentView && (
+          <OrderDocumentModal
+            source={documentView.source}
+            id={documentView.id}
+            kind={documentView.kind}
+            onClose={() => setDocumentView(null)}
+          />
         )}
       </div>
     </AppLayout>

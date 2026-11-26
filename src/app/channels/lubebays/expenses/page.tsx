@@ -96,13 +96,13 @@ function LubebayExpensesPage() {
   // Fetch lubebays for dropdown
   const { data: lubebaysData } = useQuery({
     queryKey: ['lubebays-list'],
-    queryFn: () => apiClient.get('/lubebays/', { page: 1, page_size: 100 }),
+    queryFn: () => apiClient.get('/lubebays/', { page: 1, size: 100 }),
   })
 
   // Fetch expense types
   const { data: expenseTypesData } = useQuery({
     queryKey: ['lubebay-expense-types'],
-    queryFn: () => apiClient.get('/lubebay-expense-types/', { page: 1, page_size: 100 }),
+    queryFn: () => apiClient.get('/lubebay-expense-types/', { page: 1, size: 100 }),
   })
 
   // Fetch expenses
@@ -111,7 +111,7 @@ function LubebayExpensesPage() {
     queryFn: async () => {
       const params: Record<string, any> = {
         page,
-        page_size: pageSize,
+        size: pageSize,
       }
       if (searchTerm) params.search = searchTerm
       if (statusFilter !== 'all') params.approval_status = statusFilter
@@ -131,7 +131,7 @@ function LubebayExpensesPage() {
   const lubebays = extractResults(lubebaysData)
   const expenseTypes = extractResults(expenseTypesData)
   const expenses = extractResults(expensesData)
-  const totalCount = expensesData?.count || expenses.length
+  const totalCount = expensesData?.paginator?.count ?? expensesData?.count ?? expenses.length
   const totalPages = Math.ceil(totalCount / pageSize) || 1
 
   // Mutations
@@ -147,6 +147,24 @@ function LubebayExpensesPage() {
       addToast({ type: 'error', title: 'Error', message: error.message || 'Failed to create expense' })
     },
   })
+
+  // Approve moves the expense up its approval chain; reject needs a reason. Either closes the dialog.
+  const decisionMutation = useMutation({
+    mutationFn: ({ id, decision, reason }: { id: number; decision: 'approve' | 'reject'; reason?: string }) =>
+      decision === 'approve' ? apiClient.approveLubebayExpense(id) : apiClient.rejectLubebayExpense(id, reason || ''),
+    onSuccess: (_data, { decision }) => {
+      queryClient.invalidateQueries({ queryKey: ['lubebay-expenses'] })
+      setShowViewModal(false)
+      setSelectedExpense(null)
+      setRejectReason('')
+      addToast({ type: 'success', title: decision === 'approve' ? 'Approved' : 'Rejected', message: `Expense ${decision === 'approve' ? 'approved' : 'rejected'}` })
+    },
+    onError: (error: any) => {
+      addToast({ type: 'error', title: 'Error', message: error.message || 'Could not update the expense' })
+    },
+  })
+  const [rejectReason, setRejectReason] = useState('')
+  const isDecidable = (status?: string) => !!status && !['approved', 'APPROVED', 'rejected', 'REJECTED'].includes(status)
 
   const resetForm = () => {
     setFormData({
@@ -588,8 +606,37 @@ function LubebayExpensesPage() {
                 )}
               </div>
 
+              {isDecidable(selectedExpense.approval_status) && (
+                <div className="space-y-2 px-4 pt-4 border-t">
+                  <label htmlFor="reject-reason" className="text-sm text-gray-600">Reason (required to reject)</label>
+                  <textarea
+                    id="reject-reason"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    rows={2}
+                    className="w-full rounded-lg border border-gray-300 p-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+              )}
               <div className="flex justify-end gap-2 p-4 border-t">
-                <Button variant="outline" onClick={() => { setShowViewModal(false); setSelectedExpense(null) }}>
+                {isDecidable(selectedExpense.approval_status) && (
+                  <>
+                    <Button
+                      variant="outline"
+                      disabled={decisionMutation.isPending || !rejectReason.trim()}
+                      onClick={() => decisionMutation.mutate({ id: selectedExpense.id, decision: 'reject', reason: rejectReason.trim() })}
+                    >
+                      Reject
+                    </Button>
+                    <Button
+                      disabled={decisionMutation.isPending}
+                      onClick={() => decisionMutation.mutate({ id: selectedExpense.id, decision: 'approve' })}
+                    >
+                      Approve
+                    </Button>
+                  </>
+                )}
+                <Button variant="outline" onClick={() => { setShowViewModal(false); setSelectedExpense(null); setRejectReason('') }}>
                   Close
                 </Button>
               </div>

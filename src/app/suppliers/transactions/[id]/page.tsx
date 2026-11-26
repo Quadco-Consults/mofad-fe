@@ -1,94 +1,90 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Search, Download, Eye, Building, DollarSign, Calendar, Package, CheckCircle, AlertTriangle, Clock, FileText, CreditCard } from 'lucide-react'
+import {
+  ArrowLeft,
+  Search,
+  Building,
+  DollarSign,
+  CheckCircle,
+  AlertTriangle,
+  Clock,
+  FileText,
+  CreditCard,
+  Receipt,
+  Eye,
+} from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import apiClient from '@/lib/apiClient'
-import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { Pagination } from '@/components/ui/Pagination'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
+import {
+  getSupplierLedger,
+  LEDGER_ENTRY_LABELS,
+  type SupplierLedgerEntry,
+  type SupplierLedgerEntryType,
+} from '@/lib/api/suppliers'
 
-const getStatusBadge = (status: string) => {
-  const colors: Record<string, string> = {
-    completed: 'bg-green-100 text-green-800 border-green-200',
-    pending: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-    cancelled: 'bg-red-100 text-red-800 border-red-200',
-    processing: 'bg-blue-100 text-blue-800 border-blue-200'
+const entryIcon = (type: SupplierLedgerEntryType) => {
+  switch (type) {
+    case 'purchase':
+      return <FileText className="w-4 h-4 text-blue-600" />
+    case 'payment':
+      return <CreditCard className="w-4 h-4 text-green-600" />
+    case 'payment_voucher':
+      return <Receipt className="w-4 h-4 text-green-600" />
+    default:
+      return <CheckCircle className="w-4 h-4 text-gray-500" />
   }
-
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium border ${colors[status] || 'bg-gray-100 text-gray-800 border-gray-200'}`}>
-      {status.charAt(0).toUpperCase() + status.slice(1)}
-    </span>
-  )
 }
 
-const getPaymentStatusBadge = (status: string) => {
-  const colors: Record<string, string> = {
-    paid: 'bg-green-100 text-green-800 border-green-200',
-    pending: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-    overdue: 'bg-red-100 text-red-800 border-red-200',
-    processing: 'bg-blue-100 text-blue-800 border-blue-200'
-  }
+const statusLabel = (status: string | null) =>
+  status ? status.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : '-'
 
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium border ${colors[status] || 'bg-gray-100 text-gray-800 border-gray-200'}`}>
-      {status.charAt(0).toUpperCase() + status.slice(1)}
-    </span>
-  )
+const entryLink = (entry: SupplierLedgerEntry): string | null => {
+  if (entry.entry_type === 'payment_voucher' && entry.memo_id) return `/admin/memo/${entry.memo_id}`
+  if (entry.pro_id) return `/orders/pro/${entry.pro_id}`
+  return null
 }
 
 export default function SupplierTransactionsDetailPage() {
   const params = useParams()
   const router = useRouter()
   const supplierId = params?.id as string
+
   const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [entryType, setEntryType] = useState<SupplierLedgerEntryType | ''>('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const pageSize = 25
 
-  // Fetch supplier details
-  const { data: suppliersData } = useQuery({
-    queryKey: ['suppliers'],
-    queryFn: () => apiClient.get('/suppliers')
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [searchTerm])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [debouncedSearch, entryType, startDate, endDate])
+
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['supplier-ledger', supplierId, debouncedSearch, entryType, startDate, endDate, currentPage],
+    queryFn: () => getSupplierLedger(supplierId, {
+      search: debouncedSearch,
+      entry_type: entryType,
+      start_date: startDate,
+      end_date: endDate,
+      page: currentPage,
+      size: pageSize,
+    }),
+    enabled: !!supplierId,
   })
-
-  // Fetch supplier transactions
-  const { data: transactionsData, isLoading, error } = useQuery({
-    queryKey: ['supplier-transactions', supplierId],
-    queryFn: () => apiClient.get(`/suppliers/transactions/${supplierId}`)
-  })
-
-  // Handle both array and paginated responses for suppliers
-  const extractResults = (data: any) => {
-    if (Array.isArray(data)) return data
-    if (data?.results && Array.isArray(data.results)) return data.results
-    return []
-  }
-
-  const suppliers = extractResults(suppliersData)
-  const supplier = suppliers.find((s: any) => s.id === parseInt(supplierId))
-
-  // Filter transactions based on search
-  const transactions = Array.isArray(transactionsData) ? transactionsData : []
-  const filteredTransactions = transactions.filter((transaction: any) => {
-    if (!transaction) return false
-    const matchesSearch = (transaction.transaction_id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (transaction.reference_number || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (transaction.description || '').toLowerCase().includes(searchTerm.toLowerCase())
-    return matchesSearch
-  })
-
-  if (error) {
-    return (
-      <AppLayout>
-        <div className="p-6">
-          <div className="text-center py-12">
-            <p className="text-red-500">Error loading supplier transactions. Please try again.</p>
-          </div>
-        </div>
-      </AppLayout>
-    )
-  }
 
   if (isLoading) {
     return (
@@ -103,30 +99,34 @@ export default function SupplierTransactionsDetailPage() {
     )
   }
 
-  if (!supplier) {
+  if (error || !data) {
+    const notFound = (error as any)?.status === 404
     return (
       <AppLayout>
         <div className="p-6">
           <div className="text-center py-12">
-            <Building className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-500">Supplier not found.</p>
-            <Button
-              variant="outline"
-              className="mt-4"
-              onClick={() => router.push('/suppliers/transactions')}
-            >
-              Back to Suppliers
-            </Button>
+            {notFound ? (
+              <Building className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+            ) : (
+              <AlertTriangle className="w-12 h-12 text-red-400 mx-auto mb-4" />
+            )}
+            <p className={notFound ? 'text-gray-500' : 'text-red-500'}>
+              {notFound ? 'Supplier not found.' : (error as any)?.message || 'Error loading supplier transactions.'}
+            </p>
+            <div className="mt-4 flex gap-2 justify-center">
+              {!notFound && <Button onClick={() => refetch()}>Retry</Button>}
+              <Button variant="outline" onClick={() => router.push('/suppliers/transactions')}>
+                Back to Suppliers
+              </Button>
+            </div>
           </div>
         </div>
       </AppLayout>
     )
   }
 
-  // Calculate summary stats
-  const totalAmount = filteredTransactions.reduce((sum: number, t: any) => sum + t.amount, 0)
-  const pendingAmount = filteredTransactions.filter((t: any) => t.payment_status === 'pending').reduce((sum: number, t: any) => sum + t.amount, 0)
-  const completedTransactions = filteredTransactions.filter((t: any) => t.status === 'completed').length
+  const { supplier, summary, results: entries, paginator } = data
+  const hasFilters = !!(debouncedSearch || entryType || startDate || endDate)
 
   return (
     <AppLayout>
@@ -140,47 +140,39 @@ export default function SupplierTransactionsDetailPage() {
               className="flex items-center gap-2"
             >
               <ArrowLeft className="h-4 w-4" />
-              Back to Suppliers
+              Back
             </Button>
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">
-                Transactions with {supplier.name}
-              </h1>
-              <p className="text-gray-600">
-                All purchase transactions and orders from this supplier
-              </p>
+              <h1 className="text-2xl font-bold text-gray-900">Transactions with {supplier.name}</h1>
+              <p className="text-gray-600">Purchases (approved PROs) and payments, with running balance</p>
             </div>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline">
-              <Download className="h-4 w-4 mr-2" />
-              Export
-            </Button>
           </div>
         </div>
 
         {/* Supplier Info Card */}
         <Card>
           <CardContent className="p-4">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
               <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
                 <Building className="w-6 h-6 text-primary" />
               </div>
               <div className="flex-1">
                 <h3 className="font-semibold text-gray-900">{supplier.name}</h3>
                 <p className="text-sm text-gray-600">{supplier.contact_person}</p>
-                <p className="text-sm text-gray-500">{supplier.email} • {supplier.phone}</p>
+                <p className="text-sm text-gray-500">
+                  {[supplier.email, supplier.phone].filter(Boolean).join(' • ')}
+                </p>
               </div>
-              <div className="text-right">
-                <div className="text-sm text-gray-500">Total Transactions</div>
-                <div className="text-2xl font-bold text-primary">{filteredTransactions.length}</div>
+              <div className="sm:text-right">
+                <div className="text-sm text-gray-500">Payment terms</div>
+                <div className="font-medium text-gray-900">{supplier.payment_terms}</div>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        {/* Summary Cards (whole ledger, not just the filtered rows) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
           <Card>
             <CardContent className="p-6">
               <div className="flex items-center gap-3">
@@ -188,8 +180,9 @@ export default function SupplierTransactionsDetailPage() {
                   <DollarSign className="h-6 w-6 text-blue-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Total Amount</p>
-                  <p className="text-xl font-bold text-blue-600">{formatCurrency(totalAmount)}</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Total Purchases <StatHint /></p>
+                  <p className="text-xl font-bold text-blue-600"><StatValue value={summary.total_ordered} /></p>
+                  <p className="text-xs text-gray-500">{summary.purchase_count} approved PRO{summary.purchase_count === 1 ? '' : 's'}</p>
                 </div>
               </div>
             </CardContent>
@@ -202,8 +195,9 @@ export default function SupplierTransactionsDetailPage() {
                   <CheckCircle className="h-6 w-6 text-green-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Completed</p>
-                  <p className="text-xl font-bold text-green-600">{completedTransactions}</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Total Paid <StatHint /></p>
+                  <p className="text-xl font-bold text-green-600"><StatValue value={summary.total_paid} /></p>
+                  <p className="text-xs text-gray-500">{summary.payment_count} payment{summary.payment_count === 1 ? '' : 's'}</p>
                 </div>
               </div>
             </CardContent>
@@ -216,10 +210,9 @@ export default function SupplierTransactionsDetailPage() {
                   <Clock className="h-6 w-6 text-yellow-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Pending</p>
-                  <p className="text-xl font-bold text-yellow-600">
-                    {filteredTransactions.filter((t: any) => t.status === 'pending').length}
-                  </p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Pending PROs <StatHint /></p>
+                  <p className="text-xl font-bold text-yellow-600"><StatValue value={summary.pending_order_value} /></p>
+                  <p className="text-xs text-gray-500">{summary.pending_order_count} awaiting approval</p>
                 </div>
               </div>
             </CardContent>
@@ -232,42 +225,84 @@ export default function SupplierTransactionsDetailPage() {
                   <AlertTriangle className="h-6 w-6 text-red-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Pending Payment</p>
-                  <p className="text-xl font-bold text-red-600">{formatCurrency(pendingAmount)}</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">
+                    {summary.outstanding < 0 ? 'Supplier Credit' : 'Outstanding'} <StatHint />
+                  </p>
+                  <p className={`text-xl font-bold ${summary.outstanding > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                    <StatValue value={Math.abs(summary.outstanding)} />
+                  </p>
                 </div>
               </div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Search */}
-        <div className="flex items-center gap-4">
+        {/* Filters */}
+        <div className="flex flex-col lg:flex-row lg:items-end gap-3">
           <div className="flex-1 max-w-md">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <input
                 type="text"
-                placeholder="Search transactions..."
+                placeholder="Search reference, PRO or description..."
                 className="w-full pl-10 pr-4 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
           </div>
+          <select
+            className="px-3 py-2 border border-border rounded-md"
+            value={entryType}
+            onChange={(e) => setEntryType(e.target.value as SupplierLedgerEntryType | '')}
+          >
+            <option value="">All entries</option>
+            {(Object.keys(LEDGER_ENTRY_LABELS) as SupplierLedgerEntryType[]).map((t) => (
+              <option key={t} value={t}>{LEDGER_ENTRY_LABELS[t]}</option>
+            ))}
+          </select>
+          <div className="flex items-center gap-2">
+            <label className="text-sm text-gray-600">From</label>
+            <input
+              type="date"
+              className="px-3 py-2 border border-border rounded-md"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+            />
+            <label className="text-sm text-gray-600">To</label>
+            <input
+              type="date"
+              className="px-3 py-2 border border-border rounded-md"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+            />
+          </div>
+          {hasFilters && (
+            <Button
+              variant="ghost"
+              onClick={() => { setSearchTerm(''); setEntryType(''); setStartDate(''); setEndDate('') }}
+            >
+              Clear
+            </Button>
+          )}
         </div>
 
-        {/* Transactions Table */}
+        {startDate && (
+          <div className="text-sm text-gray-600">
+            Opening balance on {formatDate(startDate)}: <strong>{formatCurrency(data.opening_balance)}</strong>
+            {' '}• Closing balance: <strong>{formatCurrency(data.closing_balance)}</strong>
+          </div>
+        )}
+
+        {/* Ledger Table */}
         <Card>
           <CardContent className="p-0">
-            {filteredTransactions.length === 0 ? (
+            {entries.length === 0 ? (
               <div className="p-12 text-center">
-                <Package className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-gray-900 mb-2">No transactions found</h3>
                 <p className="text-gray-500">
-                  {searchTerm
-                    ? 'Try adjusting your search term'
-                    : `No transactions available with ${supplier.name}`
-                  }
+                  {hasFilters ? 'Try adjusting your filters' : `No purchases or payments recorded for ${supplier.name} yet`}
                 </p>
               </div>
             ) : (
@@ -275,97 +310,96 @@ export default function SupplierTransactionsDetailPage() {
                 <table className="w-full">
                   <thead className="bg-gray-50 border-b">
                     <tr>
-                      <th className="text-left py-3 px-4 font-medium text-gray-900">Transaction</th>
-                      <th className="text-left py-3 px-4 font-medium text-gray-900">Type</th>
-                      <th className="text-left py-3 px-4 font-medium text-gray-900">Products</th>
-                      <th className="text-right py-3 px-4 font-medium text-gray-900">Amount</th>
-                      <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
-                      <th className="text-center py-3 px-4 font-medium text-gray-900">Payment</th>
                       <th className="text-left py-3 px-4 font-medium text-gray-900">Date</th>
-                      <th className="text-center py-3 px-4 font-medium text-gray-900">Actions</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-900">Reference</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-900">Type</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-900">Description</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">Purchase</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">Payment</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">Balance</th>
+                      <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
+                      <th className="text-center py-3 px-4 font-medium text-gray-900"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {filteredTransactions.map((transaction: any) => (
-                      <tr key={transaction.id} className="hover:bg-gray-50">
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                              <FileText className="w-4 h-4 text-blue-600" />
-                            </div>
-                            <div>
-                              <div className="font-medium text-gray-900">{transaction.transaction_id}</div>
-                              <div className="text-sm text-gray-500">{transaction.reference_number}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="text-sm text-gray-700">{transaction.transaction_type}</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="text-sm text-gray-900">
-                            {transaction.products && transaction.products.length > 0 ? (
+                    {entries.map((entry) => {
+                      const link = entryLink(entry)
+                      return (
+                        <tr key={entry.id} className="hover:bg-gray-50">
+                          <td className="py-3 px-4 text-sm text-gray-900 whitespace-nowrap">
+                            {entry.date ? formatDate(entry.date) : '-'}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2">
+                              {entryIcon(entry.entry_type)}
                               <div>
-                                <div className="font-medium">{transaction.products[0].name}</div>
-                                <div className="text-xs text-gray-500">
-                                  {transaction.products[0].quantity} {transaction.products[0].unit}
-                                  {transaction.products.length > 1 && ` +${transaction.products.length - 1} more`}
-                                </div>
+                                <div className="font-medium text-gray-900">{entry.reference || '-'}</div>
+                                {entry.entry_type !== 'purchase' && entry.pro_number && (
+                                  <div className="text-xs text-gray-500">PRO {entry.pro_number}</div>
+                                )}
+                                {entry.memo_number && (
+                                  <div className="text-xs text-gray-500">Memo {entry.memo_number}</div>
+                                )}
                               </div>
-                            ) : (
-                              <span className="text-gray-500">No products</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="font-semibold text-gray-900">
-                            {formatCurrency(transaction.amount)}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          {getStatusBadge(transaction.status)}
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          <div className="flex items-center justify-center gap-2">
-                            {getPaymentStatusBadge(transaction.payment_status)}
-                            {transaction.payment_status === 'paid' && (
-                              <CheckCircle className="w-3 h-3 text-green-600" />
-                            )}
-                            {transaction.payment_status === 'pending' && (
-                              <Clock className="w-3 h-3 text-yellow-600" />
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="text-sm">
-                            <div className="font-medium text-gray-900">
-                              {formatDateTime(transaction.transaction_date)}
                             </div>
-                            {transaction.payment_date && (
-                              <div className="text-xs text-gray-500">
-                                Paid: {formatDateTime(transaction.payment_date)}
-                              </div>
+                          </td>
+                          <td className="py-3 px-4 text-sm text-gray-700 whitespace-nowrap">
+                            {LEDGER_ENTRY_LABELS[entry.entry_type] || entry.entry_type}
+                          </td>
+                          <td className="py-3 px-4 text-sm text-gray-700">
+                            <div>{entry.description}</div>
+                            {entry.recorded_name && entry.recorded_name.trim() !== supplier.name && (
+                              <div className="text-xs text-gray-400">Recorded as “{entry.recorded_name.trim()}”</div>
                             )}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 w-8 p-0"
-                            title="View Details"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="py-3 px-4 text-right font-medium text-gray-900 whitespace-nowrap">
+                            {entry.debit > 0 ? formatCurrency(entry.debit) : ''}
+                          </td>
+                          <td className="py-3 px-4 text-right font-medium text-green-700 whitespace-nowrap">
+                            {entry.credit > 0 ? formatCurrency(entry.credit) : ''}
+                          </td>
+                          <td className={`py-3 px-4 text-right font-semibold whitespace-nowrap ${entry.balance > 0 ? 'text-red-600' : 'text-gray-900'}`}>
+                            {formatCurrency(entry.balance)}
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                              {statusLabel(entry.status)}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            {link && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Open source document"
+                                onClick={() => router.push(link)}
+                              >
+                                <Eye className="w-4 h-4" />
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
           </CardContent>
         </Card>
+
+        {paginator && paginator.count > 0 && (
+          <Card>
+            <Pagination
+              currentPage={currentPage}
+              totalPages={paginator.total_pages || 1}
+              totalCount={paginator.count}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+            />
+          </Card>
+        )}
       </div>
     </AppLayout>
   )

@@ -18,6 +18,7 @@ import {
 
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent } from '@/components/ui/Card'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import apiClient, { MONTH_NAMES } from '@/lib/apiClient'
 import type { EmployeeStats, PayrollStats } from '@/lib/apiClient'
 import { formatCurrency } from '@/lib/utils'
@@ -48,18 +49,23 @@ const MODULES = [
 
 interface MetricProps {
   title: string
-  value: string | number
+  value: React.ReactNode
   subtitle?: string
+  /** Show the "?" hint - for values rendered with <StatValue>. */
+  hint?: boolean
   icon: React.ComponentType<{ className?: string }>
   accent: string
 }
 
-const Metric = ({ title, value, subtitle, icon: Icon, accent }: MetricProps) => (
+const Metric = ({ title, value, subtitle, hint, icon: Icon, accent }: MetricProps) => (
   <Card>
     <CardContent className="p-6">
       <div className="flex items-start justify-between">
         <div className="space-y-1 min-w-0">
-          <p className="text-sm font-medium text-gray-600">{title}</p>
+          <p className="text-sm font-medium text-gray-600 flex items-center gap-1">
+            {title}
+            {hint && <StatHint />}
+          </p>
           <p className="text-2xl font-bold text-gray-900 truncate">{value}</p>
           {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
         </div>
@@ -128,7 +134,8 @@ export default function HRDashboardPage() {
               />
               <Metric
                 title="Total Net Paid"
-                value={formatCurrency(Number(payrollStats?.total_net ?? 0))}
+                value={<StatValue value={Number(payrollStats?.total_net ?? 0)} />}
+                hint
                 subtitle="Across all batches"
                 icon={DollarSign}
                 accent="from-amber-500 to-amber-600"

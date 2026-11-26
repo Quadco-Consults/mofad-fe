@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
 import { Expense, ExpenseType, Account } from '@/types/api'
 import {
@@ -462,8 +463,8 @@ export default function ExpensesPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Amount</p>
-                  <p className="text-2xl font-bold text-secondary">{formatCurrency(totalAmount)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Total Amount <StatHint /></p>
+                  <p className="text-2xl font-bold text-secondary"><StatValue value={totalAmount} /></p>
                 </div>
                 <DollarSign className="w-8 h-8 text-secondary/60" />
               </div>

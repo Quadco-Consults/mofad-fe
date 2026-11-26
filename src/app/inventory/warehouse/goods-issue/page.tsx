@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   Package,
   CheckCircle,
@@ -199,9 +200,9 @@ export default function GoodsIssueDashboard() {
           <div className="bg-gradient-to-r from-purple-500 to-pink-600 p-6 rounded-lg shadow-lg text-white">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium opacity-90">Total Value Ready</p>
+                <p className="text-sm font-medium opacity-90 flex items-center gap-1">Total Value Ready <StatHint className="text-white/80 hover:text-white" /></p>
                 <p className="text-xl font-bold">
-                  {formatCurrency(readyForIssuePRFs.reduce((sum, prf) => sum + prf.estimated_total, 0))}
+                  <StatValue value={readyForIssuePRFs.reduce((sum, prf) => sum + prf.estimated_total, 0)} />
                 </p>
                 <p className="text-xs opacity-75 mt-1">Pending issuance</p>
               </div>

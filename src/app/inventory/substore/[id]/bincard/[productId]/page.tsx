@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   ArrowLeft,
   ArrowUp,
@@ -147,9 +148,9 @@ export default function SubstoreBinCardPage() {
                   <Package className="h-6 w-6 text-blue-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Current Stock</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Current Stock <StatHint /></p>
                   <p className="text-2xl font-bold text-blue-600">
-                    {binCardData?.current_quantity?.toLocaleString() || 0}
+                    <StatValue value={binCardData?.current_quantity || 0} format="number" />
                   </p>
                 </div>
               </div>
@@ -163,9 +164,9 @@ export default function SubstoreBinCardPage() {
                   <TrendingUp className="h-6 w-6 text-green-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Total Receipts</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Total Receipts <StatHint /></p>
                   <p className="text-2xl font-bold text-green-600">
-                    {binCardData?.total_receipts?.toLocaleString() || 0}
+                    <StatValue value={binCardData?.total_receipts || 0} format="number" />
                   </p>
                 </div>
               </div>
@@ -179,9 +180,9 @@ export default function SubstoreBinCardPage() {
                   <TrendingDown className="h-6 w-6 text-red-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Total Issues</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Total Issues <StatHint /></p>
                   <p className="text-2xl font-bold text-red-600">
-                    {binCardData?.total_issues?.toLocaleString() || 0}
+                    <StatValue value={binCardData?.total_issues || 0} format="number" />
                   </p>
                 </div>
               </div>

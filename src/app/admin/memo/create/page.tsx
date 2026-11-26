@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import apiClient from '@/lib/apiClient'
+import { useToast } from '@/components/ui/Toast'
 import {
   ArrowLeft,
   Save,
@@ -49,6 +50,7 @@ const formatCurrency = (amount: number) => {
 export default function CreateMemoPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const { addToast } = useToast()
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [formData, setFormData] = useState<MemoFormData>({
@@ -108,27 +110,42 @@ export default function CreateMemoPage() {
   const warehouses = (Array.isArray(warehousesData) ? warehousesData : warehousesData?.results) || []
   const products = (Array.isArray(productsData) ? productsData : productsData?.results) || []
 
-  // Create memo mutation
+  // Create memo mutation (optionally submitting it for COO review straight away)
   const createMemoMutation = useMutation({
-    mutationFn: async (data: MemoFormData) => {
-      return await apiClient.post('/memos/', data)
-    },
-    onSuccess: (response) => {
-      queryClient.invalidateQueries({ queryKey: ['memos'] })
-      alert('Memo created successfully!')
-
-      // Handle different response structures
-      const memoId = response?.id || response?.data?.id
-      if (memoId) {
-        router.push(`/admin/memo/${memoId}`)
-      } else {
-        console.error('No memo ID in response:', response)
-        router.push('/admin/memo')
+    mutationFn: async ({ data, submit }: { data: MemoFormData; submit: boolean }) => {
+      const created: any = await apiClient.post('/memos/', data)
+      const memoId = created?.id || created?.data?.id
+      if (submit && memoId) {
+        try {
+          await apiClient.post(`/memos/${memoId}/submit/`)
+        } catch (err: any) {
+          // The memo exists now - report the failed submit instead of inviting a duplicate create.
+          return { memoId, submit: false, submitError: err?.message || 'Submit failed' }
+        }
       }
+      return { memoId, submit, submitError: null as string | null }
+    },
+    onSuccess: ({ memoId, submit, submitError }) => {
+      queryClient.invalidateQueries({ queryKey: ['memos'] })
+      if (submitError) {
+        addToast({
+          type: 'warning',
+          title: 'Saved as draft',
+          message: `The memo was created but could not be submitted for review: ${submitError}`,
+        })
+        router.push(memoId ? `/admin/memo/${memoId}` : '/admin/memo')
+        return
+      }
+      addToast({
+        type: 'success',
+        title: submit ? 'Memo submitted' : 'Memo saved',
+        message: submit ? 'Memo created and sent for COO review.' : 'Memo saved as draft.',
+      })
+      router.push(memoId ? `/admin/memo/${memoId}` : '/admin/memo')
     },
     onError: (error: any) => {
-      console.error('Error creating memo:', error)
-      alert(`Error: ${error.response?.data?.message || error.message || 'Failed to create memo'}`)
+      queryClient.invalidateQueries({ queryKey: ['memos'] })
+      addToast({ type: 'error', title: 'Error', message: error?.message || 'Failed to create memo' })
     },
   })
 
@@ -197,30 +214,30 @@ export default function CreateMemoPage() {
   const handleSubmit = async (shouldSubmitForReview: boolean = false) => {
     // Validation
     if (!formData.title.trim()) {
-      alert('Please enter a title')
+      addToast({ type: 'warning', title: 'Check the form', message: 'Please enter a title' })
       return
     }
 
     if (!formData.subject.trim()) {
-      alert('Please enter a subject')
+      addToast({ type: 'warning', title: 'Check the form', message: 'Please enter a subject' })
       return
     }
 
     if (formData.category === 'procurement') {
       if (!formData.supplier) {
-        alert('Please select a supplier for procurement memo')
+        addToast({ type: 'warning', title: 'Check the form', message: 'Please select a supplier for procurement memo' })
         return
       }
 
       if (formData.items.length === 0) {
-        alert('Please add at least one item')
+        addToast({ type: 'warning', title: 'Check the form', message: 'Please add at least one item' })
         return
       }
 
       // Validate all items have product selected
       const invalidItems = formData.items.filter(item => !item.product || item.product === 0)
       if (invalidItems.length > 0) {
-        alert('Please select a product for all items')
+        addToast({ type: 'warning', title: 'Check the form', message: 'Please select a product for all items' })
         return
       }
     }
@@ -228,14 +245,9 @@ export default function CreateMemoPage() {
     setIsSubmitting(true)
 
     try {
-      // Create the memo
-      await createMemoMutation.mutateAsync(formData)
-
-      // TODO: If shouldSubmitForReview is true, call submit endpoint after creation
-      // This would require getting the created memo ID and calling POST /memos/{id}/submit/
-
-    } catch (error) {
-      console.error('Error:', error)
+      await createMemoMutation.mutateAsync({ data: formData, submit: shouldSubmitForReview })
+    } catch {
+      // Error toast is raised by the mutation's onError
     } finally {
       setIsSubmitting(false)
     }

@@ -3184,10 +3184,20 @@ class ApiClient {
     })
   }
 
-  async updateProStatus(id: number | string, status: string): Promise<any> {
-    return this.request(`/pros/${id}/update-status/`, {
+  async updateProStatus(id: number | string, status: string, reason?: string): Promise<any> {
+    // There is no generic status endpoint; each change has its own action.
+    const actions: Record<string, string> = {
+      sent: 'send-to-supplier',
+      confirmed: 'confirm',
+      cancelled: 'cancel',
+    }
+    const action = actions[status]
+    if (!action) {
+      throw { message: `Changing a PRO to "${status}" isn't supported here`, status: 400 } as ApiError
+    }
+    return this.request(`/pros/${id}/${action}/`, {
       method: 'POST',
-      body: JSON.stringify({ status })
+      body: JSON.stringify(reason ? { reason } : {})
     })
   }
 
@@ -4984,6 +4994,7 @@ class ApiClient {
       repairs: number
       general: number
       other: number
+      lubebay?: number
       total: number
     }
     prfs: {
@@ -5900,9 +5911,10 @@ class ApiClient {
    * Reject lubebay expense
    */
   async rejectLubebayExpense(id: number | string, reason: string): Promise<any> {
-    return this.request(`/lubebay-expenses/${id}/reject/`, {
+    // The backend's approve action also rejects, with action="reject" (there is no /reject/ route).
+    return this.request(`/lubebay-expenses/${id}/approve/`, {
       method: 'POST',
-      body: JSON.stringify({ reason })
+      body: JSON.stringify({ action: 'reject', reason })
     })
   }
 

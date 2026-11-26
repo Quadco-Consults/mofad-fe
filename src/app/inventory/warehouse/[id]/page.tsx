@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Eye, CheckCircle, XCircle, Plus, Package, Warehouse, AlertTriangle, TrendingUp, TrendingDown, Loader2, AlertCircle as AlertCircleIcon, ArrowLeft, MapPin, Search, Filter, FileText, Calendar, User, ArrowUp, ArrowDown, Settings, Upload, ChevronDown, ChevronRight } from 'lucide-react'
 
 interface InventoryItem {
@@ -63,69 +64,12 @@ interface PendingReceipt {
 }
 
 
-// Mock data for pending receipts (fallback)
-const mockPendingReceipts: PendingReceipt[] = [
-  {
-    id: 'PR001',
-    proId: 1,
-    productId: 1,
-    proNumber: 'PRO-2024-001',
-    supplierName: 'ExxonMobil Nigeria',
-    productCode: 'MOB-5W30',
-    productName: 'Mobil 1 Advanced 5W-30',
-    orderedQty: 500,
-    receivedQty: 300,
-    pendingQty: 200,
-    unitPrice: 15000,
-    totalValue: 7500000,
-    orderDate: '2024-01-15',
-    expectedDate: '2024-01-25',
-    status: 'partial'
-  },
-  {
-    id: 'PR002',
-    proId: 2,
-    productId: 2,
-    proNumber: 'PRO-2024-002',
-    supplierName: 'Shell Nigeria',
-    productCode: 'SHL-HX8',
-    productName: 'Shell Helix Ultra 5W-40',
-    orderedQty: 300,
-    receivedQty: 0,
-    pendingQty: 300,
-    unitPrice: 18000,
-    totalValue: 5400000,
-    orderDate: '2024-01-18',
-    expectedDate: '2024-01-24',
-    status: 'overdue'
-  },
-  {
-    id: 'PR003',
-    proId: 3,
-    productId: 3,
-    proNumber: 'PRO-2024-003',
-    supplierName: 'TotalEnergies Nigeria',
-    productCode: 'TOT-GEAR',
-    productName: 'Total Transmission Gear 8 75W-80',
-    orderedQty: 150,
-    receivedQty: 0,
-    pendingQty: 150,
-    unitPrice: 14500,
-    totalValue: 2175000,
-    orderDate: '2024-01-20',
-    expectedDate: '2024-01-28',
-    status: 'pending'
-  }
-]
-
-
 export default function WarehouseInventoryPage() {
   const params = useParams()
   const router = useRouter()
   const queryClient = useQueryClient()
   const warehouseId = Number(params?.id)
 
-  console.log('Warehouse Page - warehouseId:', warehouseId, 'params:', params)
 
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
@@ -168,10 +112,8 @@ export default function WarehouseInventoryPage() {
   const { data: inventoryResponse, isLoading: inventoryLoading, error: inventoryError } = useQuery({
     queryKey: ['warehouse-inventory', warehouseId],
     queryFn: async () => {
-      console.log('Fetching inventory for warehouse:', warehouseId)
       try {
         const response = await api.getWarehouseInventory(warehouseId)
-        console.log('Inventory API Response:', response)
         return response
       } catch (error) {
         console.error('Inventory API Error:', error)
@@ -194,7 +136,6 @@ export default function WarehouseInventoryPage() {
           delivery_status: 'pending,partial',
           page_size: 100
         })
-        console.log('Pending PROs for warehouse:', response)
 
         // Transform PRO items to PendingReceipt format
         const pendingReceipts: PendingReceipt[] = []
@@ -230,7 +171,6 @@ export default function WarehouseInventoryPage() {
           })
         })
 
-        console.log('Transformed pending receipts:', pendingReceipts)
         return pendingReceipts
       } catch (error) {
         console.error('Error fetching pending PROs:', error)
@@ -247,7 +187,6 @@ export default function WarehouseInventoryPage() {
     queryFn: async () => {
       try {
         const response = await api.getGRNsByWarehouse(warehouseId, '-created_at')
-        console.log('GRNs for warehouse:', response)
         return response.results || response || []
       } catch (error) {
         console.error('Error fetching GRNs:', error)
@@ -268,8 +207,6 @@ export default function WarehouseInventoryPage() {
           status: 'in_transit',
           page_size: 100
         })
-        console.log('Inbound transfers query params:', { to_warehouse: warehouseId, status: 'in_transit' })
-        console.log('Inbound transfers response:', response)
         return response.results || response || []
       } catch (error) {
         console.error('Error fetching inbound transfers:', error)
@@ -291,7 +228,6 @@ export default function WarehouseInventoryPage() {
           delivery_location: warehouseId,
           page_size: 100
         })
-        console.log('PRFs ready for issue at warehouse:', response)
         return response.results || response || []
       } catch (error) {
         console.error('Error fetching PRFs ready for issue:', error)
@@ -655,9 +591,9 @@ export default function WarehouseInventoryPage() {
                   <div className="bg-white p-6 rounded-lg shadow-lg">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-gray-600">Total Value</p>
+                        <p className="text-sm font-medium text-gray-600 flex items-center gap-1">Total Value <StatHint /></p>
                         <p className="text-2xl font-bold text-gray-900">
-                          ₦{allInventoryItems.reduce((sum, item) => sum + (item.total_value || 0), 0).toLocaleString()}
+                          <StatValue value={allInventoryItems.reduce((sum, item) => sum + (item.total_value || 0), 0)} />
                         </p>
                       </div>
                       <Warehouse className="h-8 w-8 text-green-600" />
@@ -1922,7 +1858,6 @@ export default function WarehouseInventoryPage() {
                           notes: receiveNotes
                         }
 
-                        console.log('Receiving transfer with payload:', receivePayload)
 
                         await api.receiveStockTransfer(selectedTransfer.id, receivePayload)
 

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 type BusinessTab = 'overview' | 'direct_sales' | 'lubebay'
 
@@ -243,19 +244,19 @@ function FinancialReportsPage() {
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="bg-gradient-to-br from-green-50 to-emerald-50 border-l-4 border-green-500 rounded-lg p-6">
-                  <p className="text-sm text-gray-600 mb-1">Gross Margin for Month</p>
-                  <p className="text-3xl font-bold text-green-600">{formatCurrency((dashboardData as any).gross_margin_for_month || 0)}</p>
+                  <p className="text-sm text-gray-600 mb-1 flex items-center gap-1">Gross Margin for Month <StatHint /></p>
+                  <p className="text-3xl font-bold text-green-600"><StatValue value={(dashboardData as any).gross_margin_for_month || 0} /></p>
                 </div>
 
                 <div className="bg-gradient-to-br from-red-50 to-rose-50 border-l-4 border-red-500 rounded-lg p-6">
-                  <p className="text-sm text-gray-600 mb-1">Total Expenses</p>
-                  <p className="text-3xl font-bold text-red-600">{formatCurrency((dashboardData as any).total_expenses)}</p>
+                  <p className="text-sm text-gray-600 mb-1 flex items-center gap-1">Total Expenses <StatHint /></p>
+                  <p className="text-3xl font-bold text-red-600"><StatValue value={(dashboardData as any).total_expenses} /></p>
                 </div>
 
                 <div className={`bg-gradient-to-br ${(dashboardData as any).net_profit >= 0 ? 'from-blue-50 to-indigo-50 border-l-4 border-blue-500' : 'from-orange-50 to-red-50 border-l-4 border-red-500'} rounded-lg p-6`}>
-                  <p className="text-sm text-gray-600 mb-1">Net Profit for Month</p>
+                  <p className="text-sm text-gray-600 mb-1 flex items-center gap-1">Net Profit for Month <StatHint /></p>
                   <p className={`text-3xl font-bold ${(dashboardData as any).net_profit >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
-                    {formatCurrency((dashboardData as any).net_profit)}
+                    <StatValue value={(dashboardData as any).net_profit} />
                   </p>
                   <p className="text-sm text-gray-500 mt-1">
                     Margin: {formatPercentage((dashboardData as any).profit_margin)}
@@ -266,13 +267,13 @@ function FinancialReportsPage() {
               {((dashboardData as any).under_lodgement_pos || (dashboardData as any).sweepable_funds) && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   <div className="bg-white rounded-lg shadow-lg p-6">
-                    <h3 className="text-sm font-semibold text-gray-600 mb-2">Under Lodgement (POS Payment)</h3>
-                    <p className="text-2xl font-bold text-orange-600">{formatCurrency((dashboardData as any).under_lodgement_pos || 0)}</p>
+                    <h3 className="text-sm font-semibold text-gray-600 mb-2 flex items-center gap-1">Under Lodgement (POS Payment) <StatHint /></h3>
+                    <p className="text-2xl font-bold text-orange-600"><StatValue value={(dashboardData as any).under_lodgement_pos || 0} /></p>
                   </div>
 
                   <div className="bg-white rounded-lg shadow-lg p-6">
-                    <h3 className="text-sm font-semibold text-gray-600 mb-2">Sweepable Funds</h3>
-                    <p className="text-2xl font-bold text-purple-600">{formatCurrency((dashboardData as any).sweepable_funds || 0)}</p>
+                    <h3 className="text-sm font-semibold text-gray-600 mb-2 flex items-center gap-1">Sweepable Funds <StatHint /></h3>
+                    <p className="text-2xl font-bold text-purple-600"><StatValue value={(dashboardData as any).sweepable_funds || 0} /></p>
                   </div>
                 </div>
               )}
@@ -287,8 +288,8 @@ function FinancialReportsPage() {
               </div>
 
               <div className="bg-green-50 rounded-lg shadow-lg p-6">
-                <h3 className="text-sm font-semibold text-gray-600 mb-2">GROSS MARGIN FOR THE MONTH</h3>
-                <p className="text-4xl font-bold text-green-600">{formatCurrency((directSalesData as any).gross_margin_for_month)}</p>
+                <h3 className="text-sm font-semibold text-gray-600 mb-2 flex items-center gap-1">GROSS MARGIN FOR THE MONTH <StatHint /></h3>
+                <p className="text-4xl font-bold text-green-600"><StatValue value={(directSalesData as any).gross_margin_for_month} /></p>
                 {(directSalesData as any).gross_margin_breakdown?.length > 0 && (
                   <div className="mt-4 space-y-2">
                     {(directSalesData as any).gross_margin_breakdown.map((item: any, index: number) => (
@@ -322,9 +323,9 @@ function FinancialReportsPage() {
               </div>
 
               <div className="bg-blue-50 rounded-lg shadow-lg p-6">
-                <h3 className="text-sm font-semibold text-gray-600 mb-2">NET PROFIT FOR THE MONTH</h3>
+                <h3 className="text-sm font-semibold text-gray-600 mb-2 flex items-center gap-1">NET PROFIT FOR THE MONTH <StatHint /></h3>
                 <p className={`text-4xl font-bold ${(directSalesData as any).net_profit >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
-                  {formatCurrency((directSalesData as any).net_profit)}
+                  <StatValue value={(directSalesData as any).net_profit} />
                 </p>
               </div>
             </div>
@@ -338,8 +339,8 @@ function FinancialReportsPage() {
               </div>
 
               <div className="bg-green-50 rounded-lg shadow-lg p-6">
-                <h3 className="text-sm font-semibold text-gray-600 mb-2">GROSS PROFIT FOR THE MONTH</h3>
-                <p className="text-4xl font-bold text-green-600">{formatCurrency((lubebayData as any).gross_profit_for_month)}</p>
+                <h3 className="text-sm font-semibold text-gray-600 mb-2 flex items-center gap-1">GROSS PROFIT FOR THE MONTH <StatHint /></h3>
+                <p className="text-4xl font-bold text-green-600"><StatValue value={(lubebayData as any).gross_profit_for_month} /></p>
                 {(lubebayData as any).gross_profit_breakdown?.length > 0 && (
                   <div className="mt-4 space-y-2">
                     {(lubebayData as any).gross_profit_breakdown.map((item: any, index: number) => (
@@ -373,9 +374,9 @@ function FinancialReportsPage() {
               </div>
 
               <div className="bg-green-50 rounded-lg shadow-lg p-6">
-                <h3 className="text-sm font-semibold text-gray-600 mb-2">NET PROFIT FOR THE MONTH</h3>
+                <h3 className="text-sm font-semibold text-gray-600 mb-2 flex items-center gap-1">NET PROFIT FOR THE MONTH <StatHint /></h3>
                 <p className={`text-4xl font-bold ${(lubebayData as any).net_profit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                  {formatCurrency((lubebayData as any).net_profit)}
+                  <StatValue value={(lubebayData as any).net_profit} />
                 </p>
               </div>
             </div>

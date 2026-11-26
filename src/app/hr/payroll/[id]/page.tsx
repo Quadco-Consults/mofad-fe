@@ -28,6 +28,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient, { MONTH_NAMES } from '@/lib/apiClient'
 import type { Payroll, PayrollLine, PayrollLineAdjustment } from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 const STATUS_BADGES: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-800',
@@ -316,26 +317,26 @@ export default function PayrollDetailPage() {
           </Card>
           <Card>
             <CardContent className="p-4">
-              <p className="text-sm text-gray-600">Total Gross</p>
+              <p className="text-sm text-gray-600 flex items-center gap-1">Total Gross <StatHint /></p>
               <p className="text-2xl font-bold text-gray-900">
-                {formatCurrency(Number(payroll.total_gross))}
+                <StatValue value={Number(payroll.total_gross)} />
               </p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-4">
-              <p className="text-sm text-gray-600">Total Deductions</p>
+              <p className="text-sm text-gray-600 flex items-center gap-1">Total Deductions <StatHint /></p>
               <p className="text-2xl font-bold text-red-700">
-                {formatCurrency(Number(payroll.total_deductions))}
+                <StatValue value={Number(payroll.total_deductions)} />
               </p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-4 flex items-center justify-between">
               <div className="min-w-0">
-                <p className="text-sm text-gray-600">Total Net</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Total Net <StatHint /></p>
                 <p className="text-2xl font-bold text-green-700 truncate">
-                  {formatCurrency(Number(payroll.total_net))}
+                  <StatValue value={Number(payroll.total_net)} />
                 </p>
               </div>
               <DollarSign className="h-8 w-8 text-green-600 flex-shrink-0" />

@@ -25,7 +25,7 @@ export default function MarkGoodsReturnedModal({ prf, isOpen, onClose }: MarkGoo
   // Mark goods returned mutation
   const markReturnedMutation = useMutation({
     mutationFn: async (data: GoodsReturnRequest) => {
-      return await apiClient.post(`/prfs/${prf.id}/mark_goods_returned/`, data)
+      return await apiClient.post(`/prfs/${prf.id}/mark-goods-returned/`, data)
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['prf-detail', prf.id] })

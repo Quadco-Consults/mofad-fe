@@ -6,6 +6,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { AuditLog, AuditLogDetail, PaginatedResponse } from '@/types/api'
 import {
   Search,
@@ -506,9 +507,9 @@ export default function AuditLogsPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-blue-700">Total Logs</p>
+                  <p className="text-sm font-medium text-blue-700 flex items-center gap-1">Total Logs <StatHint /></p>
                   <p className="text-3xl font-bold text-blue-900">
-                    {isLoading ? '-' : stats.total_logs.toLocaleString()}
+                    {isLoading ? '-' : <StatValue value={stats.total_logs} format="number" />}
                   </p>
                 </div>
                 <div className="p-3 bg-blue-200 rounded-full">

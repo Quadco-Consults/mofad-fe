@@ -2,185 +2,159 @@
 
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { useQuery } from '@tanstack/react-query'
-import {
-  Calendar,
-  ChevronRight,
-  TrendingUp,
-  DollarSign,
-} from 'lucide-react'
+import { useQuery, useQueries } from '@tanstack/react-query'
+import { Calendar, ChevronRight, TrendingUp, DollarSign, Loader2 } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 interface Lubebay {
   id: number
   name: string
   code: string
-  address?: string
-  state_name?: string
-  manager_name?: string
-  phone?: string
 }
 
-interface MonthlyData {
-  year: number
-  month: number
-  totalRevenue: number
-  totalSales: number
-  totalServices: number
-  profit: number
+interface LstStats {
+  total: number
+  confirmed: number
+  pending: number
+  total_value: number
 }
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
 
 export default function LubebayMonthlyPage() {
   const params = useParams()
   const router = useRouter()
   const lubebayId = params.id as string
 
-  const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ]
-
-  // Fetch lubebay details
-  const { data: lubebayData } = useQuery({
-    queryKey: ['lubebay', lubebayId],
+  const { data: lubebay, error: lubebayError } = useQuery<Lubebay>({
+    queryKey: ['lubebay-month', Number(lubebayId), 'bay'],
     queryFn: () => apiClient.get(`/lubebays/${lubebayId}/`),
   })
 
-  const lubebay = lubebayData as Lubebay | undefined
+  // The last 12 calendar months, newest first
+  const now = new Date()
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    return { year: d.getFullYear(), month: d.getMonth() + 1, label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}` }
+  })
 
-  // Generate last 12 months
-  const generateLast12Months = () => {
-    const months: Array<{ year: number; month: number; label: string }> = []
-    const now = new Date()
+  // Confirmed revenue per month (live rows only - months before 2026 are archived and show 0)
+  const statsQueries = useQueries({
+    queries: months.map(({ year, month }) => ({
+      queryKey: ['lubebay-month', Number(lubebayId), 'stats', year, month],
+      queryFn: () =>
+        apiClient.get<LstStats>('/lubebay-service-transactions/stats/', { lubebay: lubebayId, year, month }),
+    })),
+  })
 
-    for (let i = 0; i < 12; i++) {
-      const date = new Date(now.getFullYear(), now.getMonth() - i, 1)
-      months.push({
-        year: date.getFullYear(),
-        month: date.getMonth() + 1,
-        label: `${monthNames[date.getMonth()]} ${date.getFullYear()}`
-      })
-    }
-
-    return months
-  }
-
-  const months = generateLast12Months()
-
-  const handleMonthClick = (year: number, month: number) => {
-    router.push(`/channels/lubebays/${lubebayId}/monthly/${year}/${month}`)
-  }
+  const statsLoading = statsQueries.some((q) => q.isLoading)
+  const statsError = statsQueries.find((q) => q.error)?.error as any
+  const revenueByMonth = months.map((m, i) => ({ ...m, stats: statsQueries[i]?.data, failed: !!statsQueries[i]?.error }))
+  const activeMonths = revenueByMonth.filter((m) => (m.stats?.total ?? 0) > 0)
+  const totalRevenue = activeMonths.reduce((s, m) => s + Number(m.stats?.total_value || 0), 0)
+  const averageRevenue = activeMonths.length ? totalRevenue / activeMonths.length : 0
+  const best = activeMonths.reduce<(typeof revenueByMonth)[number] | null>(
+    (top, m) => (!top || Number(m.stats?.total_value || 0) > Number(top.stats?.total_value || 0) ? m : top),
+    null
+  )
 
   return (
     <AppLayout>
-      <div className="min-h-screen bg-gray-50">
-        {/* Header with Breadcrumbs */}
-        <div className="bg-white border-b">
-          <div className="max-w-7xl mx-auto px-6 py-4">
-            <div className="flex items-center gap-2 text-sm text-gray-600 mb-4">
-              <Link href="/channels/lubebays" className="hover:text-gray-900">
-                Lubebays
-              </Link>
-              <span>/</span>
-              <Link
-                href={`/channels/lubebays/${lubebayId}`}
-                className="hover:text-gray-900"
-              >
-                {lubebay?.name || 'Loading...'}
-              </Link>
-              <span>/</span>
-              <span className="text-gray-900 font-medium">Monthly</span>
-            </div>
-            <h1 className="text-2xl font-bold text-gray-900">
-              {lubebay?.name || 'Lubebay'} - Monthly Performance
-            </h1>
+      <div className="space-y-6">
+        <div>
+          <div className="flex items-center gap-2 text-sm text-gray-600 mb-2">
+            <Link href="/channels/lubebays" className="hover:text-gray-900">Lubebays</Link>
+            <span>/</span>
+            <span className="text-gray-900 font-medium">{lubebay?.name || '...'}</span>
+            <span>/</span>
+            <span className="text-gray-900 font-medium">Monthly</span>
           </div>
+          <h1 className="text-2xl font-bold text-gray-900">{lubebay?.name || 'Lubebay'} - Monthly Performance</h1>
+          {lubebayError && <p className="text-sm text-red-600 mt-1">{(lubebayError as any).message || 'Failed to load lube bay'}</p>}
         </div>
 
-        {/* Main Content */}
-        <div className="max-w-7xl mx-auto px-6 py-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Card>
-            <CardHeader>
-              <CardTitle>Select a Month</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {months.map(({ year, month, label }) => (
-                  <button
-                    key={`${year}-${month}`}
-                    onClick={() => handleMonthClick(year, month)}
-                    className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-all group"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-gray-100 rounded-lg group-hover:bg-blue-100 transition-colors">
-                        <Calendar className="w-5 h-5 text-gray-600 group-hover:text-blue-600" />
-                      </div>
-                      <div className="text-left">
-                        <p className="font-medium text-gray-900">{label}</p>
-                        <p className="text-sm text-gray-500">View details</p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600" />
-                  </button>
-                ))}
+            <CardContent className="p-4 flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Average monthly revenue <StatHint /></p>
+                <p className="text-2xl font-bold text-gray-900 mt-1"><StatValue value={averageRevenue} /></p>
+                <p className="text-xs text-gray-500 mt-1">Confirmed, over months with activity</p>
               </div>
+              <DollarSign className="w-7 h-7 text-green-600 opacity-60" />
             </CardContent>
           </Card>
-
-          {/* Quick Stats Summary (Optional) */}
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card>
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Average Monthly Revenue</p>
-                    <p className="text-2xl font-bold text-gray-900 mt-1">
-                      {formatCurrency(0)}
-                    </p>
-                  </div>
-                  <div className="p-3 bg-green-100 rounded-lg">
-                    <DollarSign className="w-6 h-6 text-green-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Best Month</p>
-                    <p className="text-xl font-bold text-gray-900 mt-1">
-                      N/A
-                    </p>
-                  </div>
-                  <div className="p-3 bg-blue-100 rounded-lg">
-                    <TrendingUp className="w-6 h-6 text-blue-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Months</p>
-                    <p className="text-2xl font-bold text-gray-900 mt-1">
-                      {months.length}
-                    </p>
-                  </div>
-                  <div className="p-3 bg-purple-100 rounded-lg">
-                    <Calendar className="w-6 h-6 text-purple-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          <Card>
+            <CardContent className="p-4 flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Best month <StatHint /></p>
+                <p className="text-xl font-bold text-gray-900 mt-1">{best ? best.label : statsLoading ? '...' : 'No activity yet'}</p>
+                {best && <p className="text-sm text-gray-600"><StatValue value={Number(best.stats?.total_value || 0)} /></p>}
+              </div>
+              <TrendingUp className="w-7 h-7 text-blue-600 opacity-60" />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4 flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Revenue, last 12 months <StatHint /></p>
+                <p className="text-2xl font-bold text-gray-900 mt-1"><StatValue value={totalRevenue} /></p>
+                <p className="text-xs text-gray-500 mt-1">{activeMonths.length} month(s) with transactions</p>
+              </div>
+              <Calendar className="w-7 h-7 text-purple-600 opacity-60" />
+            </CardContent>
+          </Card>
         </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Select a month</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {statsError && (
+              <p className="text-sm text-red-600 mb-3">{statsError.message || 'Failed to load monthly figures'}</p>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {revenueByMonth.map(({ year, month, label, stats, failed }) => (
+                <button
+                  key={`${year}-${month}`}
+                  onClick={() => router.push(`/channels/lubebays/${lubebayId}/monthly/${year}/${month}`)}
+                  className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-all group text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 bg-gray-100 rounded-lg group-hover:bg-blue-100 transition-colors">
+                      <Calendar className="w-5 h-5 text-gray-600 group-hover:text-blue-600" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-gray-900">{label}</p>
+                      <p className="text-sm text-gray-500">
+                        {failed ? (
+                          'Figures unavailable'
+                        ) : !stats ? (
+                          <Loader2 className="inline w-3 h-3 animate-spin" />
+                        ) : stats.total > 0 ? (
+                          `${formatCurrency(Number(stats.total_value || 0))} - ${stats.total} transaction(s)`
+                        ) : year < 2026 ? (
+                          'In the archive'
+                        ) : (
+                          'No transactions'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-5 h-5 text-gray-400 group-hover:text-blue-600" />
+                </button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </AppLayout>
   )

@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   ArrowLeft,
   Users,
@@ -393,8 +394,8 @@ export default function CustomerDetailPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Purchases</p>
-                  <p className="text-2xl font-bold text-red-600">{formatCurrency(totalPurchases)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Total Purchases <StatHint /></p>
+                  <p className="text-2xl font-bold text-red-600"><StatValue value={totalPurchases} /></p>
                 </div>
                 <ArrowUpRight className="w-8 h-8 text-red-600/60" />
               </div>
@@ -405,8 +406,8 @@ export default function CustomerDetailPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Payments</p>
-                  <p className="text-2xl font-bold text-green-600">{formatCurrency(totalPayments)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Total Payments <StatHint /></p>
+                  <p className="text-2xl font-bold text-green-600"><StatValue value={totalPayments} /></p>
                 </div>
                 <ArrowDownLeft className="w-8 h-8 text-green-600/60" />
               </div>
@@ -417,9 +418,9 @@ export default function CustomerDetailPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Net Balance</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Net Balance <StatHint /></p>
                   <p className={`text-2xl font-bold ${(totalPurchases - totalPayments) > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                    {formatCurrency(totalPurchases - totalPayments)}
+                    <StatValue value={totalPurchases - totalPayments} />
                   </p>
                 </div>
                 <DollarSign className="w-8 h-8 text-primary/60" />

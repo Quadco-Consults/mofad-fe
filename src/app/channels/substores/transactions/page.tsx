@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
 import {
   Search,
@@ -722,8 +723,8 @@ export default function SubstoreTransactionsPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Credits Total</p>
-                  <p className="text-2xl font-bold text-green-600">{formatCurrency(stats.credit_total)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Credits Total <StatHint /></p>
+                  <p className="text-2xl font-bold text-green-600"><StatValue value={stats.credit_total} /></p>
                 </div>
                 <ArrowUpCircle className="w-8 h-8 text-green-600/60" />
               </div>
@@ -734,8 +735,8 @@ export default function SubstoreTransactionsPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Debits Total</p>
-                  <p className="text-2xl font-bold text-red-600">{formatCurrency(stats.debit_total)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Debits Total <StatHint /></p>
+                  <p className="text-2xl font-bold text-red-600"><StatValue value={stats.debit_total} /></p>
                 </div>
                 <ArrowDownCircle className="w-8 h-8 text-red-600/60" />
               </div>

@@ -1,487 +1,454 @@
 'use client'
 
 import { useState } from 'react'
-import { AppLayout } from '@/components/layout/AppLayout'
+import Link from 'next/link'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Search,
   Plus,
-  ChevronLeft,
-  ChevronRight,
   CheckCircle,
   XCircle,
-  Download,
-  X
+  Banknote,
+  Eye,
+  X,
+  Loader2,
+  Clock,
+  Receipt,
+  AlertTriangle,
 } from 'lucide-react'
+import { AppLayout } from '@/components/layout/AppLayout'
+import { Button } from '@/components/ui/Button'
+import { Card, CardContent } from '@/components/ui/Card'
+import { Pagination } from '@/components/ui/Pagination'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { useToast } from '@/components/ui/Toast'
+import apiClient from '@/lib/apiClient'
+import { financeApi, listCount, listPages, listResults } from '@/lib/api/finance'
+import { formatCurrency, formatDate } from '@/lib/utils'
 
-interface Expense {
+interface ExpenseRow {
   id: number
-  expenseName: string
-  requestedBy: string
-  expenseType: string
-  amount: number
-  requestedDate: string
-  approvalStatus: 'pending' | 'approved' | 'declined'
-  approvedBy: string | null
+  expense_number: string
+  expense_type: number | null
+  expense_type_name: string | null
+  description: string | null
+  amount: string | number
+  expense_date: string | null
+  payment_method: string | null
+  vendor_name: string | null
+  invoice_number: string | null
+  status: 'pending' | 'approved' | 'paid' | 'rejected'
+  created_by_name: string | null
+  approved_by_name: string | null
+  created_at: string
 }
 
-const mockExpenses: Expense[] = [
-  {
-    id: 1,
-    expenseName: 'Office Supply Purchase',
-    requestedBy: 'Ahmad Ibrahim',
-    expenseType: 'Stationery',
-    amount: 45000,
-    requestedDate: '2024-01-20',
-    approvalStatus: 'approved',
-    approvedBy: 'Muhammad Ilu'
-  },
-  {
-    id: 2,
-    expenseName: 'Fuel Reimbursement',
-    requestedBy: 'Fatima Usman',
-    expenseType: 'Transportation',
-    amount: 25000,
-    requestedDate: '2024-01-22',
-    approvalStatus: 'pending',
-    approvedBy: null
-  },
-  {
-    id: 3,
-    expenseName: 'Equipment Maintenance',
-    requestedBy: 'Musa Garba',
-    expenseType: 'Maintenance',
-    amount: 75000,
-    requestedDate: '2024-01-18',
-    approvalStatus: 'approved',
-    approvedBy: 'Ahmad Musa'
-  },
-  {
-    id: 4,
-    expenseName: 'Client Meeting Expenses',
-    requestedBy: 'Aisha Mohammed',
-    expenseType: 'Entertainment',
-    amount: 35000,
-    requestedDate: '2024-01-25',
-    approvalStatus: 'declined',
-    approvedBy: 'Muhammad Ilu'
-  },
-  {
-    id: 5,
-    expenseName: 'Software License',
-    requestedBy: 'Ibrahim Yusuf',
-    expenseType: 'Technology',
-    amount: 120000,
-    requestedDate: '2024-01-21',
-    approvalStatus: 'approved',
-    approvedBy: 'Ahmad Musa'
-  },
-  {
-    id: 6,
-    expenseName: 'Training Workshop',
-    requestedBy: 'Halima Bello',
-    expenseType: 'Training',
-    amount: 85000,
-    requestedDate: '2024-01-23',
-    approvalStatus: 'pending',
-    approvedBy: null
-  }
+const PAGE_SIZE = 20
+
+const STATUS_BADGE: Record<string, string> = {
+  pending: 'bg-amber-100 text-amber-800 border-amber-200',
+  approved: 'bg-blue-100 text-blue-800 border-blue-200',
+  paid: 'bg-green-100 text-green-800 border-green-200',
+  rejected: 'bg-red-100 text-red-800 border-red-200',
+}
+
+const PAYMENT_METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'bank_transfer', label: 'Bank Transfer' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'card', label: 'Card Payment' },
+  { value: 'petty_cash', label: 'Petty Cash' },
 ]
 
+const emptyForm = {
+  expense_type: '',
+  description: '',
+  amount: '',
+  expense_date: new Date().toISOString().split('T')[0],
+  payment_method: 'cash',
+  vendor_name: '',
+  invoice_number: '',
+  notes: '',
+}
+
+type Action = { kind: 'approve' | 'mark_paid' | 'reject'; expense: ExpenseRow }
+
 export default function ExpensesPage() {
-  const [expenses] = useState<Expense[]>(mockExpenses)
+  const queryClient = useQueryClient()
+  const { addToast } = useToast()
+
   const [searchTerm, setSearchTerm] = useState('')
-  const [currentPage, setCurrentPage] = useState(1)
-  const [showSuccessModal, setShowSuccessModal] = useState(false)
-  const [showDeclineModal, setShowDeclineModal] = useState(false)
-  const [showPendingModal, setShowPendingModal] = useState(false)
-  const [showAddExpenseModal, setShowAddExpenseModal] = useState(false)
-  const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null)
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [methodFilter, setMethodFilter] = useState('all')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+  const [page, setPage] = useState(1)
 
-  const itemsPerPage = 10
+  const [showAdd, setShowAdd] = useState(false)
+  const [form, setForm] = useState(emptyForm)
+  const [action, setAction] = useState<Action | null>(null)
+  const [rejectReason, setRejectReason] = useState('')
 
-  // Filter expenses based on search term
-  const filteredExpenses = expenses.filter(expense =>
-    expense.expenseName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    expense.requestedBy.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    expense.expenseType.toLowerCase().includes(searchTerm.toLowerCase())
-  )
-
-  // Calculate pagination
-  const totalPages = Math.ceil(filteredExpenses.length / itemsPerPage)
-  const paginatedExpenses = filteredExpenses.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  )
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: 'NGN',
-      minimumFractionDigits: 0,
-    }).format(amount)
+  const filters = {
+    ...(searchTerm ? { search: searchTerm } : {}),
+    ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+    ...(typeFilter !== 'all' ? { expense_type: typeFilter } : {}),
+    ...(methodFilter !== 'all' ? { payment_method: methodFilter } : {}),
+    ...(dateFrom ? { expense_date__gte: dateFrom } : {}),
+    ...(dateTo ? { expense_date__lte: dateTo } : {}),
   }
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-GB', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    })
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['expenses', 'list', page, filters],
+    queryFn: () => apiClient.get('/expenses/', { ...filters, page, size: PAGE_SIZE }),
+  })
+
+  // Summary uses the same filters except status, so the status cards stay comparable.
+  const { status: _status, ...summaryFilters } = filters as Record<string, any>
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ['expenses', 'summary', summaryFilters],
+    queryFn: () => financeApi.expenseSummary(summaryFilters),
+  })
+
+  const { data: typesData } = useQuery({
+    queryKey: ['expense-types', 'active'],
+    queryFn: () => apiClient.get('/expense-types/', { is_active: true, size: 200 }),
+  })
+  const expenseTypes = listResults<{ id: number; name: string }>(typesData)
+
+  const expenses = listResults<ExpenseRow>(data)
+  const totalCount = listCount(data)
+  const totalPages = listPages(data, PAGE_SIZE)
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['expenses'] })
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      apiClient.createExpense({
+        amount: Number(form.amount),
+        description: form.description.trim(),
+        expense_date: form.expense_date || undefined,
+        payment_method: form.payment_method || undefined,
+        vendor_name: form.vendor_name.trim() || undefined,
+        invoice_number: form.invoice_number.trim() || undefined,
+        notes: form.notes.trim() || undefined,
+        ...(form.expense_type ? { expense_type: Number(form.expense_type) } : {}),
+      }),
+    onSuccess: () => {
+      invalidate()
+      setShowAdd(false)
+      setForm(emptyForm)
+      addToast({ type: 'success', title: 'Expense recorded', message: 'The expense is pending approval.' })
+    },
+    onError: (err: any) => addToast({ type: 'error', title: 'Could not save expense', message: err.message || 'Failed to create expense' }),
+  })
+
+  const actionMutation = useMutation({
+    mutationFn: (a: Action) => {
+      if (a.kind === 'approve') return apiClient.approveExpense(a.expense.id)
+      if (a.kind === 'mark_paid') return apiClient.markExpensePaid(a.expense.id)
+      return apiClient.rejectExpense(a.expense.id, rejectReason.trim() || undefined)
+    },
+    onSuccess: (_res, a) => {
+      invalidate()
+      const verb = a.kind === 'approve' ? 'approved' : a.kind === 'mark_paid' ? 'marked as paid' : 'rejected'
+      addToast({ type: 'success', title: 'Done', message: `${a.expense.expense_number} ${verb}.` })
+      setAction(null)
+      setRejectReason('')
+    },
+    onError: (err: any) => {
+      addToast({ type: 'error', title: 'Action failed', message: err.message || 'Could not update the expense' })
+      setAction(null)
+    },
+  })
+
+  const applyFilter = (setter: (v: string) => void) => (v: string) => {
+    setter(v)
+    setPage(1)
   }
 
-  const getStatusBadge = (status: string) => {
-    const baseClasses = "px-3 py-1 rounded-full text-sm font-medium"
-
-    switch (status) {
-      case 'approved':
-        return `${baseClasses} bg-green-100 text-green-800 border border-green-200`
-      case 'pending':
-        return `${baseClasses} bg-amber-100 text-amber-800 border border-amber-200`
-      case 'declined':
-        return `${baseClasses} bg-red-100 text-red-800 border border-red-200`
-      default:
-        return `${baseClasses} bg-gray-100 text-gray-800 border border-gray-200`
+  const submitAdd = () => {
+    const amount = Number(form.amount)
+    if (!form.description.trim() || !amount || amount <= 0) {
+      addToast({ type: 'warning', title: 'Missing details', message: 'Enter a description and an amount greater than zero.' })
+      return
     }
+    createMutation.mutate()
   }
 
-  const handleApprove = (expense: Expense) => {
-    setSelectedExpense(expense)
-    setShowSuccessModal(true)
-  }
-
-  const handleDecline = (expense: Expense) => {
-    setSelectedExpense(expense)
-    setShowDeclineModal(true)
-  }
-
-  const showPendingExpenses = () => {
-    setShowPendingModal(true)
-  }
+  const statusCards = [
+    { key: 'pending', label: 'Pending approval', icon: Clock, color: 'text-amber-600' },
+    { key: 'approved', label: 'Approved, unpaid', icon: CheckCircle, color: 'text-blue-600' },
+    { key: 'paid', label: 'Paid', icon: Banknote, color: 'text-green-600' },
+    { key: 'rejected', label: 'Rejected', icon: XCircle, color: 'text-red-600' },
+  ]
 
   return (
     <AppLayout>
-      <div className="space-y-6 p-6">
+      <div className="space-y-6 p-4 sm:p-6">
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Expenses Management</h1>
-            <p className="text-gray-600">Track and manage company expenses and approvals</p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">Expenses Management</h1>
+            <p className="text-gray-600">Record company expenses and move them through approval and payment</p>
           </div>
-          <div className="flex gap-3">
-            <button
-              onClick={showPendingExpenses}
-              className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-medium transition-colors flex items-center gap-2"
-            >
-              <Download className="w-4 h-4" />
-              Pending Expenses
-            </button>
-            <button
-              onClick={() => setShowAddExpenseModal(true)}
-              className="px-6 py-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white rounded-lg font-medium transition-all duration-200 shadow-lg flex items-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              Add Expenses
-            </button>
-          </div>
+          <Button onClick={() => setShowAdd(true)}>
+            <Plus className="w-4 h-4 mr-2" />
+            Add Expense
+          </Button>
         </div>
 
-        {/* Search Bar */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-            <input
-              type="text"
-              placeholder="Search expenses..."
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value)
-                setCurrentPage(1)
-              }}
-              className="w-full pl-12 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-colors"
-            />
-          </div>
+        {/* Summary */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {statusCards.map((c) => {
+            const s = summary?.by_status?.[c.key]
+            return (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => applyFilter(setStatusFilter)(statusFilter === c.key ? 'all' : c.key)}
+                className={`text-left rounded-lg border bg-white p-4 hover:shadow transition-shadow ${statusFilter === c.key ? 'ring-2 ring-orange-400' : 'border-gray-200'}`}
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-sm text-gray-600 flex items-center gap-1">{c.label} <StatHint /></p>
+                  <c.icon className={`h-5 w-5 ${c.color}`} />
+                </div>
+                <p className="text-2xl font-bold text-gray-900 mt-1">
+                  {summaryLoading ? <span className="inline-block h-7 w-24 bg-gray-200 rounded animate-pulse" /> : <StatValue value={s?.amount ?? 0} />}
+                </p>
+                <p className="text-xs text-gray-500">{s?.count ?? 0} expense{s?.count === 1 ? '' : 's'}</p>
+              </button>
+            )
+          })}
         </div>
 
-        {/* Expenses Table */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="bg-gradient-to-r from-orange-500 to-amber-500">
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-white">Expense Name</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-white">Requested by</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-white">Expense Type</th>
-                  <th className="px-6 py-4 text-right text-sm font-semibold text-white">Amount</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-white">Requested Date</th>
-                  <th className="px-6 py-4 text-center text-sm font-semibold text-white">Approval Status</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-white">Approved By</th>
-                  <th className="px-6 py-4 text-center text-sm font-semibold text-white">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {paginatedExpenses.map((expense, index) => (
-                  <tr key={expense.id} className={`hover:bg-gray-50 transition-colors ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
-                    <td className="px-6 py-4">
-                      <div className="font-medium text-gray-900">{expense.expenseName}</div>
-                    </td>
-                    <td className="px-6 py-4 text-gray-700">{expense.requestedBy}</td>
-                    <td className="px-6 py-4">
-                      <span className="inline-block px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-medium">
-                        {expense.expenseType}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-right font-semibold text-gray-900">
-                      {formatCurrency(expense.amount)}
-                    </td>
-                    <td className="px-6 py-4 text-gray-700">{formatDate(expense.requestedDate)}</td>
-                    <td className="px-6 py-4 text-center">
-                      <span className={getStatusBadge(expense.approvalStatus)}>
-                        {expense.approvalStatus.charAt(0).toUpperCase() + expense.approvalStatus.slice(1)}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-gray-700">{expense.approvedBy || '-'}</td>
-                    <td className="px-6 py-4">
-                      <div className="flex justify-center gap-2">
-                        {expense.approvalStatus === 'pending' && (
-                          <>
-                            <button
-                              onClick={() => handleApprove(expense)}
-                              className="p-2 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors"
-                              title="Approve"
-                            >
-                              <CheckCircle className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleDecline(expense)}
-                              className="p-2 bg-red-500 hover:bg-red-600 text-white rounded-lg transition-colors"
-                              title="Decline"
-                            >
-                              <XCircle className="w-4 h-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
-              <div className="text-sm text-gray-700">
-                Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, filteredExpenses.length)} of {filteredExpenses.length} expenses
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                  disabled={currentPage === 1}
-                  className="px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="px-4 py-2 text-sm font-medium text-gray-700">
-                  Page {currentPage} of {totalPages}
-                </span>
-                <button
-                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                  disabled={currentPage === totalPages}
-                  className="px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+        {/* Filters */}
+        <Card>
+          <CardContent className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
+            <div className="relative lg:col-span-2">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
+              <input
+                type="text"
+                placeholder="Search number, description, vendor, invoice..."
+                value={searchTerm}
+                onChange={(e) => applyFilter(setSearchTerm)(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500"
+              />
             </div>
-          )}
-        </div>
+            <select value={statusFilter} onChange={(e) => applyFilter(setStatusFilter)(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg">
+              <option value="all">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="paid">Paid</option>
+              <option value="rejected">Rejected</option>
+            </select>
+            <select value={typeFilter} onChange={(e) => applyFilter(setTypeFilter)(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg">
+              <option value="all">All types</option>
+              {expenseTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            <select value={methodFilter} onChange={(e) => applyFilter(setMethodFilter)(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg">
+              <option value="all">All payment methods</option>
+              {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+            <div className="flex gap-2 lg:col-span-1">
+              <input type="date" value={dateFrom} onChange={(e) => applyFilter(setDateFrom)(e.target.value)} className="w-1/2 px-2 py-2 border border-gray-300 rounded-lg text-sm" aria-label="From date" />
+              <input type="date" value={dateTo} onChange={(e) => applyFilter(setDateTo)(e.target.value)} className="w-1/2 px-2 py-2 border border-gray-300 rounded-lg text-sm" aria-label="To date" />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Table */}
+        <Card>
+          <CardContent className="p-0">
+            {isLoading ? (
+              <div className="flex items-center justify-center py-16 text-gray-500">
+                <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading expenses...
+              </div>
+            ) : error ? (
+              <div className="p-6 flex items-center gap-3 text-red-700">
+                <AlertTriangle className="h-5 w-5" />
+                <span>{(error as any)?.message || 'Failed to load expenses.'}</span>
+                <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
+              </div>
+            ) : expenses.length === 0 ? (
+              <div className="py-16 text-center text-gray-500">
+                <Receipt className="h-10 w-10 mx-auto mb-3 text-gray-300" />
+                {Object.keys(filters).length ? 'No expenses match your filters.' : 'No expenses recorded yet.'}
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-gradient-to-r from-orange-500 to-amber-500 text-white text-left">
+                        <th className="px-4 py-3 font-semibold">Expense</th>
+                        <th className="px-4 py-3 font-semibold">Requested by</th>
+                        <th className="px-4 py-3 font-semibold">Type</th>
+                        <th className="px-4 py-3 font-semibold text-right">Amount</th>
+                        <th className="px-4 py-3 font-semibold">Date</th>
+                        <th className="px-4 py-3 font-semibold text-center">Status</th>
+                        <th className="px-4 py-3 font-semibold">Approved by</th>
+                        <th className="px-4 py-3 font-semibold text-center">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {expenses.map((e) => (
+                        <tr key={e.id} className="hover:bg-gray-50">
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-gray-900">{e.description || '-'}</div>
+                            <div className="text-xs text-gray-500">
+                              {e.expense_number}{e.vendor_name ? ` · ${e.vendor_name}` : ''}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-gray-700">{e.created_by_name || '-'}</td>
+                          <td className="px-4 py-3">
+                            {e.expense_type_name ? (
+                              <span className="inline-block px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-medium">{e.expense_type_name}</span>
+                            ) : '-'}
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold text-gray-900 whitespace-nowrap">{formatCurrency(Number(e.amount))}</td>
+                          <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{e.expense_date ? formatDate(e.expense_date) : '-'}</td>
+                          <td className="px-4 py-3 text-center">
+                            <span className={`px-2 py-1 rounded-full text-xs font-medium border ${STATUS_BADGE[e.status] || ''}`}>
+                              {e.status.charAt(0).toUpperCase() + e.status.slice(1)}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-gray-700">{e.approved_by_name || '-'}</td>
+                          <td className="px-4 py-3">
+                            <div className="flex justify-center gap-1.5">
+                              <Link href={`/accounts/expenses/${e.id}`} className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50" title="View">
+                                <Eye className="w-4 h-4 text-gray-600" />
+                              </Link>
+                              {e.status === 'pending' && (
+                                <>
+                                  <button onClick={() => setAction({ kind: 'approve', expense: e })} className="p-2 bg-green-500 hover:bg-green-600 text-white rounded-lg" title="Approve">
+                                    <CheckCircle className="w-4 h-4" />
+                                  </button>
+                                  <button onClick={() => { setRejectReason(''); setAction({ kind: 'reject', expense: e }) }} className="p-2 bg-red-500 hover:bg-red-600 text-white rounded-lg" title="Reject">
+                                    <XCircle className="w-4 h-4" />
+                                  </button>
+                                </>
+                              )}
+                              {e.status === 'approved' && (
+                                <button onClick={() => setAction({ kind: 'mark_paid', expense: e })} className="p-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg" title="Mark as paid">
+                                  <Banknote className="w-4 h-4" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {totalPages > 1 && (
+                  <div className="p-4 border-t">
+                    <Pagination currentPage={page} totalPages={totalPages} totalCount={totalCount} pageSize={PAGE_SIZE} onPageChange={setPage} />
+                  </div>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Success Modal */}
-      {showSuccessModal && (
+      {/* Approve / mark paid */}
+      <ConfirmDialog
+        open={!!action && action.kind !== 'reject'}
+        onClose={() => setAction(null)}
+        onConfirm={() => action && actionMutation.mutate(action)}
+        title={action?.kind === 'mark_paid' ? 'Mark expense as paid' : 'Approve expense'}
+        message={action ? `${action.expense.expense_number} — ${action.expense.description || ''} (${formatCurrency(Number(action.expense.amount))})` : ''}
+        confirmText={action?.kind === 'mark_paid' ? 'Mark as paid' : 'Approve'}
+        variant="info"
+        isLoading={actionMutation.isPending}
+      />
+
+      {/* Reject with reason */}
+      {action?.kind === 'reject' && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-8 text-center relative">
-            <button
-              type="button"
-              onClick={() => {
-                setShowSuccessModal(false)
-                setSelectedExpense(null)
-              }}
-              className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-600 rounded transition-colors z-10"
-              aria-label="Close"
-            >
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 relative">
+            <button type="button" onClick={() => setAction(null)} className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-600" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
-            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <CheckCircle className="w-8 h-8 text-green-600" />
-            </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">Success!</h2>
-            <p className="text-gray-600 mb-6">
-              {selectedExpense?.expenseName} has been successfully approved.
+            <h2 className="text-xl font-bold text-gray-900 mb-2">Reject expense</h2>
+            <p className="text-gray-600 mb-4 text-sm">
+              {action.expense.expense_number} — {action.expense.description} ({formatCurrency(Number(action.expense.amount))})
             </p>
-            <button
-              onClick={() => {
-                setShowSuccessModal(false)
-                setSelectedExpense(null)
-              }}
-              className="w-full px-6 py-3 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg font-medium hover:from-orange-600 hover:to-orange-700 transition-all duration-200"
-            >
-              Continue
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Decline Modal */}
-      {showDeclineModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-8 text-center relative">
-            <button
-              type="button"
-              onClick={() => {
-                setShowDeclineModal(false)
-                setSelectedExpense(null)
-              }}
-              className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-600 rounded transition-colors z-10"
-              aria-label="Close"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <XCircle className="w-8 h-8 text-red-600" />
-            </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">Decline Expense</h2>
-            <p className="text-gray-600 mb-6">
-              Are you sure you want to decline &quot;{selectedExpense?.expenseName}&quot;?
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => {
-                  setShowDeclineModal(false)
-                  setSelectedExpense(null)
-                }}
-                className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  setShowDeclineModal(false)
-                  setSelectedExpense(null)
-                }}
-                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-              >
-                Decline
-              </button>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Reason</label>
+            <textarea
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              rows={3}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500"
+              placeholder="Why is this expense being rejected?"
+            />
+            <div className="flex gap-3 mt-6">
+              <Button variant="outline" className="flex-1" onClick={() => setAction(null)}>Cancel</Button>
+              <Button variant="destructive" className="flex-1" onClick={() => actionMutation.mutate(action)} disabled={actionMutation.isPending}>
+                {actionMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Reject'}
+              </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Pending Lubebay Expenses Modal */}
-      {showPendingModal && (
+      {/* Add expense */}
+      {showAdd && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden">
-            <div className="flex items-center justify-between p-6 border-b border-gray-200">
-              <h2 className="text-xl font-bold text-gray-900">Pending Lubebay Expenses</h2>
-              <button
-                onClick={() => setShowPendingModal(false)}
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto">
-              <div className="space-y-4">
-                {expenses.filter(exp => exp.approvalStatus === 'pending').map((expense) => (
-                  <div key={expense.id} className="border border-gray-200 rounded-lg p-4 hover:border-orange-300 transition-colors">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <h3 className="font-semibold text-gray-900 mb-1">{expense.expenseName}</h3>
-                        <p className="text-sm text-gray-600 mb-2">Requested by {expense.requestedBy}</p>
-                        <div className="flex items-center gap-4 text-sm text-gray-500">
-                          <span>Type: {expense.expenseType}</span>
-                          <span>Amount: {formatCurrency(expense.amount)}</span>
-                          <span>Date: {formatDate(expense.requestedDate)}</span>
-                        </div>
-                      </div>
-                      <span className={getStatusBadge(expense.approvalStatus)}>
-                        Pending
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add Expense Modal */}
-      {showAddExpenseModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-8">
-            <div className="flex items-center justify-between mb-6">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold text-gray-900">Add New Expense</h2>
-              <button
-                onClick={() => setShowAddExpenseModal(false)}
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-              >
+              <button onClick={() => setShowAdd(false)} className="p-2 hover:bg-gray-100 rounded-lg" aria-label="Close">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Expense Name</label>
-                <input
-                  type="text"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
-                  placeholder="Enter expense name"
-                />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description *</label>
+                <input type="text" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg" placeholder="What was this expense for?" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Expense Type</label>
-                <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500">
-                  <option value="">Select expense type</option>
-                  <option value="stationery">Stationery</option>
-                  <option value="transportation">Transportation</option>
-                  <option value="maintenance">Maintenance</option>
-                  <option value="entertainment">Entertainment</option>
-                  <option value="technology">Technology</option>
-                  <option value="training">Training</option>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Amount (₦) *</label>
+                <input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                <input type="date" value={form.expense_date} onChange={(e) => setForm({ ...form, expense_date: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Expense type</label>
+                <select value={form.expense_type} onChange={(e) => setForm({ ...form, expense_type: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                  <option value="">Select type</option>
+                  {expenseTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Amount</label>
-                <input
-                  type="number"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
-                  placeholder="Enter amount"
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Payment method</label>
+                <select value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg">
+                  {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-                <textarea
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
-                  rows={3}
-                  placeholder="Enter expense description"
-                />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Vendor</label>
+                <input type="text" value={form.vendor_name} onChange={(e) => setForm({ ...form, vendor_name: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Invoice number</label>
+                <input type="text" value={form.invoice_number} onChange={(e) => setForm({ ...form, invoice_number: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+                <textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="w-full px-3 py-2 border border-gray-300 rounded-lg" />
               </div>
             </div>
-            <div className="flex gap-3 mt-8">
-              <button
-                onClick={() => setShowAddExpenseModal(false)}
-                className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => setShowAddExpenseModal(false)}
-                className="flex-1 px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 text-white rounded-lg hover:from-orange-600 hover:to-orange-700 transition-all duration-200"
-              >
-                Add Expense
-              </button>
+            <div className="flex gap-3 mt-6">
+              <Button variant="outline" className="flex-1" onClick={() => setShowAdd(false)}>Cancel</Button>
+              <Button className="flex-1" onClick={submitAdd} disabled={createMutation.isPending}>
+                {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add Expense'}
+              </Button>
             </div>
           </div>
         </div>

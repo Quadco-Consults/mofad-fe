@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Search, Plus, Edit, Trash2, Eye, DollarSign, Percent, Calendar, Users, MapPin, X, Save, Loader2, CheckCircle, Power, PowerOff, RefreshCw, Package } from 'lucide-react'
@@ -61,6 +62,9 @@ interface ProductPricing {
   cost_price: number
   direct_price: number | null
   retail_price: number | null
+  /** The price-scheme rows behind direct_price / retail_price, for editing. */
+  direct_scheme_id: number | null
+  retail_scheme_id: number | null
 }
 
 interface PriceSchemeFormData {
@@ -94,6 +98,7 @@ const initialFormData: PriceSchemeFormData = {
 function PriceSchemesPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const router = useRouter()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [customerTypeFilter, setCustomerTypeFilter] = useState<string>('all')
@@ -176,22 +181,22 @@ function PriceSchemesPage() {
       if (!productMap.has(productId)) {
         productMap.set(productId, {
           product,
-          cost_price: scheme.product_name ? 0 : 0, // Will be updated below
+          cost_price: Number(product.cost_price) || 0,
           direct_price: null,
           retail_price: null,
+          direct_scheme_id: null,
+          retail_scheme_id: null,
         })
       }
 
       const pricing = productMap.get(productId)!
 
-      // Get cost price from the product object (assuming it has cost_price)
-      // We'll need to fetch this from the backend product data
       if (scheme.customer_type_name === 'Direct Customer') {
         pricing.direct_price = scheme.price || 0
-        // Calculate cost price from direct price (reverse 25% markup)
-        pricing.cost_price = scheme.price ? (scheme.price / 1.25) : 0
+        pricing.direct_scheme_id = scheme.id
       } else if (scheme.customer_type_name === 'Station') {
         pricing.retail_price = scheme.price || 0
+        pricing.retail_scheme_id = scheme.id
       }
     })
 
@@ -397,14 +402,50 @@ function PriceSchemesPage() {
 
   // Product handlers
   const handleViewProduct = (product: Product) => {
-    addToast({ title: `Viewing details for ${product.name}`, type: 'info' })
-    // TODO: Implement product view modal or navigate to product detail page
+    router.push(`/products/${product.id}`)
   }
 
+  // Edit pricing: the product's cost plus its Direct Customer / Station scheme prices.
+  const [editingPricing, setEditingPricing] = useState<ProductPricing | null>(null)
+  const [pricingForm, setPricingForm] = useState({ cost: '', direct: '', retail: '' })
+
   const handleEditProduct = (product: Product) => {
-    addToast({ title: `Editing pricing for ${product.name}`, type: 'info' })
-    // TODO: Implement product pricing edit modal
+    const row = productPricingData.find((p) => p.product.id === product.id)
+    if (!row) return
+    setEditingPricing(row)
+    setPricingForm({
+      cost: String(row.cost_price ?? ''),
+      direct: row.direct_price != null ? String(row.direct_price) : '',
+      retail: row.retail_price != null ? String(row.retail_price) : '',
+    })
   }
+
+  const pricingMutation = useMutation({
+    mutationFn: async (row: ProductPricing) => {
+      const changed = (value: string, old: number | null) => value.trim() !== '' && Number(value) !== Number(old ?? NaN)
+      const calls: Promise<unknown>[] = []
+      if (changed(pricingForm.cost, row.cost_price)) {
+        calls.push(apiClient.post(`/products/${row.product.id}/update-pricing/`, { cost_price: pricingForm.cost }))
+      }
+      if (row.direct_scheme_id && changed(pricingForm.direct, row.direct_price)) {
+        calls.push(apiClient.patch(`/price-schemes/${row.direct_scheme_id}/`, { price: pricingForm.direct }))
+      }
+      if (row.retail_scheme_id && changed(pricingForm.retail, row.retail_price)) {
+        calls.push(apiClient.patch(`/price-schemes/${row.retail_scheme_id}/`, { price: pricingForm.retail }))
+      }
+      if (!calls.length) throw new Error('Nothing changed')
+      await Promise.all(calls)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['price-schemes'] })
+      queryClient.invalidateQueries({ queryKey: ['products-dropdown'] })
+      addToast({ type: 'success', title: 'Pricing updated' })
+      setEditingPricing(null)
+    },
+    onError: (error: any) => {
+      addToast({ type: 'error', title: 'Could not update pricing', message: error?.message })
+    },
+  })
 
   // Calculate summary stats
   const totalProducts = productPricingData.length
@@ -1167,6 +1208,50 @@ function PriceSchemesPage() {
           entityName="price scheme"
         />
       </div>
+      {editingPricing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setEditingPricing(null)}>
+          <div className="w-full max-w-md rounded-lg bg-white shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Edit pricing">
+            <div className="flex items-center justify-between border-b p-4">
+              <div>
+                <h2 className="font-semibold text-gray-900">Edit pricing</h2>
+                <p className="text-sm text-gray-500">{editingPricing.product.name} ({editingPricing.product.code})</p>
+              </div>
+              <button onClick={() => setEditingPricing(null)} aria-label="Close" className="text-gray-400 hover:text-gray-600">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-4 p-4">
+              {([
+                ['cost', 'Cost price', true, ''],
+                ['direct', 'Direct Customer price', !!editingPricing.direct_scheme_id, 'No Direct Customer scheme for this product - create one first.'],
+                ['retail', 'Station (retail) price', !!editingPricing.retail_scheme_id, 'No Station scheme for this product - create one first.'],
+              ] as const).map(([key, label, enabled, hint]) => (
+                <div key={key}>
+                  <label htmlFor={`price-${key}`} className="mb-1 block text-sm font-medium text-gray-700">{label} (₦)</label>
+                  <input
+                    id={`price-${key}`}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    disabled={!enabled}
+                    value={pricingForm[key]}
+                    onChange={(e) => setPricingForm({ ...pricingForm, [key]: e.target.value })}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  {!enabled && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 border-t p-4">
+              <Button variant="outline" onClick={() => setEditingPricing(null)}>Cancel</Button>
+              <Button onClick={() => pricingMutation.mutate(editingPricing)} disabled={pricingMutation.isPending}>
+                {pricingMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                <span className="ml-1">Save</span>
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppLayout>
   )
 }

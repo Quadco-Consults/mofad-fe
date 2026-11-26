@@ -67,7 +67,7 @@ export default function SupplierProductsPage() {
 
   const { data: suppliersData, isLoading, error } = useQuery({
     queryKey: ['suppliers'],
-    queryFn: () => apiClient.get('/suppliers')
+    queryFn: () => apiClient.get('/suppliers/', { size: 100 })
   })
 
   // Handle both array and paginated responses

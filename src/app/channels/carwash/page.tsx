@@ -15,6 +15,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
 import { formatCurrency } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 interface CarWash {
   id: string | number
@@ -211,7 +212,7 @@ export default function CarWashPage() {
     return matchesSearch && matchesStatus
   })
 
-  const totalCarWashes = carWashes.length
+  const totalCarWashes = totalCount
   const activeCarWashes = carWashes.filter((cw: CarWash) => cw.is_active).length
 
   return (
@@ -258,11 +259,11 @@ export default function CarWashPage() {
           <div className="mofad-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Combined Balance</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Combined Balance <StatHint /></p>
                 <p className="text-2xl font-bold text-primary-600">
-                  {formatCurrency(
-                    carWashes.reduce((sum: number, cw: CarWash) => sum + parseFloat(cw.current_balance || '0'), 0)
-                  )}
+                  <StatValue
+                    value={carWashes.reduce((sum: number, cw: CarWash) => sum + parseFloat(cw.current_balance || '0'), 0)}
+                  />
                 </p>
               </div>
               <div className="w-10 h-10 bg-primary-100 rounded-lg flex items-center justify-center">

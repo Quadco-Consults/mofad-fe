@@ -45,22 +45,6 @@ import {
   MoreVertical
 } from 'lucide-react'
 
-// Helper functions for localStorage management (same as in main PRF page)
-const getMockPRFs = (): PRF[] => {
-  if (typeof window === 'undefined') return []
-
-  try {
-    const stored = localStorage.getItem('mofad_mock_prfs')
-    if (stored) {
-      return JSON.parse(stored)
-    }
-  } catch (error) {
-    console.error('Error reading PRFs from localStorage:', error)
-  }
-
-  return []
-}
-
 // Status badge component
 const getStatusBadge = (status: string) => {
   const colors: Record<string, string> = {
@@ -110,21 +94,10 @@ export default function PRFViewPage() {
 
   const prfId = params?.id ? parseInt(params.id as string) : null
 
-  // Fetch PRF from API with localStorage fallback
-  const { data: prf, isLoading } = useQuery({
+  // Fetch PRF from the API (no local fallback - errors are shown to the user)
+  const { data: prf, isLoading, error: prfError, refetch: refetchPrf } = useQuery({
     queryKey: ['prf-detail', prfId],
-    queryFn: async () => {
-      if (!prfId) return null
-      try {
-        // Try API first using typed method
-        return await apiClient.getPrfById(prfId)
-      } catch (error) {
-        // Fallback to localStorage
-        const mockPRFs = getMockPRFs()
-        const foundPRF = mockPRFs.find(p => p.id === prfId)
-        return foundPRF || null
-      }
-    },
+    queryFn: () => apiClient.getPrfById(prfId!),
     enabled: !!prfId,
   })
 
@@ -663,6 +636,25 @@ export default function PRFViewPage() {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    )
+  }
+
+  if (prfError && !prf) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center py-12">
+          <AlertTriangle className="w-16 h-16 text-red-500 mx-auto mb-4" />
+          <h2 className="text-xl font-semibold text-gray-900 mb-2">Failed to load PRF</h2>
+          <p className="text-gray-600 mb-4">{(prfError as any)?.message || 'An unexpected error occurred.'}</p>
+          <div className="flex gap-2 justify-center">
+            <Button onClick={() => refetchPrf()}>Retry</Button>
+            <Button onClick={() => router.push('/orders/prf')} variant="outline">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back to PRFs
+            </Button>
+          </div>
+        </div>
       </div>
     )
   }

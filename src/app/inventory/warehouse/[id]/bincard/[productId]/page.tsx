@@ -341,16 +341,6 @@ export default function BinCardPage() {
           </div>
         </div>
 
-        {/* Debug Info */}
-        <div className="mt-6 p-4 bg-gray-100 rounded text-xs font-mono">
-          <p><strong>Debug (Build v3.0):</strong></p>
-          <p>Page: /warehouse/[id]/bincard/[productId]/page.tsx (OLD URL PATTERN)</p>
-          <p>Warehouse ID: {warehouseId}</p>
-          <p>Product ID: {productId}</p>
-          <p>API Called: getProductBinCard({warehouseId}, {productId})</p>
-          <p>Transactions: {binCardData?.transactions?.length || 0}</p>
-          <p>Filtered: {filteredTransactions.length}</p>
-        </div>
       </div>
     </div>
   )

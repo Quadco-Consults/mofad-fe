@@ -4,6 +4,7 @@ import React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent } from '@/components/ui/Card'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import apiClient from '@/lib/apiClient'
 import Link from 'next/link'
 import {
@@ -77,9 +78,9 @@ function MetricCard({ title, value, icon: Icon, color, bgColor, link, subtitle }
         <CardContent className="p-6">
           <div className="flex items-center justify-between">
             <div className="flex-1">
-              <p className="text-sm font-medium text-gray-600 mb-2">{title}</p>
+              <p className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">{title} <StatHint /></p>
               <p className="text-3xl font-bold text-gray-900 mb-1">
-                {formatCurrency(value)}
+                <StatValue value={value} />
               </p>
               {subtitle && (
                 <p className="text-xs text-gray-500">{subtitle}</p>
@@ -242,9 +243,9 @@ export default function Dashboard() {
                   <CardContent className="p-6">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-gray-600 mb-2">Lubebay Services</p>
+                        <p className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">Lubebay Services <StatHint /></p>
                         <p className="text-2xl font-bold text-gray-900">
-                          {formatCurrency(stats.lubebay_services_sales)}
+                          <StatValue value={stats.lubebay_services_sales} />
                         </p>
                         <p className="text-xs text-gray-500 mt-1">Oil change, diagnostics, etc.</p>
                       </div>
@@ -259,9 +260,9 @@ export default function Dashboard() {
                   <CardContent className="p-6">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-gray-600 mb-2">Carwash Sales</p>
+                        <p className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">Carwash Sales <StatHint /></p>
                         <p className="text-2xl font-bold text-gray-900">
-                          {formatCurrency(stats.carwash_sales)}
+                          <StatValue value={stats.carwash_sales} />
                         </p>
                         <p className="text-xs text-gray-500 mt-1">Car cleaning services</p>
                       </div>
@@ -276,9 +277,9 @@ export default function Dashboard() {
                   <CardContent className="p-6">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-sm font-medium text-gray-600 mb-2">Total Revenue</p>
+                        <p className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">Total Revenue <StatHint /></p>
                         <p className="text-2xl font-bold text-gray-900">
-                          {formatCurrency(stats.total_sales_ytd)}
+                          <StatValue value={stats.total_sales_ytd} />
                         </p>
                         <p className="text-xs text-gray-500 mt-1">All channels combined</p>
                       </div>

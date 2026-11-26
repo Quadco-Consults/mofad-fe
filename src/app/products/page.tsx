@@ -300,7 +300,8 @@ export default function ProductsPage() {
     if (formData.direct_sales_price < formData.cost_price) {
       errors.direct_sales_price = 'Direct Sales Price should be greater than cost price'
     }
-    if (formData.package_size !== undefined && formData.package_size <= 0) {
+    // != null: editing a product without sizes loads package_size as null, which `<= 0` treats as 0
+    if (formData.package_size != null && formData.package_size <= 0) {
       errors.package_size = 'Package size must be greater than 0'
     }
 

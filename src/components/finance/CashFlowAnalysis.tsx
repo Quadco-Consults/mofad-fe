@@ -1,66 +1,58 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
-import { Button } from '@/components/ui/Button'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
   ComposedChart,
+  Bar,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
   Legend,
-  ReferenceLine
+  ReferenceLine,
 } from 'recharts'
 import {
   Activity,
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
   ArrowUpRight,
   ArrowDownRight,
-  Calendar,
+  Wallet,
+  RefreshCw,
+  TrendingUp,
+  TrendingDown,
   AlertTriangle,
-  CheckCircle,
-  Clock,
-  Download,
-  Eye,
-  RefreshCw
+  Loader2,
 } from 'lucide-react'
-import { formatCurrency } from '@/lib/utils'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { financeApi, pctChange, type ReportPeriod } from '@/lib/api/finance'
+import { formatCompactNumber, formatCurrency } from '@/lib/utils'
 
-interface CashFlowData {
-  date: string
-  cashIn: number
-  cashOut: number
-  netFlow: number
-  runningBalance: number
-  forecast?: boolean
-}
+const RANGES: { value: ReportPeriod; label: string; previous?: ReportPeriod }[] = [
+  { value: 'monthly', label: 'This month', previous: 'last_month' },
+  { value: 'quarterly', label: 'This quarter', previous: 'last_quarter' },
+  { value: 'last_90_days', label: 'Last 90 days' },
+  { value: 'ytd', label: 'Year to date' },
+]
 
-interface CashFlowMetric {
-  title: string
-  value: number
-  change: number
-  trend: 'up' | 'down'
-  icon: any
-  color: string
-  description: string
+const REFERENCE_LABELS: Record<string, string> = {
+  customer_payment: 'Customer payments',
+  supplier_payment: 'Supplier payments',
+  expense_payment: 'Expense payments',
+  loan_payment: 'Loan payments',
+  other: 'Other',
 }
 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-lg">
-        <p className="font-semibold text-gray-900 mb-2">{label}</p>
+      <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-lg">
+        <p className="font-semibold text-gray-900 mb-1">{label}</p>
         {payload.map((entry: any, index: number) => (
-          <p key={index} className="text-sm flex items-center" style={{ color: entry.color }}>
-            <span className="w-3 h-3 rounded-full mr-2" style={{ backgroundColor: entry.color }}></span>
+          <p key={index} className="text-sm" style={{ color: entry.color }}>
             {entry.name}: {formatCurrency(entry.value)}
           </p>
         ))}
@@ -70,338 +62,234 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   return null
 }
 
+function Change({ value }: { value: number | null }) {
+  if (value == null) return null
+  const up = value >= 0
+  return (
+    <span className={`flex items-center text-xs font-medium ${up ? 'text-green-600' : 'text-red-600'}`}>
+      {up ? <TrendingUp className="h-3 w-3 mr-1" /> : <TrendingDown className="h-3 w-3 mr-1" />}
+      {Math.abs(value).toFixed(1)}%
+    </span>
+  )
+}
+
+/** Cash flow from recorded payments (incoming vs outgoing), with the cash & bank balance. */
 export function CashFlowAnalysis() {
-  const [timeRange, setTimeRange] = useState<'week' | 'month' | 'quarter' | 'year'>('month')
-  const [viewType, setViewType] = useState<'actual' | 'forecast' | 'both'>('both')
-  const [refreshing, setRefreshing] = useState(false)
+  const [range, setRange] = useState<ReportPeriod>('ytd')
+  const previous = RANGES.find((r) => r.value === range)?.previous
 
-  // Generate mock cash flow data
-  const cashFlowData = useMemo(() => {
-    const periods = timeRange === 'week' ? 7 : timeRange === 'month' ? 30 : timeRange === 'quarter' ? 90 : 365
-    const data: CashFlowData[] = []
-    let runningBalance = 45000000 // Starting balance
+  const { data, isLoading, error, refetch, isFetching } = useQuery({
+    queryKey: ['finance', 'cash-flow', range],
+    queryFn: () => financeApi.cashFlow({ period: range }),
+  })
+  const { data: prev } = useQuery({
+    queryKey: ['finance', 'cash-flow', previous],
+    queryFn: () => financeApi.cashFlow({ period: previous }),
+    enabled: !!previous,
+  })
 
-    for (let i = periods - 1; i >= 0; i--) {
-      const date = new Date()
-      date.setDate(date.getDate() - i)
+  const series = useMemo(() => {
+    let running = 0
+    return (data?.monthly ?? []).map((m) => {
+      running += m.net
+      return { ...m, cumulative: running }
+    })
+  }, [data])
 
-      const isWeekend = date.getDay() === 0 || date.getDay() === 6
-      const baseInflow = isWeekend ? 2000000 : 8000000
-      const baseOutflow = isWeekend ? 1500000 : 6000000
+  const outflowsByPurpose = (data?.by_reference ?? []).filter((r) => r.payment_type === 'outgoing')
+  const inflowsBySource = (data?.by_reference ?? []).filter((r) => r.payment_type === 'incoming')
+  const negativeMonths = series.filter((m) => m.net < 0)
 
-      const cashIn = baseInflow + (Math.random() * 3000000)
-      const cashOut = baseOutflow + (Math.random() * 2500000)
-      const netFlow = cashIn - cashOut
-      runningBalance += netFlow
-
-      data.push({
-        date: timeRange === 'week' || timeRange === 'month'
-          ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-          : date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }),
-        cashIn,
-        cashOut,
-        netFlow,
-        runningBalance,
-        forecast: i < 0 // No forecasting in this mock, but could be added
-      })
-    }
-
-    return data
-  }, [timeRange])
-
-  // Calculate cash flow metrics
-  const metrics: CashFlowMetric[] = useMemo(() => {
-    const totalCashIn = cashFlowData.reduce((sum, item) => sum + item.cashIn, 0)
-    const totalCashOut = cashFlowData.reduce((sum, item) => sum + item.cashOut, 0)
-    const netCashFlow = totalCashIn - totalCashOut
-    const averageDailyFlow = netCashFlow / cashFlowData.length
-    const currentBalance = cashFlowData[cashFlowData.length - 1]?.runningBalance || 0
-    const previousBalance = cashFlowData[0]?.runningBalance || 0
-    const balanceChange = ((currentBalance - previousBalance) / previousBalance) * 100
-
-    return [
-      {
-        title: 'Current Cash Balance',
-        value: currentBalance,
-        change: balanceChange,
-        trend: balanceChange >= 0 ? 'up' : 'down',
-        icon: DollarSign,
-        color: 'green',
-        description: 'Total available cash across all accounts'
-      },
-      {
-        title: 'Total Cash Inflow',
-        value: totalCashIn,
-        change: 12.5,
-        trend: 'up',
-        icon: ArrowUpRight,
-        color: 'blue',
-        description: `Cash received during ${timeRange} period`
-      },
-      {
-        title: 'Total Cash Outflow',
-        value: totalCashOut,
-        change: -5.2,
-        trend: 'down',
-        icon: ArrowDownRight,
-        color: 'red',
-        description: `Cash paid out during ${timeRange} period`
-      },
-      {
-        title: 'Net Cash Flow',
-        value: netCashFlow,
-        change: 18.7,
-        trend: netCashFlow >= 0 ? 'up' : 'down',
-        icon: Activity,
-        color: netCashFlow >= 0 ? 'green' : 'red',
-        description: 'Net change in cash position'
-      },
-      {
-        title: 'Average Daily Flow',
-        value: averageDailyFlow,
-        change: 8.3,
-        trend: 'up',
-        icon: TrendingUp,
-        color: 'purple',
-        description: 'Daily average net cash movement'
-      },
-      {
-        title: 'Cash Conversion Cycle',
-        value: 45, // Mock days
-        change: -12.1,
-        trend: 'down',
-        icon: Clock,
-        color: 'orange',
-        description: 'Days to convert inventory to cash'
-      }
-    ]
-  }, [cashFlowData, timeRange])
-
-  const handleRefresh = async () => {
-    setRefreshing(true)
-    // Simulate API call
-    setTimeout(() => setRefreshing(false), 1000)
-  }
-
-  // Identify periods with negative cash flow
-  const negativeFlowPeriods = cashFlowData.filter(item => item.netFlow < 0).length
-  const criticalBalance = Math.min(...cashFlowData.map(item => item.runningBalance))
-  const isCritical = criticalBalance < 10000000 // 10M threshold
+  const metrics = data
+    ? [
+        {
+          title: 'Cash & Bank Balance',
+          value: data.cash_balance,
+          change: null,
+          icon: Wallet,
+          color: 'bg-green-100 text-green-600',
+          description: `Current balance across ${data.cash_account_count} cash & bank account${data.cash_account_count === 1 ? '' : 's'}`,
+        },
+        {
+          title: 'Cash Inflow',
+          value: data.cash_inflows.total,
+          change: prev ? pctChange(data.cash_inflows.total, prev.cash_inflows.total) : null,
+          icon: ArrowUpRight,
+          color: 'bg-blue-100 text-blue-600',
+          description: `${data.cash_inflows.count} incoming payment${data.cash_inflows.count === 1 ? '' : 's'}`,
+        },
+        {
+          title: 'Cash Outflow',
+          value: data.cash_outflows.total,
+          change: prev ? pctChange(data.cash_outflows.total, prev.cash_outflows.total) : null,
+          icon: ArrowDownRight,
+          color: 'bg-red-100 text-red-600',
+          description: `${data.cash_outflows.count} outgoing payment${data.cash_outflows.count === 1 ? '' : 's'}`,
+        },
+        {
+          title: 'Net Cash Flow',
+          value: data.net_cash_flow,
+          change: prev ? pctChange(data.net_cash_flow, prev.net_cash_flow) : null,
+          icon: Activity,
+          color: data.net_cash_flow >= 0 ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600',
+          description: 'Inflow less outflow for the period',
+        },
+      ]
+    : []
 
   return (
     <Card className="border-0 shadow-lg">
       <CardHeader>
-        <CardTitle className="flex items-center justify-between">
-          <div className="flex items-center space-x-2">
+        <CardTitle className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <span className="flex items-center gap-2">
             <Activity className="h-5 w-5 text-blue-600" />
             Cash Flow Analysis
-          </div>
-          <div className="flex items-center space-x-2">
-            <Button variant="outline" size="sm" onClick={handleRefresh} disabled={refreshing}>
-              <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh
-            </Button>
-            <Button variant="outline" size="sm">
-              <Download className="h-4 w-4 mr-2" />
-              Export
-            </Button>
-            <Button size="sm">
-              <Eye className="h-4 w-4 mr-2" />
-              Detailed Report
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {RANGES.map((r) => (
+              <Button
+                key={r.value}
+                variant={range === r.value ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setRange(r.value)}
+              >
+                {r.label}
+              </Button>
+            ))}
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+              <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
             </Button>
           </div>
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {/* Warning Banner for Critical Cash Flow */}
-        {(isCritical || negativeFlowPeriods > 5) && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start space-x-3">
-            <AlertTriangle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-            <div>
-              <h4 className="font-semibold text-red-900">Cash Flow Alert</h4>
-              <p className="text-sm text-red-700 mt-1">
-                {isCritical && `Critical: Cash balance dropped to ${formatCurrency(criticalBalance)} during this period. `}
-                {negativeFlowPeriods > 5 && `Warning: ${negativeFlowPeriods} periods with negative cash flow detected.`}
-              </p>
-            </div>
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16 text-gray-500">
+            <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading cash flow...
           </div>
-        )}
-
-        {/* Control Panel */}
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
-          <div className="flex space-x-2">
-            {(['week', 'month', 'quarter', 'year'] as const).map((range) => (
-              <Button
-                key={range}
-                variant={timeRange === range ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setTimeRange(range)}
-                className="capitalize"
-              >
-                {range}
-              </Button>
-            ))}
+        ) : error ? (
+          <div className="flex items-center gap-2 p-4 rounded-lg bg-red-50 text-red-700 text-sm">
+            <AlertTriangle className="h-4 w-4" /> {(error as any)?.message || 'Failed to load cash flow'}
           </div>
-          <div className="flex space-x-2">
-            {(['actual', 'forecast', 'both'] as const).map((view) => (
-              <Button
-                key={view}
-                variant={viewType === view ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setViewType(view)}
-                className="capitalize"
-              >
-                {view === 'both' ? 'Actual + Forecast' : view}
-              </Button>
-            ))}
-          </div>
-        </div>
-
-        {/* Cash Flow Metrics */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-          {metrics.map((metric, index) => {
-            const IconComponent = metric.icon
-            return (
-              <div key={index} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
-                <div className="flex items-center justify-between mb-2">
-                  <div className={`p-2 rounded-lg ${
-                    metric.color === 'green' ? 'bg-green-100 text-green-600' :
-                    metric.color === 'blue' ? 'bg-blue-100 text-blue-600' :
-                    metric.color === 'red' ? 'bg-red-100 text-red-600' :
-                    metric.color === 'purple' ? 'bg-purple-100 text-purple-600' :
-                    metric.color === 'orange' ? 'bg-orange-100 text-orange-600' :
-                    'bg-gray-100 text-gray-600'
-                  }`}>
-                    <IconComponent className="h-4 w-4" />
+        ) : data ? (
+          <>
+            {/* Metrics */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              {metrics.map((metric) => (
+                <div key={metric.title} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className={`p-2 rounded-lg ${metric.color}`}>
+                      <metric.icon className="h-4 w-4" />
+                    </div>
+                    <Change value={metric.change} />
                   </div>
-                  <div className={`flex items-center text-sm ${
-                    metric.trend === 'up' ? 'text-green-600' : 'text-red-600'
-                  }`}>
-                    {metric.trend === 'up' ? (
-                      <TrendingUp className="h-3 w-3 mr-1" />
-                    ) : (
-                      <TrendingDown className="h-3 w-3 mr-1" />
+                  <h3 className="text-sm font-medium text-gray-600 mb-1 flex items-center gap-1">
+                    {metric.title} <StatHint />
+                  </h3>
+                  <p className="text-xl font-bold text-gray-900 mb-1"><StatValue value={metric.value} /></p>
+                  <p className="text-xs text-gray-500">{metric.description}</p>
+                </div>
+              ))}
+            </div>
+            {previous && prev && (
+              <p className="text-xs text-gray-500 -mt-4 mb-6">Change compared with the previous {range === 'monthly' ? 'month' : 'quarter'}.</p>
+            )}
+
+            {series.length === 0 ? (
+              <p className="py-12 text-center text-gray-500">No payments recorded in this period.</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                  <div className="lg:col-span-2">
+                    <h4 className="text-lg font-semibold mb-4">Monthly Cash Flow</h4>
+                    <ResponsiveContainer width="100%" height={300}>
+                      <ComposedChart data={series}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                        <XAxis dataKey="month" stroke="#6b7280" fontSize={12} />
+                        <YAxis stroke="#6b7280" fontSize={12} tickFormatter={(v) => formatCompactNumber(v, { currency: true })} />
+                        <Tooltip content={<CustomTooltip />} />
+                        <Legend />
+                        <Bar dataKey="inflow" name="Cash Inflow" fill="#10B981" radius={[2, 2, 0, 0]} />
+                        <Bar dataKey="outflow" name="Cash Outflow" fill="#EF4444" radius={[2, 2, 0, 0]} />
+                        <Line type="monotone" dataKey="net" name="Net Cash Flow" stroke="#3B82F6" strokeWidth={3} dot={{ r: 4 }} />
+                        <Line type="monotone" dataKey="cumulative" name="Cumulative Net" stroke="#8B5CF6" strokeWidth={2} strokeDasharray="5 5" dot={false} />
+                        <ReferenceLine y={0} stroke="#6b7280" strokeDasharray="2 2" />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="space-y-4">
+                    <div>
+                      <h4 className="text-sm font-semibold text-gray-700 mb-2">Inflows by source</h4>
+                      {inflowsBySource.length === 0 ? (
+                        <p className="text-sm text-gray-500">None</p>
+                      ) : (
+                        <ul className="space-y-1 text-sm">
+                          {inflowsBySource.map((r) => (
+                            <li key={r.reference_type} className="flex justify-between gap-2">
+                              <span className="text-gray-600">{REFERENCE_LABELS[r.reference_type] || r.reference_type}</span>
+                              <span className="font-medium">{formatCurrency(r.total)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-semibold text-gray-700 mb-2">Outflows by purpose</h4>
+                      {outflowsByPurpose.length === 0 ? (
+                        <p className="text-sm text-gray-500">None</p>
+                      ) : (
+                        <ul className="space-y-1 text-sm">
+                          {outflowsByPurpose.map((r) => (
+                            <li key={r.reference_type} className="flex justify-between gap-2">
+                              <span className="text-gray-600">{REFERENCE_LABELS[r.reference_type] || r.reference_type}</span>
+                              <span className="font-medium">{formatCurrency(r.total)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    {negativeMonths.length > 0 && (
+                      <div className="p-3 bg-orange-50 border border-orange-200 rounded-lg text-sm text-orange-800 flex gap-2">
+                        <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                        <span>
+                          Net outflow in {negativeMonths.map((m) => m.month).join(', ')}.
+                        </span>
+                      </div>
                     )}
-                    {Math.abs(metric.change).toFixed(1)}%
                   </div>
                 </div>
-                <h3 className="text-sm font-medium text-gray-600 mb-1">{metric.title}</h3>
-                <p className="text-xl font-bold text-gray-900 mb-1">
-                  {typeof metric.value === 'number' ?
-                    (metric.title.includes('Cycle') ? `${metric.value} days` : formatCurrency(metric.value)) :
-                    metric.value
-                  }
-                </p>
-                <p className="text-xs text-gray-500">{metric.description}</p>
-              </div>
-            )
-          })}
-        </div>
 
-        {/* Cash Flow Charts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          {/* Cash Flow Over Time */}
-          <div>
-            <h4 className="text-lg font-semibold mb-4">Cash Flow Trend</h4>
-            <ResponsiveContainer width="100%" height={300}>
-              <ComposedChart data={cashFlowData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis dataKey="date" stroke="#6b7280" />
-                <YAxis stroke="#6b7280" tickFormatter={(value) => formatCurrency(value)} />
-                <Tooltip content={<CustomTooltip />} />
-                <Legend />
-                <Bar dataKey="cashIn" name="Cash Inflow" fill="#10B981" radius={[2, 2, 0, 0]} />
-                <Bar dataKey="cashOut" name="Cash Outflow" fill="#EF4444" radius={[2, 2, 0, 0]} />
-                <Line
-                  type="monotone"
-                  dataKey="netFlow"
-                  name="Net Cash Flow"
-                  stroke="#3B82F6"
-                  strokeWidth={3}
-                  dot={{ r: 4 }}
-                />
-                <ReferenceLine y={0} stroke="#6b7280" strokeDasharray="2 2" />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Cash Balance Trend */}
-          <div>
-            <h4 className="text-lg font-semibold mb-4">Cash Balance Trend</h4>
-            <ResponsiveContainer width="100%" height={300}>
-              <LineChart data={cashFlowData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                <XAxis dataKey="date" stroke="#6b7280" />
-                <YAxis stroke="#6b7280" tickFormatter={(value) => formatCurrency(value)} />
-                <Tooltip content={<CustomTooltip />} />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="runningBalance"
-                  name="Cash Balance"
-                  stroke="#8B5CF6"
-                  strokeWidth={3}
-                  dot={{ r: 4 }}
-                />
-                <ReferenceLine y={10000000} stroke="#ef4444" strokeDasharray="5 5" label="Critical Level" />
-                <ReferenceLine y={25000000} stroke="#f59e0b" strokeDasharray="5 5" label="Warning Level" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Cash Flow Insights */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Key Insights */}
-          <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-            <h4 className="font-semibold text-blue-900 mb-3 flex items-center">
-              <CheckCircle className="h-4 w-4 mr-2" />
-              Key Insights
-            </h4>
-            <div className="space-y-2 text-sm text-blue-800">
-              <p>• Strong positive cash flow maintained over {timeRange} period</p>
-              <p>• Peak cash generation typically occurs mid-week</p>
-              <p>• Payment cycles align well with industry standards</p>
-              <p>• Seasonal patterns show Q4 strength in petroleum sector</p>
-              {negativeFlowPeriods > 0 && (
-                <p className="text-orange-700">• Monitor {negativeFlowPeriods} periods with negative flow</p>
-              )}
-            </div>
-          </div>
-
-          {/* Recommendations */}
-          <div className="p-4 bg-green-50 rounded-lg border border-green-200">
-            <h4 className="font-semibold text-green-900 mb-3 flex items-center">
-              <TrendingUp className="h-4 w-4 mr-2" />
-              Recommendations
-            </h4>
-            <div className="space-y-2 text-sm text-green-800">
-              <p>• Optimize collection cycles to reduce receivables</p>
-              <p>• Consider short-term investments for excess cash</p>
-              <p>• Negotiate better payment terms with major suppliers</p>
-              <p>• Implement cash flow forecasting for next quarter</p>
-              {isCritical && (
-                <p className="text-red-700">• Immediate action needed: Secure additional financing</p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* SAGE Integration Status */}
-        <div className="mt-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-              <span className="text-sm font-medium text-gray-700">
-                Real-time data sync with SAGE • Last updated: {new Date().toLocaleTimeString()}
-              </span>
-            </div>
-            <Button variant="outline" size="sm">
-              <Calendar className="h-4 w-4 mr-2" />
-              Schedule Report
-            </Button>
-          </div>
-        </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-gray-600">
+                        <th className="py-2 px-3 text-left">Month</th>
+                        <th className="py-2 px-3 text-right">Inflow</th>
+                        <th className="py-2 px-3 text-right">Outflow</th>
+                        <th className="py-2 px-3 text-right">Net</th>
+                        <th className="py-2 px-3 text-right">Cumulative</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {series.map((m) => (
+                        <tr key={m.month_key} className="border-b">
+                          <td className="py-2 px-3">{m.month}</td>
+                          <td className="py-2 px-3 text-right text-green-700">{formatCurrency(m.inflow)}</td>
+                          <td className="py-2 px-3 text-right text-red-700">{formatCurrency(m.outflow)}</td>
+                          <td className={`py-2 px-3 text-right font-medium ${m.net < 0 ? 'text-red-600' : ''}`}>{formatCurrency(m.net)}</td>
+                          <td className="py-2 px-3 text-right">{formatCurrency(m.cumulative)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+            <p className="mt-4 text-xs text-gray-500">
+              Source: payments recorded in the system (customer receipts, supplier and expense payments); bounced and cancelled payments are excluded.
+            </p>
+          </>
+        ) : null}
       </CardContent>
     </Card>
   )

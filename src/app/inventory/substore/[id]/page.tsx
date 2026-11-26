@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   ArrowLeft,
   Search,
@@ -379,8 +380,8 @@ export default function SubstoreDetailPage() {
                   <TrendingUp className="h-6 w-6 text-green-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Total Value</p>
-                  <p className="text-2xl font-bold text-green-600">{formatCurrency(totalValue)}</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Total Value <StatHint /></p>
+                  <p className="text-2xl font-bold text-green-600"><StatValue value={totalValue} /></p>
                 </div>
               </div>
             </CardContent>

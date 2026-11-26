@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   Search,
   Download,
@@ -426,8 +427,8 @@ export default function PricingPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Avg Cost Price</p>
-                  <p className="text-2xl font-bold text-red-600">{formatCurrency(avgCostPrice)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Avg Cost Price <StatHint /></p>
+                  <p className="text-2xl font-bold text-red-600"><StatValue value={avgCostPrice} /></p>
                 </div>
                 <DollarSign className="w-8 h-8 text-red-600/60" />
               </div>
@@ -438,8 +439,8 @@ export default function PricingPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Avg Direct Price</p>
-                  <p className="text-2xl font-bold text-blue-600">{formatCurrency(avgDirectPrice)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Avg Direct Price <StatHint /></p>
+                  <p className="text-2xl font-bold text-blue-600"><StatValue value={avgDirectPrice} /></p>
                 </div>
                 <DollarSign className="w-8 h-8 text-blue-600/60" />
               </div>
@@ -450,8 +451,8 @@ export default function PricingPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Avg Retail Price</p>
-                  <p className="text-2xl font-bold text-green-600">{formatCurrency(avgRetailPrice)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Avg Retail Price <StatHint /></p>
+                  <p className="text-2xl font-bold text-green-600"><StatValue value={avgRetailPrice} /></p>
                 </div>
                 <TrendingUp className="w-8 h-8 text-green-600/60" />
               </div>

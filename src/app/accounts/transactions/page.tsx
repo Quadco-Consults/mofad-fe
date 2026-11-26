@@ -25,6 +25,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { Payment } from '@/types/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 type PaymentFormData = {
   payment_type: 'incoming' | 'outgoing'
@@ -346,8 +347,8 @@ function AccountTransactionsPage() {
           <div className="mofad-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Total Incoming</p>
-                <p className="text-2xl font-bold text-green-600">{formatCurrency(totalIncoming)}</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Total Incoming <StatHint /></p>
+                <p className="text-2xl font-bold text-green-600"><StatValue value={totalIncoming} /></p>
               </div>
               <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
                 <ArrowDownLeft className="h-5 w-5 text-green-600" />
@@ -358,8 +359,8 @@ function AccountTransactionsPage() {
           <div className="mofad-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Total Outgoing</p>
-                <p className="text-2xl font-bold text-red-600">{formatCurrency(totalOutgoing)}</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Total Outgoing <StatHint /></p>
+                <p className="text-2xl font-bold text-red-600"><StatValue value={totalOutgoing} /></p>
               </div>
               <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
                 <ArrowUpRight className="h-5 w-5 text-red-600" />

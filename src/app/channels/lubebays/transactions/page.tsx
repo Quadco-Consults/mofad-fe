@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
 import {
   Search,
@@ -854,8 +855,8 @@ export default function LubebayServiceTransactionsPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Value</p>
-                  <p className="text-2xl font-bold text-primary">{formatCurrency(stats.total_value)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Total Value <StatHint /></p>
+                  <p className="text-2xl font-bold text-primary"><StatValue value={stats.total_value} /></p>
                 </div>
                 <DollarSign className="w-8 h-8 text-primary/60" />
               </div>

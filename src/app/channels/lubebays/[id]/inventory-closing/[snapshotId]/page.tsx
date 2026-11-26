@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   ArrowLeft,
   Calendar,
@@ -262,8 +263,8 @@ export default function MonthlyInventorySnapshotDetailPage() {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Opening Value</p>
-              <p className="text-2xl font-bold text-gray-900 mt-1">{formatCurrency(snapshot.total_opening_value || 0)}</p>
+              <p className="text-sm text-gray-600 flex items-center gap-1">Opening Value <StatHint /></p>
+              <p className="text-2xl font-bold text-gray-900 mt-1"><StatValue value={snapshot.total_opening_value || 0} /></p>
             </div>
             <FileText className="h-10 w-10 text-blue-600 opacity-20" />
           </div>
@@ -272,8 +273,8 @@ export default function MonthlyInventorySnapshotDetailPage() {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Sales Value</p>
-              <p className="text-2xl font-bold text-gray-900 mt-1">{formatCurrency(snapshot.total_sales_value || 0)}</p>
+              <p className="text-sm text-gray-600 flex items-center gap-1">Sales Value <StatHint /></p>
+              <p className="text-2xl font-bold text-gray-900 mt-1"><StatValue value={snapshot.total_sales_value || 0} /></p>
             </div>
             <CheckCircle className="h-10 w-10 text-green-600 opacity-20" />
           </div>
@@ -282,8 +283,8 @@ export default function MonthlyInventorySnapshotDetailPage() {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Closing Value</p>
-              <p className="text-2xl font-bold text-indigo-600 mt-1">{formatCurrency(snapshot.total_closing_value || 0)}</p>
+              <p className="text-sm text-gray-600 flex items-center gap-1">Closing Value <StatHint /></p>
+              <p className="text-2xl font-bold text-indigo-600 mt-1"><StatValue value={snapshot.total_closing_value || 0} /></p>
             </div>
             <Lock className="h-10 w-10 text-indigo-600 opacity-20" />
           </div>

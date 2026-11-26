@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   LineChart,
   Line,
@@ -10,37 +10,29 @@ import {
   PieChart,
   Pie,
   Cell,
-  AreaChart,
-  Area,
   ComposedChart,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Legend
+  Legend,
 } from 'recharts'
-import {
-  TrendingUp,
-  DollarSign,
-  PieChart as PieChartIcon,
-  BarChart3,
-  Activity
-} from 'lucide-react'
-import { formatCurrency } from '@/lib/utils'
+import { TrendingUp, DollarSign, PieChart as PieChartIcon, BarChart3, Loader2, AlertTriangle } from 'lucide-react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { financeApi } from '@/lib/api/finance'
+import { formatCompactNumber, formatCurrency } from '@/lib/utils'
 
-interface FinancialChartsProps {
-  data?: any
-}
+const EXPENSE_COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4']
 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-white p-4 border border-gray-200 rounded-lg shadow-lg">
-        <p className="font-semibold text-gray-900">{label}</p>
+      <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-lg">
+        {label && <p className="font-semibold text-gray-900">{label}</p>}
         {payload.map((entry: any, index: number) => (
-          <p key={index} className="text-sm" style={{ color: entry.color }}>
-            {entry.name}: {typeof entry.value === 'number' ? formatCurrency(entry.value) : entry.value}
+          <p key={index} className="text-sm" style={{ color: entry.color || entry.payload?.fill }}>
+            {entry.name}: {entry.dataKey === 'margin' ? `${Number(entry.value).toFixed(1)}%` : formatCurrency(entry.value)}
           </p>
         ))}
       </div>
@@ -49,280 +41,179 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   return null
 }
 
-export function FinancialCharts({ data }: FinancialChartsProps) {
-  const [activeChart, setActiveChart] = useState<'revenue' | 'cashflow' | 'profitability' | 'expenses'>('revenue')
+const axisMoney = (v: number) => formatCompactNumber(v, { currency: true })
 
-  // Mock financial data - in real implementation, this would come from SAGE API
-  const revenueData = useMemo(() => {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    return months.map(month => ({
-      month,
-      currentYear: Math.floor(Math.random() * 50000000) + 70000000,
-      previousYear: Math.floor(Math.random() * 45000000) + 60000000,
-      forecast: Math.floor(Math.random() * 55000000) + 75000000,
-    }))
-  }, [])
+/**
+ * Year-to-date revenue, expense and profit charts from the P&L report
+ * (GET /reports/profit-loss/?period=ytd). Quarters are summed client-side.
+ */
+export function FinancialCharts() {
+  const [activeChart, setActiveChart] = useState<'revenue' | 'profitability' | 'expenses'>('revenue')
 
-  const cashFlowData = useMemo(() => {
-    const weeks = Array.from({ length: 12 }, (_, i) => `Week ${i + 1}`)
-    return weeks.map(week => ({
-      week,
-      cashIn: Math.floor(Math.random() * 15000000) + 10000000,
-      cashOut: Math.floor(Math.random() * 12000000) + 8000000,
-      netFlow: 0 // Will be calculated
-    })).map(item => ({
-      ...item,
-      netFlow: item.cashIn - item.cashOut
-    }))
-  }, [])
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['finance', 'profit-loss', 'ytd'],
+    queryFn: () => financeApi.profitLoss({ period: 'ytd' }),
+  })
 
-  const profitabilityData = useMemo(() => {
-    const quarters = ['Q1 2023', 'Q2 2023', 'Q3 2023', 'Q4 2023', 'Q1 2024', 'Q2 2024', 'Q3 2024', 'Q4 2024']
-    return quarters.map(quarter => ({
-      quarter,
-      grossProfit: Math.floor(Math.random() * 30000000) + 40000000,
-      operatingProfit: Math.floor(Math.random() * 20000000) + 25000000,
-      netProfit: Math.floor(Math.random() * 15000000) + 18000000,
-      margin: Math.floor(Math.random() * 10) + 15
-    }))
-  }, [])
+  const monthly = data?.monthly_breakdown ?? []
 
-  const expenseBreakdown = useMemo(() => [
-    { name: 'Petroleum Products', value: 450000000, color: '#3B82F6' },
-    { name: 'Transportation', value: 85000000, color: '#10B981' },
-    { name: 'Personnel', value: 65000000, color: '#F59E0B' },
-    { name: 'Operations', value: 45000000, color: '#EF4444' },
-    { name: 'Marketing', value: 25000000, color: '#8B5CF6' },
-    { name: 'Administrative', value: 35000000, color: '#06B6D4' },
-    { name: 'Other', value: 15000000, color: '#6B7280' }
-  ], [])
+  const quarterly = useMemo(() => {
+    const quarters: Record<string, { quarter: string; revenue: number; expenses: number; profit: number; margin: number }> = {}
+    for (const m of data?.monthly_breakdown ?? []) {
+      const [y, mm] = (m.month_key || '').split('-').map(Number)
+      if (!y || !mm) continue
+      const key = `Q${Math.ceil(mm / 3)} ${y}`
+      const q = (quarters[key] ||= { quarter: key, revenue: 0, expenses: 0, profit: 0, margin: 0 })
+      q.revenue += m.revenue
+      q.expenses += m.expenses
+      q.profit += m.profit
+    }
+    return Object.values(quarters).map((q) => ({ ...q, margin: q.revenue ? (q.profit / q.revenue) * 100 : 0 }))
+  }, [data])
 
-  const departmentExpenses = useMemo(() => {
-    const departments = ['Sales', 'Operations', 'Marketing', 'Admin', 'IT', 'HR', 'Finance']
-    return departments.map(dept => ({
-      department: dept,
-      budget: Math.floor(Math.random() * 20000000) + 15000000,
-      actual: Math.floor(Math.random() * 18000000) + 12000000,
-      variance: 0 // Will be calculated
-    })).map(item => ({
-      ...item,
-      variance: ((item.actual - item.budget) / item.budget) * 100
-    }))
-  }, [])
+  const expenseBreakdown = useMemo(() => {
+    if (!data) return []
+    const ox = data.operating_expenses
+    return [
+      { name: 'Cost of goods sold', value: data.cost_of_goods_sold },
+      { name: 'Salaries', value: ox.salaries },
+      { name: 'Rent', value: ox.rent },
+      { name: 'Utilities', value: ox.utilities },
+      { name: 'Marketing', value: ox.marketing },
+      { name: 'Other operating', value: ox.other },
+      { name: 'Lube bay expenses', value: ox.lubebay ?? 0 },
+    ].filter((e) => e.value > 0)
+  }, [data])
 
   const chartTabs = [
-    { id: 'revenue', label: 'Revenue Analysis', icon: TrendingUp },
-    { id: 'cashflow', label: 'Cash Flow', icon: Activity },
-    { id: 'profitability', label: 'Profitability', icon: DollarSign },
-    { id: 'expenses', label: 'Expense Analysis', icon: PieChartIcon }
-  ]
+    { id: 'revenue', label: 'Revenue & Expenses', icon: TrendingUp },
+    { id: 'profitability', label: 'Quarterly Profitability', icon: DollarSign },
+    { id: 'expenses', label: 'Expense Breakdown', icon: PieChartIcon },
+  ] as const
+
+  const totalExpenses = expenseBreakdown.reduce((s, e) => s + e.value, 0)
+  const bestMonth = monthly.reduce<(typeof monthly)[number] | null>((best, m) => (!best || m.revenue > best.revenue ? m : best), null)
 
   const renderChart = () => {
-    switch (activeChart) {
-      case 'revenue':
-        return (
-          <ResponsiveContainer width="100%" height={400}>
-            <ComposedChart data={revenueData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="month" stroke="#6b7280" />
-              <YAxis stroke="#6b7280" tickFormatter={(value) => formatCurrency(value)} />
-              <Tooltip content={<CustomTooltip />} />
-              <Legend />
-              <Bar dataKey="currentYear" name="2024 Actual" fill="#3B82F6" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="previousYear" name="2023 Actual" fill="#93C5FD" radius={[4, 4, 0, 0]} />
-              <Line
-                type="monotone"
-                dataKey="forecast"
-                name="2024 Forecast"
-                stroke="#10B981"
-                strokeWidth={3}
-                dot={{ r: 4 }}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        )
-
-      case 'cashflow':
-        return (
-          <ResponsiveContainer width="100%" height={400}>
-            <ComposedChart data={cashFlowData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="week" stroke="#6b7280" />
-              <YAxis stroke="#6b7280" tickFormatter={(value) => formatCurrency(value)} />
-              <Tooltip content={<CustomTooltip />} />
-              <Legend />
-              <Bar dataKey="cashIn" name="Cash Inflow" fill="#10B981" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="cashOut" name="Cash Outflow" fill="#EF4444" radius={[4, 4, 0, 0]} />
-              <Line
-                type="monotone"
-                dataKey="netFlow"
-                name="Net Cash Flow"
-                stroke="#F59E0B"
-                strokeWidth={3}
-                dot={{ r: 4 }}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        )
-
-      case 'profitability':
-        return (
-          <ResponsiveContainer width="100%" height={400}>
-            <LineChart data={profitabilityData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-              <XAxis dataKey="quarter" stroke="#6b7280" />
-              <YAxis stroke="#6b7280" tickFormatter={(value) => formatCurrency(value)} />
-              <Tooltip content={<CustomTooltip />} />
-              <Legend />
-              <Line
-                type="monotone"
-                dataKey="grossProfit"
-                name="Gross Profit"
-                stroke="#3B82F6"
-                strokeWidth={3}
-                dot={{ r: 5 }}
-              />
-              <Line
-                type="monotone"
-                dataKey="operatingProfit"
-                name="Operating Profit"
-                stroke="#10B981"
-                strokeWidth={3}
-                dot={{ r: 5 }}
-              />
-              <Line
-                type="monotone"
-                dataKey="netProfit"
-                name="Net Profit"
-                stroke="#8B5CF6"
-                strokeWidth={3}
-                dot={{ r: 5 }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        )
-
-      case 'expenses':
-        return (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div>
-              <h4 className="text-lg font-semibold mb-4">Expense Breakdown</h4>
-              <ResponsiveContainer width="100%" height={350}>
-                <PieChart>
-                  <Pie
-                    data={expenseBreakdown}
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={120}
-                    innerRadius={60}
-                    paddingAngle={5}
-                    dataKey="value"
-                  >
-                    {expenseBreakdown.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomTooltip />} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold mb-4">Budget vs Actual by Department</h4>
-              <ResponsiveContainer width="100%" height={350}>
-                <BarChart data={departmentExpenses} layout="horizontal">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                  <XAxis type="number" tickFormatter={(value) => formatCurrency(value)} />
-                  <YAxis type="category" dataKey="department" stroke="#6b7280" />
-                  <Tooltip content={<CustomTooltip />} />
-                  <Legend />
-                  <Bar dataKey="budget" name="Budget" fill="#93C5FD" />
-                  <Bar dataKey="actual" name="Actual" fill="#3B82F6" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        )
-
-      default:
-        return null
+    if (activeChart === 'revenue') {
+      if (monthly.length === 0) return <p className="py-16 text-center text-gray-500">No revenue or expenses recorded this year.</p>
+      return (
+        <ResponsiveContainer width="100%" height={360}>
+          <ComposedChart data={monthly}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+            <XAxis dataKey="month" stroke="#6b7280" fontSize={12} />
+            <YAxis stroke="#6b7280" fontSize={12} tickFormatter={axisMoney} />
+            <Tooltip content={<CustomTooltip />} />
+            <Legend />
+            <Bar dataKey="revenue" name="Revenue" fill="#3B82F6" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="expenses" name="Expenses" fill="#F87171" radius={[4, 4, 0, 0]} />
+            <Line type="monotone" dataKey="profit" name="Net" stroke="#10B981" strokeWidth={3} dot={{ r: 4 }} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      )
     }
+    if (activeChart === 'profitability') {
+      if (quarterly.length === 0) return <p className="py-16 text-center text-gray-500">No data for this year yet.</p>
+      return (
+        <ResponsiveContainer width="100%" height={360}>
+          <LineChart data={quarterly}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+            <XAxis dataKey="quarter" stroke="#6b7280" fontSize={12} />
+            <YAxis yAxisId="money" stroke="#6b7280" fontSize={12} tickFormatter={axisMoney} />
+            <YAxis yAxisId="pct" orientation="right" stroke="#6b7280" fontSize={12} tickFormatter={(v) => `${v}%`} />
+            <Tooltip content={<CustomTooltip />} />
+            <Legend />
+            <Line yAxisId="money" type="monotone" dataKey="revenue" name="Revenue" stroke="#3B82F6" strokeWidth={3} dot={{ r: 5 }} />
+            <Line yAxisId="money" type="monotone" dataKey="profit" name="Net Profit" stroke="#8B5CF6" strokeWidth={3} dot={{ r: 5 }} />
+            <Line yAxisId="pct" type="monotone" dataKey="margin" name="Margin" stroke="#10B981" strokeDasharray="5 5" strokeWidth={2} dot={{ r: 4 }} />
+          </LineChart>
+        </ResponsiveContainer>
+      )
+    }
+    if (expenseBreakdown.length === 0) return <p className="py-16 text-center text-gray-500">No paid expenses recorded this year.</p>
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <ResponsiveContainer width="100%" height={320}>
+          <PieChart>
+            <Pie data={expenseBreakdown} cx="50%" cy="50%" outerRadius={110} innerRadius={55} paddingAngle={3} dataKey="value" nameKey="name">
+              {expenseBreakdown.map((entry, index) => (
+                <Cell key={entry.name} fill={EXPENSE_COLORS[index % EXPENSE_COLORS.length]} />
+              ))}
+            </Pie>
+            <Tooltip content={<CustomTooltip />} />
+            <Legend />
+          </PieChart>
+        </ResponsiveContainer>
+        <ResponsiveContainer width="100%" height={320}>
+          <BarChart data={expenseBreakdown} layout="vertical" margin={{ left: 24 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+            <XAxis type="number" tickFormatter={axisMoney} fontSize={12} />
+            <YAxis type="category" dataKey="name" stroke="#6b7280" fontSize={12} width={120} />
+            <Tooltip content={<CustomTooltip />} />
+            <Bar dataKey="value" name="Amount" radius={[0, 4, 4, 0]}>
+              {expenseBreakdown.map((entry, index) => (
+                <Cell key={entry.name} fill={EXPENSE_COLORS[index % EXPENSE_COLORS.length]} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    )
   }
 
   return (
     <Card className="border-0 shadow-lg">
       <CardHeader>
-        <CardTitle className="flex items-center justify-between">
-          <div className="flex items-center space-x-2">
+        <CardTitle className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <span className="flex items-center gap-2">
             <BarChart3 className="h-5 w-5" />
             Financial Analytics
-          </div>
-          <div className="text-sm text-gray-500">
-            Data synced from SAGE • Last update: {new Date().toLocaleTimeString()}
-          </div>
+          </span>
+          <span className="text-sm font-normal text-gray-500">Year to date</span>
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {/* Chart Tabs */}
         <div className="flex flex-wrap gap-2 mb-6">
-          {chartTabs.map((tab) => {
-            const IconComponent = tab.icon
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveChart(tab.id as any)}
-                className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  activeChart === tab.id
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                <IconComponent className="h-4 w-4" />
-                <span>{tab.label}</span>
-              </button>
-            )
-          })}
+          {chartTabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveChart(tab.id)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                activeChart === tab.id ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              <tab.icon className="h-4 w-4" />
+              <span>{tab.label}</span>
+            </button>
+          ))}
         </div>
 
-        {/* Chart Content */}
-        <div className="w-full">
-          {renderChart()}
-        </div>
-
-        {/* Chart Insights */}
-        <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-          <h4 className="font-semibold text-blue-900 mb-2">Key Insights</h4>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm text-blue-800">
-            {activeChart === 'revenue' && (
-              <>
-                <p>• Revenue up 15.8% YoY</p>
-                <p>• Q4 forecast on track</p>
-                <p>• Peak season performance strong</p>
-              </>
-            )}
-            {activeChart === 'cashflow' && (
-              <>
-                <p>• Positive cash flow maintained</p>
-                <p>• Peak inflow in Week 8</p>
-                <p>• Outflow control improving</p>
-              </>
-            )}
-            {activeChart === 'profitability' && (
-              <>
-                <p>• Net margin at 18.7%</p>
-                <p>• Operating efficiency up 3.2%</p>
-                <p>• Cost control initiatives effective</p>
-              </>
-            )}
-            {activeChart === 'expenses' && (
-              <>
-                <p>• Petroleum costs 62% of total</p>
-                <p>• Transportation efficiency gains</p>
-                <p>• Administrative costs under budget</p>
-              </>
-            )}
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16 text-gray-500">
+            <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading financial data...
           </div>
-        </div>
+        ) : error ? (
+          <div className="flex items-center gap-2 p-4 rounded-lg bg-red-50 text-red-700 text-sm">
+            <AlertTriangle className="h-4 w-4" /> {(error as any)?.message || 'Failed to load financial data'}
+          </div>
+        ) : (
+          <>
+            <div className="w-full">{renderChart()}</div>
+            {data && (
+              <div className="mt-6 p-4 bg-blue-50 rounded-lg grid grid-cols-1 md:grid-cols-3 gap-3 text-sm text-blue-900">
+                <p>Revenue YTD: <strong>{formatCurrency(data.revenue.total)}</strong></p>
+                <p>Expenses YTD: <strong>{formatCurrency(data.operating_expenses.total + data.cost_of_goods_sold)}</strong></p>
+                <p>
+                  {activeChart === 'expenses' && totalExpenses > 0 && expenseBreakdown[0]
+                    ? <>Largest cost: <strong>{[...expenseBreakdown].sort((a, b) => b.value - a.value)[0].name}</strong></>
+                    : bestMonth
+                      ? <>Best month: <strong>{bestMonth.month}</strong> ({formatCurrency(bestMonth.revenue)})</>
+                      : <>Net margin: <strong>{data.profit_margin.toFixed(1)}%</strong></>}
+                </p>
+              </div>
+            )}
+          </>
+        )}
       </CardContent>
     </Card>
   )

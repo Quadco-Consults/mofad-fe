@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useRef, Suspense } from 'react'
+import { useState, useCallback, useRef, useEffect, Suspense } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -101,50 +101,6 @@ function CreatePROPageContent() {
   const { addToast } = useToast()
   const isSubmittingRef = useRef(false)
 
-  // Mock suppliers data - this should come from an API in the future
-  const mockSuppliers: Supplier[] = [
-    {
-      id: 1,
-      name: 'Ardova Plc',
-      contact_person: 'Ahmed Hassan',
-      phone: '+234 801 234 5678',
-      email: 'ahmed.hassan@ardovaplc.com',
-      address: '2, Ajose Adeogun Street, Victoria Island, Lagos'
-    },
-    {
-      id: 2,
-      name: 'Eterna Plc',
-      contact_person: 'Fatima Ibrahim',
-      phone: '+234 802 345 6789',
-      email: 'fatima.ibrahim@eternaplc.com',
-      address: 'Eterna House, Saka Tinubu Street, Victoria Island, Lagos'
-    },
-    {
-      id: 3,
-      name: 'Conoil Plc',
-      contact_person: 'Kemi Adebayo',
-      phone: '+234 803 456 7890',
-      email: 'kemi.adebayo@conoilplc.com',
-      address: 'Bull Plaza, 35 Marina, Lagos Island, Lagos'
-    },
-    {
-      id: 4,
-      name: 'MRS Oil Nigeria Plc',
-      contact_person: 'Yusuf Mohammed',
-      phone: '+234 804 567 8901',
-      email: 'yusuf.mohammed@mrsoilnigeria.com',
-      address: '16 Creek Road, Apapa, Lagos'
-    },
-    {
-      id: 5,
-      name: 'Forte Oil Plc',
-      contact_person: 'Grace Okafor',
-      phone: '+234 805 678 9012',
-      email: 'grace.okafor@forteoil.com',
-      address: '26 Wharf Road, Apapa, Lagos'
-    }
-  ]
-
   const [formData, setFormData] = useState<PROFormData>({
     supplier_id: '',
     supplier_name: '',
@@ -193,14 +149,29 @@ function CreatePROPageContent() {
 
   const users = usersData?.results || (Array.isArray(usersData) ? usersData : [])
 
-  // Filter suppliers by search term
-  const filteredSuppliers = mockSuppliers.filter(
-    (supplier) =>
-      supplier.name.toLowerCase().includes(supplierSearchTerm.toLowerCase()) ||
-      (supplier.contact_person || '').toLowerCase().includes(supplierSearchTerm.toLowerCase()) ||
-      (supplier.email || '').toLowerCase().includes(supplierSearchTerm.toLowerCase()) ||
-      (supplier.phone || '').toLowerCase().includes(supplierSearchTerm.toLowerCase())
-  )
+  // Debounce supplier search so we don't hit the API on every keystroke
+  const [debouncedSupplierSearch, setDebouncedSupplierSearch] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSupplierSearch(supplierSearchTerm.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [supplierSearchTerm])
+
+  // Fetch active suppliers from the backend (server-side search)
+  const {
+    data: suppliersData,
+    isLoading: suppliersLoading,
+    error: suppliersError,
+  } = useQuery({
+    queryKey: ['suppliers-for-pro', debouncedSupplierSearch],
+    queryFn: () => apiClient.get('/suppliers/', {
+      status: 'active',
+      search: debouncedSupplierSearch || undefined,
+      size: 100,
+    }),
+  })
+
+  const filteredSuppliers: Supplier[] =
+    (suppliersData as any)?.results || (Array.isArray(suppliersData) ? suppliersData : [])
 
   // Filter products by search term
   const filteredProducts = products.filter(
@@ -483,7 +454,16 @@ function CreatePROPageContent() {
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[500px] overflow-y-auto pr-2">
-                        {filteredSuppliers.length > 0 ? filteredSuppliers.map((supplier: Supplier) => {
+                        {suppliersLoading ? (
+                          <div className="col-span-3 text-center py-12 text-muted-foreground">
+                            <Loader2 className="w-8 h-8 mx-auto mb-2 animate-spin" />
+                            <p className="text-sm">Loading suppliers...</p>
+                          </div>
+                        ) : suppliersError ? (
+                          <div className="col-span-3 text-center py-12 text-red-600">
+                            <p className="text-sm">Failed to load suppliers: {(suppliersError as any)?.message || 'Unknown error'}</p>
+                          </div>
+                        ) : filteredSuppliers.length > 0 ? filteredSuppliers.map((supplier: Supplier) => {
                           const isSelected = selectedSupplier?.id === supplier.id
                           return (
                             <div

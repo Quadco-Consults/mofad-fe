@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 interface SalesReportData {
   summary: {
@@ -261,8 +262,8 @@ function SalesReportsPage() {
           <div className="mofad-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Total Sales</p>
-                <p className="text-2xl font-bold text-primary-600">{formatCurrency(summary.total_sales)}</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Total Sales <StatHint /></p>
+                <p className="text-2xl font-bold text-primary-600"><StatValue value={summary.total_sales} /></p>
               </div>
               <div className="w-10 h-10 bg-primary-100 rounded-lg flex items-center justify-center">
                 <DollarSign className="h-5 w-5 text-primary-600" />
@@ -273,8 +274,8 @@ function SalesReportsPage() {
           <div className="mofad-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Total Transactions</p>
-                <p className="text-2xl font-bold text-blue-600">{formatNumber(summary.total_transactions)}</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Total Transactions <StatHint /></p>
+                <p className="text-2xl font-bold text-blue-600"><StatValue value={summary.total_transactions} format="number" /></p>
               </div>
               <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
                 <Package className="h-5 w-5 text-blue-600" />
@@ -297,8 +298,8 @@ function SalesReportsPage() {
           <div className="mofad-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Average Order Value</p>
-                <p className="text-2xl font-bold text-purple-600">{formatCurrency(summary.average_order_value)}</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Average Order Value <StatHint /></p>
+                <p className="text-2xl font-bold text-purple-600"><StatValue value={summary.average_order_value} /></p>
               </div>
               <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
                 <TrendingUp className="h-5 w-5 text-purple-600" />
@@ -309,8 +310,8 @@ function SalesReportsPage() {
           <div className="mofad-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Items Sold</p>
-                <p className="text-2xl font-bold text-orange-600">{formatNumber(summary.total_quantity)}</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Items Sold <StatHint /></p>
+                <p className="text-2xl font-bold text-orange-600"><StatValue value={summary.total_quantity} format="number" /></p>
               </div>
               <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center">
                 <Package className="h-5 w-5 text-orange-600" />

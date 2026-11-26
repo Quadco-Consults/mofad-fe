@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   Package,
   Warehouse,
@@ -176,8 +177,8 @@ export default function StockReportPage() {
             <div className="bg-white p-6 rounded-lg shadow-lg">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-gray-600">Total Inventory Value</p>
-                  <p className="text-3xl font-bold text-gray-900">{formatCurrency(stockSummary.totalValue)}</p>
+                  <p className="text-sm font-medium text-gray-600 flex items-center gap-1">Total Inventory Value <StatHint /></p>
+                  <p className="text-3xl font-bold text-gray-900"><StatValue value={stockSummary.totalValue} /></p>
                 </div>
                 <BarChart3 className="h-10 w-10 text-purple-600" />
               </div>
@@ -241,8 +242,8 @@ export default function StockReportPage() {
                 <div className="p-4 bg-gray-50 border-b">
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div className="text-center">
-                      <div className="text-xl font-bold text-gray-900">{formatCurrency(warehouseStock.totalValue)}</div>
-                      <div className="text-sm text-gray-600">Total Value</div>
+                      <div className="text-xl font-bold text-gray-900"><StatValue value={warehouseStock.totalValue} /></div>
+                      <div className="text-sm text-gray-600 flex items-center justify-center gap-1">Total Value <StatHint /></div>
                     </div>
                     <div className="text-center">
                       <div className="text-xl font-bold text-green-600">{warehouseStock.totalProducts - warehouseStock.lowStockItems - warehouseStock.outOfStockItems}</div>

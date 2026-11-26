@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   RotateCcw,
   AlertTriangle,
@@ -53,9 +54,9 @@ const MetricCard = ({ title, value, subtitle, icon: Icon, trend, color = 'orange
       <CardContent className="p-6">
         <div className="flex items-center justify-between">
           <div className="space-y-2">
-            <p className="text-sm font-medium text-gray-600">{title}</p>
+            <p className="text-sm font-medium text-gray-600 flex items-center gap-1">{title}{typeof value === 'number' && (title.includes('Amount') || title.includes('Value')) && <StatHint />}</p>
             <p className="text-2xl font-bold text-gray-900">
-              {typeof value === 'number' && title.includes('Amount') ? formatCurrency(value) : value}
+              {typeof value === 'number' && (title.includes('Amount') || title.includes('Value')) ? <StatValue value={value} /> : value}
             </p>
             {subtitle && (
               <p className="text-xs text-gray-500">{subtitle}</p>

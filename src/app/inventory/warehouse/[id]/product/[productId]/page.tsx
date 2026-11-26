@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useParams, useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { ArrowLeft, Package, FileText, Loader2, AlertCircle as AlertCircleIcon } from 'lucide-react'
 
 export default function WarehouseProductDetailPage() {
@@ -277,9 +278,9 @@ export default function WarehouseProductDetailPage() {
                       <p className="text-sm text-gray-600">Track all inventory transactions for this product in {warehouseData?.name}</p>
                     </div>
                     <div className="text-right">
-                      <div className="text-sm text-gray-500">Current Stock Balance</div>
+                      <div className="text-sm text-gray-500 flex items-center justify-end gap-1">Current Stock Balance <StatHint /></div>
                       <div className="text-2xl font-bold text-orange-600">
-                        {inventoryItem?.current_stock?.toLocaleString() || 0} units
+                        <StatValue value={inventoryItem?.current_stock || 0} format="number" suffix=" units" />
                       </div>
                     </div>
                   </div>
@@ -390,16 +391,16 @@ export default function WarehouseProductDetailPage() {
 
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
                         <div className="bg-green-50 p-4 rounded-lg">
-                          <div className="text-sm text-green-800 font-medium">Total Received</div>
-                          <div className="text-2xl font-bold text-green-600">{totals.received.toLocaleString()}</div>
+                          <div className="text-sm text-green-800 font-medium flex items-center gap-1">Total Received <StatHint /></div>
+                          <div className="text-2xl font-bold text-green-600"><StatValue value={totals.received} format="number" /></div>
                         </div>
                         <div className="bg-red-50 p-4 rounded-lg">
-                          <div className="text-sm text-red-800 font-medium">Total Issued</div>
-                          <div className="text-2xl font-bold text-red-600">{totals.issued.toLocaleString()}</div>
+                          <div className="text-sm text-red-800 font-medium flex items-center gap-1">Total Issued <StatHint /></div>
+                          <div className="text-2xl font-bold text-red-600"><StatValue value={totals.issued} format="number" /></div>
                         </div>
                         <div className="bg-blue-50 p-4 rounded-lg">
-                          <div className="text-sm text-blue-800 font-medium">Current Balance</div>
-                          <div className="text-2xl font-bold text-blue-600">{inventoryItem?.current_stock?.toLocaleString() || 0}</div>
+                          <div className="text-sm text-blue-800 font-medium flex items-center gap-1">Current Balance <StatHint /></div>
+                          <div className="text-2xl font-bold text-blue-600"><StatValue value={inventoryItem?.current_stock || 0} format="number" /></div>
                         </div>
                       </div>
                     </>

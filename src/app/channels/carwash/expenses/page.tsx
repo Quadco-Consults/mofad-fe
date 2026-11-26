@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/Card'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
 import { formatCurrency } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 export default function CarWashExpensesPage() {
   const queryClient = useQueryClient()
@@ -138,12 +139,12 @@ export default function CarWashExpensesPage() {
             <p className="text-2xl font-bold text-gray-900">{expenses.length}</p>
           </div>
           <div className="mofad-card">
-            <p className="text-sm text-gray-600">Pending Approval</p>
-            <p className="text-2xl font-bold text-yellow-600">{formatCurrency(totalPending)}</p>
+            <p className="text-sm text-gray-600 flex items-center gap-1">Pending Approval <StatHint /></p>
+            <p className="text-2xl font-bold text-yellow-600"><StatValue value={totalPending} /></p>
           </div>
           <div className="mofad-card">
-            <p className="text-sm text-gray-600">Total Approved</p>
-            <p className="text-2xl font-bold text-green-600">{formatCurrency(totalApproved)}</p>
+            <p className="text-sm text-gray-600 flex items-center gap-1">Total Approved <StatHint /></p>
+            <p className="text-2xl font-bold text-green-600"><StatValue value={totalApproved} /></p>
           </div>
         </div>
 

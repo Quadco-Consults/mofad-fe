@@ -450,9 +450,11 @@ function UsersPage() {
   // Generate a random password
   const generatePassword = () => {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%'
+    // crypto, not Math.random: account passwords must not be predictable
+    const bytes = crypto.getRandomValues(new Uint32Array(12))
     let password = ''
-    for (let i = 0; i < 12; i++) {
-      password += chars.charAt(Math.floor(Math.random() * chars.length))
+    for (let i = 0; i < bytes.length; i++) {
+      password += chars.charAt(bytes[i] % chars.length)
     }
     setNewUserForm({
       ...newUserForm,

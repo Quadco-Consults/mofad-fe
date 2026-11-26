@@ -1,1218 +1,972 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { createPortal } from 'react-dom'
-import { useQuery } from '@tanstack/react-query'
-import { AppLayout } from '@/components/layout/AppLayout'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
-import { Button } from '@/components/ui/Button'
-import apiClient from '@/lib/apiClient'
-import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft,
-  DollarSign,
-  TrendingUp,
-  Package,
-  ShoppingCart,
-  Calendar,
-  MapPin,
-  User,
-  Phone,
-  Mail,
-  Star,
-  Plus,
-  Eye,
-  Wrench,
-  Fuel,
-  Building2,
-  BarChart3,
   Activity,
-  Clock,
-  CheckCircle,
-  X,
+  AlertTriangle,
+  ArrowLeft,
+  BarChart3,
+  Building2,
+  Calendar,
+  DollarSign,
+  Loader2,
+  Mail,
+  MapPin,
+  Package,
+  Phone,
+  Plus,
+  ShoppingCart,
   Trash2,
+  User,
+  Wrench,
+  X,
 } from 'lucide-react'
 
-interface Substore {
-  id: number
-  name: string
-  code: string
-  type: 'lubebay' | 'filling_station'
-  location: string
-  state: string
-  manager: string
-  phone: string
-  email: string
-  status: 'active' | 'inactive'
-  opening_date: string
-  monthly_sales: number
-  commission_rate: number
-  products_count: number
-  last_transaction: string
-  rating: number
+import { AppLayout } from '@/components/layout/AppLayout'
+import { Button } from '@/components/ui/Button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Pagination } from '@/components/ui/Pagination'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { useToast } from '@/components/ui/Toast'
+import apiClient from '@/lib/apiClient'
+import { formatCurrency, formatDateTime, formatNumber } from '@/lib/utils'
+
+const TYPE_LABELS: Record<string, string> = {
+  station: 'Fuel Station',
+  distribution: 'Distribution Point',
+  retail: 'Retail Outlet',
+  wholesale: 'Wholesale Point',
 }
 
-interface Sale {
-  id: number
-  product_name: string
-  quantity: number
-  unit_price: number
-  total_amount: number
-  customer_name: string
-  sale_date: string
-  payment_method: string
-  status: 'completed' | 'pending' | 'refunded'
+const SST_STATUS: Record<string, string> = {
+  pending: 'bg-yellow-100 text-yellow-800',
+  awaiting_review: 'bg-blue-100 text-blue-800',
+  approved: 'bg-green-100 text-green-800',
+  rejected: 'bg-red-100 text-red-800',
 }
-
-interface Service {
-  id: number
-  service_type: string
-  vehicle_type: string
-  customer_name: string
-  service_duration: number
-  total_amount: number
-  service_date: string
-  technician: string
-  status: 'completed' | 'in_progress' | 'scheduled'
+const LST_STATUS: Record<string, string> = {
+  pending: 'bg-yellow-100 text-yellow-800',
+  awaiting_confirmation: 'bg-blue-100 text-blue-800',
+  confirmed: 'bg-green-100 text-green-800',
+  CONFIRMED: 'bg-green-100 text-green-800',
+  rejected: 'bg-red-100 text-red-800',
 }
+const StatusBadge = ({ status, palette }: { status: string; palette: Record<string, string> }) => (
+  <span className={`px-2 py-1 rounded-full text-xs font-medium ${palette[status] ?? 'bg-gray-100 text-gray-800'}`}>
+    {(status || 'unknown').toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())}
+  </span>
+)
 
-const getTypeBadge = (type: string) => {
-  const typeConfig = {
-    lubebay: {
-      label: 'Lubebay',
-      color: 'bg-blue-100 text-blue-800',
-      icon: <Wrench className="w-3 h-3" />
-    },
-    filling_station: {
-      label: 'Filling Station',
-      color: 'bg-orange-100 text-orange-800',
-      icon: <Fuel className="w-3 h-3" />
-    }
-  }
+const PAYMENT_METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'pos', label: 'POS' },
+  { value: 'bank_transfer', label: 'Bank Transfer' },
+]
 
-  const defaultConfig = {
-    label: type ? type.charAt(0).toUpperCase() + type.slice(1).replace('_', ' ') : 'Unknown',
-    color: 'bg-gray-100 text-gray-800',
-    icon: <Building2 className="w-3 h-3" />
-  }
+const PAGE_SIZE = 20
+const num = (v: unknown) => Number(v) || 0
+const asList = (data: any): any[] => data?.results ?? (Array.isArray(data) ? data : [])
+const localDate = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-  const config = typeConfig[type as keyof typeof typeConfig] || defaultConfig
-  return (
-    <div className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${config.color}`}>
-      {config.icon}
-      <span>{config.label}</span>
-    </div>
-  )
-}
-
-const getStatusBadge = (status: string) => {
-  const colors = {
-    completed: 'bg-green-100 text-green-800',
-    pending: 'bg-yellow-100 text-yellow-800',
-    refunded: 'bg-red-100 text-red-800',
-    in_progress: 'bg-blue-100 text-blue-800',
-    scheduled: 'bg-purple-100 text-purple-800'
-  }
-
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[status as keyof typeof colors]}`}>
-      {status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' ')}
-    </span>
-  )
-}
-
-const getRatingStars = (rating: number) => {
-  return (
-    <div className="flex items-center gap-1">
-      {[...Array(5)].map((_, i) => (
-        <Star
-          key={i}
-          className={`w-4 h-4 ${
-            i < Math.floor(rating) ? 'text-yellow-400 fill-yellow-400' : 'text-gray-300'
-          }`}
-        />
-      ))}
-      <span className="ml-1 text-xs text-muted-foreground">({rating})</span>
-    </div>
-  )
-}
+type Line = { item: string; quantity: string; unit_price: string }
+const emptyLine: Line = { item: '', quantity: '1', unit_price: '' }
 
 export default function SubstoreDashboard() {
   const params = useParams()
   const router = useRouter()
-  const substoreId = parseInt(params?.id as string)
-  const [activeTab, setActiveTab] = useState<'overview' | 'sales' | 'services'>('overview')
-  const [showRecordSaleModal, setShowRecordSaleModal] = useState(false)
-  const [showRecordServiceModal, setShowRecordServiceModal] = useState(false)
+  const queryClient = useQueryClient()
+  const { addToast } = useToast()
+  const substoreId = params?.id as string
 
-  // Sale form state (simplified - no customer details)
+  const [activeTab, setActiveTab] = useState<'overview' | 'sales' | 'stock' | 'services'>('overview')
+  const [salesPage, setSalesPage] = useState(1)
+  const [showSaleModal, setShowSaleModal] = useState(false)
+  const [showServiceModal, setShowServiceModal] = useState(false)
+
   const [saleForm, setSaleForm] = useState({
-    date: new Date().toISOString().split('T')[0],
-    products: [{ name: '', brand: '', category: '', quantity: 1, unitPrice: 0 }],
-    discount: 0,
-    paymentMethod: 'cash' as 'cash' | 'pos' | 'bank_transfer' | 'bank_lodgement',
-    notes: ''
+    date: localDate(),
+    lines: [{ ...emptyLine }],
+    payment_method: 'cash',
+    bank_reference: '',
+    comment: '',
   })
-
-  // Service record form state (simplified - no customer details)
   const [serviceForm, setServiceForm] = useState({
-    date: new Date().toISOString().split('T')[0],
-    services: [{ name: '', category: 'maintenance' as 'maintenance' | 'repair' | 'inspection', duration: 30, price: 0 }],
-    parts: [{ name: '', category: '', quantity: 1, unitPrice: 0 }],
-    paymentMethod: 'cash' as 'cash' | 'pos' | 'bank_transfer' | 'bank_lodgement',
-    notes: ''
+    lubebay: '',
+    lines: [{ ...emptyLine }],
+    payment_method: 'cash',
+    bank_reference: '',
+    comment: '',
   })
 
-  // Available products for sale
-  const availableProducts = [
-    // Engine Oils
-    { name: 'Mobil 1 5W-30', brand: 'Mobil', category: 'Engine Oil', price: 15000 },
-    { name: 'Shell Helix HX7', brand: 'Shell', category: 'Engine Oil', price: 12500 },
-    { name: 'Castrol GTX', brand: 'Castrol', category: 'Engine Oil', price: 11000 },
-    { name: 'Total Quartz', brand: 'Total', category: 'Engine Oil', price: 13000 },
+  const now = new Date()
+  const today = localDate(now)
+  const monthLabel = now.toLocaleString('default', { month: 'long', year: 'numeric' })
 
-    // Filters
-    { name: 'Oil Filter', brand: 'Mann', category: 'Filter', price: 3500 },
-    { name: 'Air Filter', brand: 'Bosch', category: 'Filter', price: 4000 },
-    { name: 'Fuel Filter', brand: 'Mann', category: 'Filter', price: 4500 },
-    { name: 'Cabin Filter', brand: 'Bosch', category: 'Filter', price: 3800 },
-
-    // Brake Parts
-    { name: 'Front Brake Pads', brand: 'Bosch', category: 'Brake Parts', price: 18000 },
-    { name: 'Rear Brake Pads', brand: 'Ferodo', category: 'Brake Parts', price: 15000 },
-    { name: 'Brake Disc (Front)', brand: 'Brembo', category: 'Brake Parts', price: 25000 },
-    { name: 'Brake Fluid DOT 4', brand: 'Mobil', category: 'Brake Parts', price: 5000 },
-
-    // Wipers & Electrical
-    { name: 'Windshield Wipers (Pair)', brand: 'Bosch', category: 'Wipers', price: 8000 },
-    { name: 'Headlight Bulb H4', brand: 'Philips', category: 'Electrical', price: 2500 },
-    { name: 'Car Battery 12V', brand: 'Exide', category: 'Electrical', price: 45000 },
-
-    // Tires & Suspension
-    { name: 'Car Tire 195/65R15', brand: 'Michelin', category: 'Tires', price: 35000 },
-    { name: 'Shock Absorber', brand: 'Monroe', category: 'Suspension', price: 22000 },
-
-    // Fluids
-    { name: 'Transmission Fluid', brand: 'Castrol', category: 'Fluids', price: 8000 },
-    { name: 'Power Steering Fluid', brand: 'Lucas', category: 'Fluids', price: 6000 },
-    { name: 'Coolant/Antifreeze', brand: 'Prestone', category: 'Fluids', price: 7000 }
-  ]
-
-  // Available services
-  const availableServices = [
-    { name: 'Full Service', category: 'maintenance', price: 25000, duration: 90 },
-    { name: 'Oil Change', category: 'maintenance', price: 15000, duration: 45 },
-    { name: 'Engine Diagnostics', category: 'inspection', price: 8000, duration: 30 },
-    { name: 'Brake Service', category: 'maintenance', price: 20000, duration: 60 },
-    { name: 'Tire Service', category: 'maintenance', price: 12000, duration: 30 },
-    { name: 'AC Service', category: 'repair', price: 18000, duration: 75 }
-  ]
-
-
-  // Calculate sale total
-  const calculateSaleTotal = () => {
-    const subtotal = saleForm.products.reduce((sum, product) => sum + (product.quantity * product.unitPrice), 0)
-    const tax = subtotal * 0.075 // 7.5% VAT
-    const total = subtotal + tax - saleForm.discount
-    return { subtotal, tax, total }
-  }
-
-  // Calculate service total
-  const calculateServiceTotal = () => {
-    const laborCost = serviceForm.services.reduce((sum, service) => sum + service.price, 0)
-    const partsCost = serviceForm.parts.reduce((sum, part) => sum + (part.quantity * part.unitPrice), 0)
-    const total = laborCost + partsCost
-    return { laborCost, partsCost, total }
-  }
-
-  // Add product to sale
-  const addProductToSale = () => {
-    setSaleForm(prev => ({
-      ...prev,
-      products: [...prev.products, { name: '', brand: '', category: '', quantity: 1, unitPrice: 0 }]
-    }))
-  }
-
-  // Remove product from sale
-  const removeProductFromSale = (index: number) => {
-    if (saleForm.products.length > 1) {
-      setSaleForm(prev => ({
-        ...prev,
-        products: prev.products.filter((_, i) => i !== index)
-      }))
-    }
-  }
-
-  // Add service to record
-  const addServiceToRecord = () => {
-    setServiceForm(prev => ({
-      ...prev,
-      services: [...prev.services, { name: '', category: 'maintenance', duration: 30, price: 0 }]
-    }))
-  }
-
-  // Remove service from record
-  const removeServiceFromRecord = (index: number) => {
-    if (serviceForm.services.length > 1) {
-      setServiceForm(prev => ({
-        ...prev,
-        services: prev.services.filter((_, i) => i !== index)
-      }))
-    }
-  }
-
-  // Add part to service
-  const addPartToService = () => {
-    setServiceForm(prev => ({
-      ...prev,
-      parts: [...prev.parts, { name: '', category: '', quantity: 1, unitPrice: 0 }]
-    }))
-  }
-
-  // Remove part from service
-  const removePartFromService = (index: number) => {
-    if (serviceForm.parts.length > 1) {
-      setServiceForm(prev => ({
-        ...prev,
-        parts: prev.parts.filter((_, i) => i !== index)
-      }))
-    }
-  }
-
-  // Reset forms
-  const resetSaleForm = () => {
-    setSaleForm({
-      date: new Date().toISOString().split('T')[0],
-      products: [{ name: '', brand: '', category: '', quantity: 1, unitPrice: 0 }],
-      discount: 0,
-      paymentMethod: 'cash',
-      notes: ''
-    })
-  }
-
-  const resetServiceForm = () => {
-    setServiceForm({
-      date: new Date().toISOString().split('T')[0],
-      services: [{ name: '', category: 'maintenance', duration: 30, price: 0 }],
-      parts: [{ name: '', category: '', quantity: 1, unitPrice: 0 }],
-      paymentMethod: 'cash',
-      notes: ''
-    })
-  }
-
-  // Fetch substore details
-  const { data: substore, isLoading: substoreLoading } = useQuery({
+  // ---- data -------------------------------------------------------------------------------------
+  const { data: substore, isLoading: substoreLoading, error: substoreError } = useQuery({
     queryKey: ['substore-details', substoreId],
-    queryFn: () => apiClient.get(`/substores/${substoreId}/`)
+    queryFn: () => apiClient.get(`/substores/${substoreId}/`),
   })
 
-  // Mock recent sales data
-  const mockSales: Sale[] = [
-    { id: 1, product_name: 'Engine Oil SAE 20W-50', quantity: 4, unit_price: 2500, total_amount: 10000, customer_name: 'John Doe', sale_date: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), payment_method: 'cash', status: 'completed' },
-    { id: 2, product_name: 'Brake Fluid DOT 4', quantity: 2, unit_price: 1200, total_amount: 2400, customer_name: 'Jane Smith', sale_date: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(), payment_method: 'card', status: 'completed' },
-    { id: 3, product_name: 'Coolant Concentrate', quantity: 1, unit_price: 3500, total_amount: 3500, customer_name: 'Mike Johnson', sale_date: new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString(), payment_method: 'transfer', status: 'pending' }
-  ]
+  const { data: summary } = useQuery({
+    queryKey: ['substore-summary', substoreId],
+    queryFn: () => apiClient.get(`/substores/${substoreId}/summary/`),
+  })
 
-  // Mock services data (for lubebays)
-  const mockServices: Service[] = [
-    { id: 1, service_type: 'Oil Change', vehicle_type: 'Sedan', customer_name: 'Ahmed Ibrahim', service_duration: 30, total_amount: 8000, service_date: new Date(Date.now() - 1 * 60 * 60 * 1000).toISOString(), technician: 'Hassan Ali', status: 'completed' },
-    { id: 2, service_type: 'Brake Service', vehicle_type: 'SUV', customer_name: 'Mary Okon', service_duration: 45, total_amount: 12000, service_date: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(), technician: 'James Peter', status: 'in_progress' },
-    { id: 3, service_type: 'Engine Diagnostics', vehicle_type: 'Truck', customer_name: 'Paul Adamu', service_duration: 60, total_amount: 15000, service_date: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(), technician: 'David Wilson', status: 'scheduled' }
-  ]
+  const { data: recent, isLoading: recentLoading } = useQuery({
+    queryKey: ['substore-recent', substoreId],
+    queryFn: () => apiClient.get(`/substores/${substoreId}/transactions/`),
+  })
 
+  const { data: todayStats } = useQuery({
+    queryKey: ['sst-stats', substoreId, 'day', today],
+    queryFn: () => apiClient.get('/substore-transactions/stats/', { substore: substoreId, date_from: today, date_to: today }),
+  })
+  const { data: monthStats } = useQuery({
+    queryKey: ['sst-stats', substoreId, 'month', now.getFullYear(), now.getMonth() + 1],
+    queryFn: () =>
+      apiClient.get('/substore-transactions/stats/', { substore: substoreId, year: now.getFullYear(), month: now.getMonth() + 1 }),
+  })
+
+  const { data: salesData, isLoading: salesLoading, error: salesError } = useQuery({
+    queryKey: ['substore-sales', substoreId, salesPage],
+    queryFn: () => apiClient.get('/substore-transactions/', { substore: substoreId, page: salesPage, size: PAGE_SIZE }),
+    enabled: activeTab === 'sales',
+  })
+
+  const { data: inventory, isLoading: inventoryLoading, error: inventoryError } = useQuery({
+    queryKey: ['substore-inventory', substoreId],
+    queryFn: () => apiClient.get(`/substores/${substoreId}/inventory/`),
+  })
+  const stockRows: any[] = inventory?.inventory ?? []
+
+  // Catalogue for the sale form: the substore's own stock, or all active products if it holds none yet
+  const { data: productsData } = useQuery({
+    queryKey: ['products', 'active-for-substore-sale'],
+    queryFn: () => apiClient.get('/products/', { is_active: 'true', size: 500 }),
+    enabled: showSaleModal && stockRows.length === 0,
+  })
+  const saleCatalogue = useMemo(() => {
+    if (stockRows.length) {
+      return stockRows
+        .filter((r) => r.product_id)
+        .map((r) => ({ id: Number(r.product_id), name: r.product_name, available: num(r.quantity_available), price: num(r.average_cost) }))
+    }
+    return asList(productsData).map((p: any) => ({
+      id: p.id,
+      name: p.name,
+      available: null as number | null,
+      price: num(p.retail_selling_price || p.bulk_selling_price),
+    }))
+  }, [stockRows, productsData])
+
+  // Services are sold through the lube bays attached to this substore
+  const { data: baysData } = useQuery({
+    queryKey: ['substore-lubebays', substoreId],
+    queryFn: () => apiClient.get('/lubebays/', { substore: substoreId, size: 50 }),
+  })
+  const bays: any[] = asList(baysData)
+  const bayIds = bays.map((b) => b.id).join(',')
+
+  const { data: serviceTxns, isLoading: serviceTxnsLoading } = useQuery({
+    queryKey: ['substore-lubebay-services', substoreId, bayIds],
+    queryFn: async () => {
+      const pages = await Promise.all(
+        bays.map((bay) =>
+          apiClient.get('/lubebay-service-transactions/', { lubebay: bay.id, transaction_type: 'services', size: 20 }),
+        ),
+      )
+      return pages
+        .flatMap((p) => asList(p))
+        .sort((a, b) => String(b.created_datetime).localeCompare(String(a.created_datetime)))
+    },
+    enabled: bays.length > 0,
+  })
+
+  const { data: servicesData } = useQuery({
+    queryKey: ['services', 'active'],
+    queryFn: () => apiClient.get('/services/', { is_active: 'true', size: 500 }),
+    enabled: showServiceModal,
+  })
+  const services: any[] = asList(servicesData)
+
+  // ---- mutations ---------------------------------------------------------------------------------
+  const invalidateSales = () => {
+    queryClient.invalidateQueries({ queryKey: ['substore-sales', substoreId] })
+    queryClient.invalidateQueries({ queryKey: ['substore-recent', substoreId] })
+    queryClient.invalidateQueries({ queryKey: ['substore-summary', substoreId] })
+    queryClient.invalidateQueries({ queryKey: ['sst-stats'] })
+  }
+
+  const saleMutation = useMutation({
+    mutationFn: (payload: any) => apiClient.createSst(payload),
+    onSuccess: () => {
+      invalidateSales()
+      addToast({ type: 'success', title: 'Sale recorded', message: 'The sale was submitted for approval.' })
+      setShowSaleModal(false)
+      setSaleForm({ date: localDate(), lines: [{ ...emptyLine }], payment_method: 'cash', bank_reference: '', comment: '' })
+    },
+    onError: (err: any) => addToast({ type: 'error', title: 'Error', message: err.message || 'Failed to record sale' }),
+  })
+
+  const serviceMutation = useMutation({
+    mutationFn: (payload: any) => apiClient.post('/lubebay-service-transactions/', payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['substore-lubebay-services', substoreId] })
+      addToast({ type: 'success', title: 'Service recorded', message: 'The service sale was submitted for confirmation.' })
+      setShowServiceModal(false)
+      setServiceForm({ lubebay: '', lines: [{ ...emptyLine }], payment_method: 'cash', bank_reference: '', comment: '' })
+    },
+    onError: (err: any) => addToast({ type: 'error', title: 'Error', message: err.message || 'Failed to record service' }),
+  })
+
+  const saleTotal = saleForm.lines.reduce((s, l) => s + num(l.quantity) * num(l.unit_price), 0)
+  const serviceTotal = serviceForm.lines.reduce((s, l) => s + num(l.quantity) * num(l.unit_price), 0)
+
+  const submitSale = (e: React.FormEvent) => {
+    e.preventDefault()
+    const lines = saleForm.lines.filter((l) => l.item && num(l.quantity) > 0)
+    if (!lines.length) {
+      addToast({ type: 'error', title: 'Missing items', message: 'Add at least one product with a quantity.' })
+      return
+    }
+    if (saleTotal <= 0) {
+      addToast({ type: 'error', title: 'Missing prices', message: 'Enter the unit prices - the sale total must be above zero.' })
+      return
+    }
+    const items = lines.map((l) => {
+      const product = saleCatalogue.find((p) => String(p.id) === l.item)
+      return {
+        product: Number(l.item),
+        product_name: product?.name ?? '',
+        quantity: num(l.quantity),
+        unit_price: num(l.unit_price),
+        total: num(l.quantity) * num(l.unit_price),
+      }
+    })
+    saleMutation.mutate({
+      substore: Number(substoreId),
+      transaction_type: 'CREDIT',
+      amount: Math.round(saleTotal * 100) / 100,
+      comment: saleForm.comment || `Sales for ${saleForm.date}`,
+      bank_reference: saleForm.bank_reference || undefined,
+      sales_snapshot: { items, payment_method: saleForm.payment_method, sale_date: saleForm.date },
+    })
+  }
+
+  const submitService = (e: React.FormEvent) => {
+    e.preventDefault()
+    const lubebay = serviceForm.lubebay || (bays.length === 1 ? String(bays[0].id) : '')
+    if (!lubebay) {
+      addToast({ type: 'error', title: 'Missing lube bay', message: 'Choose the lube bay that did the service.' })
+      return
+    }
+    const lines = serviceForm.lines.filter((l) => l.item && num(l.quantity) > 0)
+    if (!lines.length) {
+      addToast({ type: 'error', title: 'Missing services', message: 'Add at least one service.' })
+      return
+    }
+    serviceMutation.mutate({
+      lubebay: Number(lubebay),
+      transaction_type: 'services',
+      payment_method: serviceForm.payment_method,
+      bank_reference: serviceForm.bank_reference || undefined,
+      comment: serviceForm.comment || undefined,
+      items: lines.map((l) => ({ service: Number(l.item), quantity: Math.round(num(l.quantity)), unit_price: num(l.unit_price) })),
+    })
+  }
+
+  // ---- render ------------------------------------------------------------------------------------
   if (substoreLoading) {
     return (
       <AppLayout>
-        <div className="p-6">
-          <div className="text-center py-12">
-            <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
-            <p className="mt-2 text-gray-500">Loading substore details...</p>
-          </div>
+        <div className="flex items-center justify-center py-24 text-gray-500">
+          <Loader2 className="h-6 w-6 animate-spin mr-2" />
+          Loading substore details...
         </div>
       </AppLayout>
     )
   }
 
-  if (!substore) {
+  if (substoreError || !substore) {
     return (
       <AppLayout>
-        <div className="p-6">
-          <div className="text-center py-12">
-            <Building2 className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-500">Substore not found.</p>
-            <Button
-              variant="outline"
-              className="mt-4"
-              onClick={() => router.push('/channels/substores')}
+        <div className="text-center py-16">
+          <Building2 className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+          <p className="text-gray-700 font-medium">
+            {(substoreError as any)?.status === 404 || !substoreError ? 'Substore not found.' : 'Could not load this substore.'}
+          </p>
+          {substoreError && <p className="text-sm text-gray-500">{(substoreError as any)?.message}</p>}
+          <Button variant="outline" className="mt-4" onClick={() => router.push('/channels/substores')}>
+            Back to Substores
+          </Button>
+        </div>
+      </AppLayout>
+    )
+  }
+
+  const sales: any[] = asList(salesData)
+  const salesCount = salesData?.paginator?.count ?? 0
+  const salesPages = salesData?.paginator?.total_pages ?? 1
+  const recentRows: any[] = recent?.transactions ?? []
+
+  const cards = [
+    {
+      label: "Today's Sales",
+      value: <StatValue value={num(todayStats?.recorded_credit_total)} />,
+      hint: true,
+      sub: `${formatNumber(num(todayStats?.recorded_count))} transaction(s) recorded today`,
+      icon: DollarSign,
+      color: 'text-green-600',
+    },
+    {
+      label: `Approved Sales (${monthLabel})`,
+      value: <StatValue value={num(monthStats?.credit_total)} />,
+      hint: true,
+      sub: `${formatNumber(num(monthStats?.pending) + num(monthStats?.awaiting_review))} awaiting approval`,
+      icon: BarChart3,
+      color: 'text-blue-600',
+    },
+    {
+      label: 'Current Balance',
+      value: <StatValue value={num(substore.current_balance)} />,
+      hint: true,
+      sub: `Credit limit ${formatCurrency(num(substore.credit_limit))}`,
+      icon: Activity,
+      color: 'text-purple-600',
+    },
+    {
+      label: 'Stock Value',
+      value: <StatValue value={num(inventory?.total_value)} />,
+      hint: true,
+      sub: `${formatNumber(num(inventory?.total_products))} products, ${formatNumber(num(inventory?.low_stock_count))} low`,
+      icon: Package,
+      color: 'text-orange-600',
+    },
+  ]
+
+  const tabs = [
+    { id: 'overview' as const, label: 'Overview', icon: BarChart3 },
+    { id: 'sales' as const, label: 'Sales', icon: ShoppingCart },
+    { id: 'stock' as const, label: 'Stock', icon: Package },
+    { id: 'services' as const, label: 'Services', icon: Wrench },
+  ]
+
+  const lineEditor = (
+    lines: Line[],
+    setLines: (lines: Line[]) => void,
+    options: { id: number | string; name: string; available?: number | null; price: number }[],
+    placeholder: string,
+  ) => (
+    <div className="space-y-2">
+      {lines.map((line, index) => (
+        <div key={index} className="grid grid-cols-12 gap-2 items-end">
+          <label className="col-span-12 sm:col-span-6">
+            {index === 0 && <span className="block text-xs text-gray-500 mb-1">Item</span>}
+            <select
+              value={line.item}
+              onChange={(e) => {
+                const option = options.find((o) => String(o.id) === e.target.value)
+                const next = [...lines]
+                next[index] = { ...line, item: e.target.value, unit_price: line.unit_price || (option?.price ? String(option.price) : '') }
+                setLines(next)
+              }}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md"
             >
-              Back to Substores
+              <option value="">{placeholder}</option>
+              {options.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                  {o.available !== null && o.available !== undefined ? ` (${formatNumber(o.available)} in stock)` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="col-span-4 sm:col-span-2">
+            {index === 0 && <span className="block text-xs text-gray-500 mb-1">Qty</span>}
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={line.quantity}
+              onChange={(e) => {
+                const next = [...lines]
+                next[index] = { ...line, quantity: e.target.value }
+                setLines(next)
+              }}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            />
+          </label>
+          <label className="col-span-6 sm:col-span-3">
+            {index === 0 && <span className="block text-xs text-gray-500 mb-1">Unit price (₦)</span>}
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={line.unit_price}
+              onChange={(e) => {
+                const next = [...lines]
+                next[index] = { ...line, unit_price: e.target.value }
+                setLines(next)
+              }}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md"
+            />
+          </label>
+          <div className="col-span-2 sm:col-span-1 flex justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={lines.length === 1}
+              onClick={() => setLines(lines.filter((_, i) => i !== index))}
+              aria-label="Remove line"
+            >
+              <Trash2 className="w-4 h-4 text-red-500" />
             </Button>
           </div>
         </div>
-      </AppLayout>
-    )
-  }
+      ))}
+      <Button type="button" variant="outline" size="sm" onClick={() => setLines([...lines, { ...emptyLine }])}>
+        <Plus className="w-4 h-4 mr-1" />
+        Add line
+      </Button>
+    </div>
+  )
 
-  // Calculate today's stats
-  const todaysSales = mockSales.filter(sale => {
-    const saleDate = new Date(sale.sale_date)
-    const today = new Date()
-    return saleDate.toDateString() === today.toDateString()
-  })
-  const todaysSalesAmount = todaysSales.reduce((sum, sale) => sum + sale.total_amount, 0)
-
-  const todaysServices = mockServices.filter(service => {
-    const serviceDate = new Date(service.service_date)
-    const today = new Date()
-    return serviceDate.toDateString() === today.toDateString()
-  })
-  const todaysServiceAmount = todaysServices.reduce((sum, service) => sum + service.total_amount, 0)
+  const paymentFields = (
+    form: { payment_method: string; bank_reference: string; comment: string },
+    update: (patch: Partial<{ payment_method: string; bank_reference: string; comment: string }>) => void,
+  ) => (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label>
+        <span className="block text-sm font-medium text-gray-700 mb-1">Payment method</span>
+        <select
+          value={form.payment_method}
+          onChange={(e) => update({ payment_method: e.target.value })}
+          className="w-full px-3 py-2 border border-gray-300 rounded-md"
+        >
+          {PAYMENT_METHODS.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span className="block text-sm font-medium text-gray-700 mb-1">Bank reference</span>
+        <input
+          value={form.bank_reference}
+          onChange={(e) => update({ bank_reference: e.target.value })}
+          className="w-full px-3 py-2 border border-gray-300 rounded-md"
+          placeholder="Optional"
+        />
+      </label>
+      <label className="sm:col-span-2">
+        <span className="block text-sm font-medium text-gray-700 mb-1">Note</span>
+        <input
+          value={form.comment}
+          onChange={(e) => update({ comment: e.target.value })}
+          maxLength={220}
+          className="w-full px-3 py-2 border border-gray-300 rounded-md"
+          placeholder="Optional"
+        />
+      </label>
+    </div>
+  )
 
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              onClick={() => router.push('/channels/substores')}
-              className="flex items-center gap-2"
-            >
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex items-start gap-4">
+            <Button variant="ghost" onClick={() => router.push('/channels/substores')} className="flex items-center gap-2">
               <ArrowLeft className="h-4 w-4" />
-              Back to Substores
+              <span className="hidden sm:inline">Back</span>
             </Button>
             <div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <h1 className="text-2xl font-bold text-gray-900">{substore.name}</h1>
-                {getTypeBadge(substore.type)}
+                <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                  {TYPE_LABELS[substore.substore_type] ?? substore.substore_type ?? 'Substore'}
+                </span>
+                <span
+                  className={`px-2 py-1 rounded-full text-xs font-medium ${
+                    substore.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                  }`}
+                >
+                  {substore.is_active ? 'Active' : 'Inactive'}
+                </span>
               </div>
-              <div className="flex items-center gap-4 mt-1">
-                <div className="flex items-center gap-1">
-                  <MapPin className="w-4 h-4 text-gray-400" />
-                  <p className="text-gray-600">{substore.location}</p>
-                </div>
-                <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-sm text-gray-600">
+                <span className="font-mono">{substore.code}</span>
+                {(substore.location_name || substore.state_name) && (
+                  <span className="flex items-center gap-1">
+                    <MapPin className="w-4 h-4 text-gray-400" />
+                    {[substore.location_name, substore.state_name].filter(Boolean).join(', ')}
+                  </span>
+                )}
+                <span className="flex items-center gap-1">
                   <User className="w-4 h-4 text-gray-400" />
-                  <p className="text-sm text-gray-500">Manager: {substore.manager}</p>
-                </div>
-              </div>
-              <div className="mt-2">
-                {getRatingStars(substore.rating)}
+                  Manager: {substore.manager_name || 'Not assigned'}
+                </span>
+                {substore.phone && (
+                  <span className="flex items-center gap-1">
+                    <Phone className="w-4 h-4 text-gray-400" />
+                    {substore.phone}
+                  </span>
+                )}
+                {substore.email && (
+                  <span className="flex items-center gap-1">
+                    <Mail className="w-4 h-4 text-gray-400" />
+                    {substore.email}
+                  </span>
+                )}
               </div>
             </div>
           </div>
-        </div>
-
-        {/* Quick Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-                  <DollarSign className="h-6 w-6 text-green-600" />
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Today&apos;s Sales</p>
-                  <p className="text-xl font-bold text-green-600">{formatCurrency(todaysSalesAmount)}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                  <ShoppingCart className="h-6 w-6 text-blue-600" />
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Sales Count</p>
-                  <p className="text-2xl font-bold text-blue-600">{todaysSales.length}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {substore.type === 'lubebay' && (
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                    <Wrench className="h-6 w-6 text-purple-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Services Revenue</p>
-                    <p className="text-xl font-bold text-purple-600">{formatCurrency(todaysServiceAmount)}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
-                  <Package className="h-6 w-6 text-orange-600" />
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Products</p>
-                  <p className="text-2xl font-bold text-orange-600">{substore.products_count}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="border-b">
-          <nav className="flex space-x-8">
-            <button
-              className={`py-2 px-1 border-b-2 font-medium text-sm ${
-                activeTab === 'overview'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-              onClick={() => setActiveTab('overview')}
-            >
-              Overview
-            </button>
-            <button
-              className={`py-2 px-1 border-b-2 font-medium text-sm ${
-                activeTab === 'sales'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-              onClick={() => setActiveTab('sales')}
-            >
-              Sales
-            </button>
-            {substore.type === 'lubebay' && (
-              <button
-                className={`py-2 px-1 border-b-2 font-medium text-sm ${
-                  activeTab === 'services'
-                    ? 'border-primary text-primary'
-                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                }`}
-                onClick={() => setActiveTab('services')}
-              >
-                Services
-              </button>
+          <div className="flex gap-2">
+            <Button className="mofad-btn-primary" onClick={() => setShowSaleModal(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              Record Sale
+            </Button>
+            {bays.length > 0 && (
+              <Button variant="outline" onClick={() => setShowServiceModal(true)}>
+                <Wrench className="w-4 h-4 mr-2" />
+                Record Service
+              </Button>
             )}
+          </div>
+        </div>
+
+        {/* KPI cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {cards.map((card) => {
+            const Icon = card.icon
+            return (
+              <Card key={card.label}>
+                <CardContent className="p-4 flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm text-gray-600 flex items-center gap-1">
+                      {card.label}
+                      {card.hint && <StatHint />}
+                    </p>
+                    <p className="text-2xl font-bold text-gray-900 truncate">{card.value}</p>
+                    <p className="text-xs text-gray-500 mt-1">{card.sub}</p>
+                  </div>
+                  <Icon className={`h-8 w-8 flex-shrink-0 ${card.color}`} />
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+
+        {/* Tabs */}
+        <div className="border-b border-gray-200 overflow-x-auto">
+          <nav className="-mb-px flex gap-6">
+            {tabs.map((tab) => {
+              const Icon = tab.icon
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-2 py-3 px-1 border-b-2 text-sm font-medium whitespace-nowrap ${
+                    activeTab === tab.id
+                      ? 'border-primary text-primary'
+                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {tab.label}
+                </button>
+              )
+            })}
           </nav>
         </div>
 
-        {/* Tab Content */}
         {activeTab === 'overview' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Substore Info */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <Card>
               <CardHeader>
-                <CardTitle>Substore Information</CardTitle>
+                <CardTitle>Summary (2026 on)</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Code</label>
-                  <p className="font-mono text-gray-900">{substore.code}</p>
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Approved sales</span>
+                  <span className="font-medium">{formatCurrency(num(summary?.total_sales))}</span>
                 </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Contact</label>
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <Phone className="w-4 h-4 text-gray-400" />
-                      <span className="text-gray-900">{substore.phone}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Mail className="w-4 h-4 text-gray-400" />
-                      <span className="text-gray-900 text-sm">{substore.email}</span>
-                    </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Approved transactions</span>
+                  <span className="font-medium">{formatNumber(num(summary?.sales_count))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Stock received</span>
+                  <span className="font-medium">{formatNumber(num(summary?.total_stock_in))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Stock issued</span>
+                  <span className="font-medium">{formatNumber(num(summary?.total_stock_out))}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Available credit</span>
+                  <span className="font-medium">{formatCurrency(num(summary?.available_credit))}</span>
+                </div>
+                {substore.customer_name && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Customer account</span>
+                    <span className="font-medium">{substore.customer_name}</span>
                   </div>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Operating Since</label>
-                  <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-gray-400" />
-                    <span className="text-gray-900">{formatDateTime(substore.opening_date).split(',')[0]}</span>
-                  </div>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Commission Rate</label>
-                  <p className="text-lg font-semibold text-green-600">{substore.commission_rate}%</p>
-                </div>
+                )}
+                {substore.address && <p className="text-gray-500 pt-2 border-t">{substore.address}</p>}
               </CardContent>
             </Card>
-
-            {/* Performance Summary */}
-            <Card>
+            <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle>Performance Summary</CardTitle>
+                <CardTitle>Recent Transactions</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Monthly Sales</label>
-                  <p className="text-2xl font-bold text-primary">{formatCurrency(substore.monthly_sales)}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Last Transaction</label>
-                  <p className="text-gray-900">{formatDateTime(substore.last_transaction)}</p>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-500">Status</label>
-                  <div className="inline-block">
-                    <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                      substore.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                    }`}>
-                      {(substore.status || 'Unknown').charAt(0).toUpperCase() + (substore.status || 'unknown').slice(1)}
-                    </span>
+              <CardContent className="p-0">
+                {recentLoading ? (
+                  <div className="flex items-center justify-center py-10 text-gray-500">
+                    <Loader2 className="h-5 w-5 animate-spin mr-2" />
+                    Loading...
                   </div>
-                </div>
+                ) : recentRows.length === 0 ? (
+                  <div className="py-10 text-center text-gray-500">
+                    <ShoppingCart className="w-10 h-10 text-gray-300 mx-auto mb-2" />
+                    No transactions recorded for this substore yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] text-sm">
+                      <thead className="bg-gray-50 border-b">
+                        <tr>
+                          <th className="text-left py-2 px-4 font-medium text-gray-900">Number</th>
+                          <th className="text-left py-2 px-4 font-medium text-gray-900">Type</th>
+                          <th className="text-right py-2 px-4 font-medium text-gray-900">Amount</th>
+                          <th className="text-center py-2 px-4 font-medium text-gray-900">Status</th>
+                          <th className="text-left py-2 px-4 font-medium text-gray-900">Date</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {recentRows.slice(0, 10).map((t) => (
+                          <tr key={t.id}>
+                            <td className="py-2 px-4 font-mono">{t.transaction_number}</td>
+                            <td className="py-2 px-4">{t.type === 'DEBIT' ? 'Debit' : 'Credit (sale)'}</td>
+                            <td className="py-2 px-4 text-right font-medium">{formatCurrency(num(t.amount))}</td>
+                            <td className="py-2 px-4 text-center">
+                              <StatusBadge status={t.approval_status} palette={SST_STATUS} />
+                            </td>
+                            <td className="py-2 px-4 text-gray-500">{t.created_at ? formatDateTime(t.created_at) : '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>
         )}
 
         {activeTab === 'sales' && (
-          <div className="space-y-6">
-            <div className="flex justify-between items-center">
-              <h3 className="text-lg font-semibold">Recent Sales</h3>
-              <Button
-                className="mofad-btn-primary"
-                onClick={() => setShowRecordSaleModal(true)}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Record Sale
-              </Button>
-            </div>
-
-            <Card>
-              <CardContent className="p-0">
+          <Card>
+            <CardContent className="p-0">
+              {salesLoading ? (
+                <div className="flex items-center justify-center py-16 text-gray-500">
+                  <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                  Loading sales...
+                </div>
+              ) : salesError ? (
+                <div className="py-16 text-center">
+                  <AlertTriangle className="h-10 w-10 text-red-500 mx-auto mb-3" />
+                  <p className="font-medium text-gray-900">Could not load sales</p>
+                  <p className="text-sm text-gray-500">{(salesError as any)?.message}</p>
+                </div>
+              ) : sales.length === 0 ? (
+                <div className="py-16 text-center text-gray-500">
+                  <ShoppingCart className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                  <p className="font-medium text-gray-900">No sales recorded yet</p>
+                  <p className="text-sm">Use Record Sale to add this substore&apos;s takings.</p>
+                </div>
+              ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full">
+                  <table className="w-full min-w-[640px]">
+                    <thead className="bg-gray-50 border-b">
+                      <tr>
+                        <th className="text-left py-3 px-4 font-medium text-gray-900">Number</th>
+                        <th className="text-left py-3 px-4 font-medium text-gray-900">Type</th>
+                        <th className="text-right py-3 px-4 font-medium text-gray-900">Amount</th>
+                        <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
+                        <th className="text-left py-3 px-4 font-medium text-gray-900">Recorded</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {sales.map((t) => (
+                        <tr key={t.id} className="hover:bg-gray-50">
+                          <td className="py-3 px-4 font-mono text-sm">{t.transaction_number}</td>
+                          <td className="py-3 px-4 text-sm">{t.transaction_type === 'DEBIT' ? 'Debit' : 'Credit (sale)'}</td>
+                          <td className="py-3 px-4 text-right font-medium">{formatCurrency(num(t.amount))}</td>
+                          <td className="py-3 px-4 text-center">
+                            <StatusBadge status={t.approval_status} palette={SST_STATUS} />
+                          </td>
+                          <td className="py-3 px-4 text-sm text-gray-500">
+                            {t.created_datetime ? formatDateTime(t.created_datetime) : '-'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {salesPages > 1 && (
+                <div className="border-t p-4">
+                  <Pagination
+                    currentPage={salesPage}
+                    totalPages={salesPages}
+                    totalCount={salesCount}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={setSalesPage}
+                  />
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {activeTab === 'stock' && (
+          <Card>
+            <CardContent className="p-0">
+              {inventoryLoading ? (
+                <div className="flex items-center justify-center py-16 text-gray-500">
+                  <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                  Loading stock...
+                </div>
+              ) : inventoryError ? (
+                <div className="py-16 text-center">
+                  <AlertTriangle className="h-10 w-10 text-red-500 mx-auto mb-3" />
+                  <p className="font-medium text-gray-900">Could not load stock</p>
+                  <p className="text-sm text-gray-500">{(inventoryError as any)?.message}</p>
+                </div>
+              ) : stockRows.length === 0 ? (
+                <div className="py-16 text-center text-gray-500">
+                  <Package className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                  <p className="font-medium text-gray-900">No stock held</p>
+                  <p className="text-sm">This substore has no inventory records yet.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px]">
                     <thead className="bg-gray-50 border-b">
                       <tr>
                         <th className="text-left py-3 px-4 font-medium text-gray-900">Product</th>
-                        <th className="text-center py-3 px-4 font-medium text-gray-900">Quantity</th>
-                        <th className="text-right py-3 px-4 font-medium text-gray-900">Amount</th>
-                        <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">Transaction Date</th>
+                        <th className="text-right py-3 px-4 font-medium text-gray-900">On Hand</th>
+                        <th className="text-right py-3 px-4 font-medium text-gray-900">Available</th>
+                        <th className="text-right py-3 px-4 font-medium text-gray-900">Avg Cost</th>
+                        <th className="text-right py-3 px-4 font-medium text-gray-900">Value</th>
+                        <th className="text-center py-3 px-4 font-medium text-gray-900">Level</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">
-                      {mockSales.map((sale) => (
-                        <tr key={sale.id} className="hover:bg-gray-50">
-                          <td className="py-3 px-4">
-                            <div className="font-medium text-gray-900">{sale.product_name}</div>
-                            <div className="text-sm text-gray-500">{sale.payment_method}</div>
+                      {stockRows.map((row) => (
+                        <tr key={row.id}>
+                          <td className="py-3 px-4 text-sm text-gray-900">{row.product_name || 'Unnamed product'}</td>
+                          <td className="py-3 px-4 text-right text-sm">{formatNumber(num(row.quantity_on_hand))}</td>
+                          <td className="py-3 px-4 text-right text-sm">{formatNumber(num(row.quantity_available))}</td>
+                          <td className="py-3 px-4 text-right text-sm">{formatCurrency(num(row.average_cost))}</td>
+                          <td className="py-3 px-4 text-right text-sm font-medium">
+                            {formatCurrency(num(row.quantity_on_hand) * num(row.average_cost))}
                           </td>
                           <td className="py-3 px-4 text-center">
-                            <span className="font-medium">{sale.quantity}</span>
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <span className="font-semibold text-gray-900">{formatCurrency(sale.total_amount)}</span>
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            {getStatusBadge(sale.status)}
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="text-sm text-gray-500">{formatDateTime(sale.sale_date)}</span>
+                            {num(row.quantity_on_hand) <= 0 ? (
+                              <span className="px-2 py-1 text-xs rounded-full bg-red-100 text-red-800">Out</span>
+                            ) : row.is_low_stock ? (
+                              <span className="px-2 py-1 text-xs rounded-full bg-yellow-100 text-yellow-800">Low</span>
+                            ) : (
+                              <span className="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">OK</span>
+                            )}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </CardContent>
-            </Card>
-          </div>
+              )}
+            </CardContent>
+          </Card>
         )}
 
-        {activeTab === 'services' && substore.type === 'lubebay' && (
-          <div className="space-y-6">
-            <div className="flex justify-between items-center">
-              <h3 className="text-lg font-semibold">Recent Services</h3>
-              <Button
-                className="mofad-btn-primary"
-                onClick={() => setShowRecordServiceModal(true)}
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Record Service
-              </Button>
-            </div>
-
-            <Card>
-              <CardContent className="p-0">
+        {activeTab === 'services' && (
+          <Card>
+            <CardContent className="p-0">
+              {bays.length === 0 ? (
+                <div className="py-16 text-center text-gray-500">
+                  <Wrench className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                  <p className="font-medium text-gray-900">No lube bay at this substore</p>
+                  <p className="text-sm">Services are recorded through a lube bay linked to the substore.</p>
+                </div>
+              ) : serviceTxnsLoading ? (
+                <div className="flex items-center justify-center py-16 text-gray-500">
+                  <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                  Loading services...
+                </div>
+              ) : !serviceTxns || serviceTxns.length === 0 ? (
+                <div className="py-16 text-center text-gray-500">
+                  <Wrench className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                  <p className="font-medium text-gray-900">No services recorded yet</p>
+                  <p className="text-sm">Lube bay(s): {bays.map((b) => b.name).join(', ')}</p>
+                </div>
+              ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full">
+                  <table className="w-full min-w-[640px]">
                     <thead className="bg-gray-50 border-b">
                       <tr>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">Service</th>
-                        <th className="text-center py-3 px-4 font-medium text-gray-900">Duration</th>
+                        <th className="text-left py-3 px-4 font-medium text-gray-900">Number</th>
+                        <th className="text-left py-3 px-4 font-medium text-gray-900">Lube Bay</th>
+                        <th className="text-center py-3 px-4 font-medium text-gray-900">Lines</th>
                         <th className="text-right py-3 px-4 font-medium text-gray-900">Amount</th>
                         <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
-                        <th className="text-left py-3 px-4 font-medium text-gray-900">Transaction Date</th>
+                        <th className="text-left py-3 px-4 font-medium text-gray-900">Recorded</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">
-                      {mockServices.map((service) => (
-                        <tr key={service.id} className="hover:bg-gray-50">
-                          <td className="py-3 px-4">
-                            <div className="font-medium text-gray-900">{service.service_type}</div>
-                            <div className="text-sm text-gray-500">{service.vehicle_type}</div>
-                          </td>
+                      {serviceTxns.map((t: any) => (
+                        <tr key={t.id} className="hover:bg-gray-50">
+                          <td className="py-3 px-4 font-mono text-sm">{t.transaction_number}</td>
+                          <td className="py-3 px-4 text-sm">{t.lubebay_name}</td>
+                          <td className="py-3 px-4 text-center text-sm">{t.items_count ?? '-'}</td>
+                          <td className="py-3 px-4 text-right font-medium">{formatCurrency(num(t.total_amount))}</td>
                           <td className="py-3 px-4 text-center">
-                            <span className="text-gray-900">{service.service_duration}min</span>
+                            <StatusBadge status={t.approval_status} palette={LST_STATUS} />
                           </td>
-                          <td className="py-3 px-4 text-right">
-                            <span className="font-semibold text-gray-900">{formatCurrency(service.total_amount)}</span>
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            {getStatusBadge(service.status)}
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="text-sm text-gray-500">{formatDateTime(service.service_date)}</span>
+                          <td className="py-3 px-4 text-sm text-gray-500">
+                            {t.created_datetime ? formatDateTime(t.created_datetime) : '-'}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {/* Record Sale Modal */}
-        {showRecordSaleModal && typeof window !== 'undefined' && createPortal(
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-lg p-6 w-full max-w-5xl max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-xl font-bold">Record Sales Transaction</h3>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setShowRecordSaleModal(false)
-                    resetSaleForm()
-                  }}
-                >
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Products & Transaction Details */}
-                <div className="space-y-6">
-                  {/* Products Section */}
-                  <div>
-                    <div className="flex items-center justify-between mb-4">
-                      <h4 className="font-semibold text-lg">Products Sold</h4>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={addProductToSale}
-                      >
-                        <Plus className="w-4 h-4 mr-2" />
-                        Add Product
-                      </Button>
-                    </div>
-
-                    <div className="space-y-3">
-                      {saleForm.products.map((product, index) => (
-                        <div key={index} className="p-4 border rounded-lg space-y-3">
-                          <div className="flex justify-between items-center">
-                            <span className="text-sm font-medium text-gray-600">Product {index + 1}</span>
-                            {saleForm.products.length > 1 && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => removeProductFromSale(index)}
-                              >
-                                <Trash2 className="w-4 h-4 text-red-500" />
-                              </Button>
-                            )}
-                          </div>
-
-                          <select
-                            className="w-full p-3 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                            value={`${product.name}|${product.brand}|${product.category}|${product.unitPrice}`}
-                            onChange={(e) => {
-                              const [name, brand, category, price] = e.target.value.split('|')
-                              setSaleForm(prev => ({
-                                ...prev,
-                                products: prev.products.map((p, i) =>
-                                  i === index ? { ...p, name, brand, category, unitPrice: Number(price) } : p
-                                )
-                              }))
-                            }}
-                          >
-                            <option value="">Select product</option>
-                            {availableProducts.map(prod => (
-                              <option key={`${prod.name}-${prod.brand}`} value={`${prod.name}|${prod.brand}|${prod.category}|${prod.price}`}>
-                                {prod.name} - {prod.brand} - {prod.category} ({formatCurrency(prod.price)})
-                              </option>
-                            ))}
-                          </select>
-
-                          <div className="grid grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-xs font-medium mb-1">Quantity</label>
-                              <input
-                                type="number"
-                                min="1"
-                                className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                                value={product.quantity}
-                                onChange={(e) => setSaleForm(prev => ({
-                                  ...prev,
-                                  products: prev.products.map((p, i) =>
-                                    i === index ? { ...p, quantity: Number(e.target.value) } : p
-                                  )
-                                }))}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-xs font-medium mb-1">Unit Price (₦)</label>
-                              <input
-                                type="number"
-                                className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                                value={product.unitPrice}
-                                onChange={(e) => setSaleForm(prev => ({
-                                  ...prev,
-                                  products: prev.products.map((p, i) =>
-                                    i === index ? { ...p, unitPrice: Number(e.target.value) } : p
-                                  )
-                                }))}
-                              />
-                            </div>
-                          </div>
-                          {product.category && (
-                            <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">
-                              Category: {product.category}
-                            </div>
-                          )}
-                          <div className="text-right font-medium text-lg">
-                            Item Total: {formatCurrency(product.quantity * product.unitPrice)}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Transaction Info */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg">Transaction Details</h4>
-                    <div className="grid grid-cols-1 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium mb-2">Sale Date</label>
-                        <input
-                          type="date"
-                          className="w-full p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary focus:border-transparent"
-                          value={saleForm.date}
-                          onChange={(e) => setSaleForm(prev => ({ ...prev, date: e.target.value }))}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium mb-2">Payment Method</label>
-                        <select
-                          className="w-full p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary focus:border-transparent"
-                          value={saleForm.paymentMethod}
-                          onChange={(e) => setSaleForm(prev => ({ ...prev, paymentMethod: e.target.value as any }))}
-                        >
-                          <option value="cash">Cash</option>
-                          <option value="pos">POS Payment</option>
-                          <option value="bank_transfer">Bank Transfer</option>
-                          <option value="bank_lodgement">Bank Lodgement</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Order Summary */}
-                <div className="space-y-6">
-                  <h4 className="font-semibold text-lg">Sale Summary</h4>
-                  <div className="bg-gray-50 p-6 rounded-lg space-y-4">
-                    <div className="space-y-3">
-                      <div className="flex justify-between text-sm">
-                        <span>Subtotal:</span>
-                        <span className="font-medium">{formatCurrency(calculateSaleTotal().subtotal)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm">
-                        <span>Tax (7.5% VAT):</span>
-                        <span className="font-medium">{formatCurrency(calculateSaleTotal().tax)}</span>
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium mb-2">Discount (₦)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary focus:border-transparent"
-                          value={saleForm.discount}
-                          onChange={(e) => setSaleForm(prev => ({ ...prev, discount: Number(e.target.value) }))}
-                          placeholder="Enter discount amount"
-                        />
-                      </div>
-                      <hr className="border-gray-300" />
-                      <div className="flex justify-between text-xl font-bold">
-                        <span>Total Amount:</span>
-                        <span className="text-primary">{formatCurrency(calculateSaleTotal().total)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Notes (Optional)</label>
-                    <textarea
-                      className="w-full p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary focus:border-transparent"
-                      rows={4}
-                      value={saleForm.notes}
-                      onChange={(e) => setSaleForm(prev => ({ ...prev, notes: e.target.value }))}
-                      placeholder="Additional notes about the sale..."
-                    />
-                  </div>
-
-                  <div className="pt-4 space-y-3">
-                    <Button
-                      className="w-full mofad-btn-primary"
-                      onClick={() => {
-                        console.log('Recording sale:', saleForm)
-                        setShowRecordSaleModal(false)
-                        resetSaleForm()
-                      }}
-                      disabled={saleForm.products.some(p => !p.name || !p.unitPrice)}
-                    >
-                      Record Sale
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full"
-                      onClick={() => {
-                        setShowRecordSaleModal(false)
-                        resetSaleForm()
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
-        {/* Record Service Modal */}
-        {showRecordServiceModal && typeof window !== 'undefined' && createPortal(
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-lg p-6 w-full max-w-5xl max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-xl font-bold">Record Service Transaction</h3>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setShowRecordServiceModal(false)
-                    resetServiceForm()
-                  }}
-                >
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Services & Parts */}
-                <div className="space-y-6">
-                  {/* Services Section */}
-                  <div>
-                    <div className="flex items-center justify-between mb-4">
-                      <h4 className="font-semibold text-lg">Services Performed</h4>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={addServiceToRecord}
-                      >
-                        <Plus className="w-4 h-4 mr-2" />
-                        Add Service
-                      </Button>
-                    </div>
-
-                    <div className="space-y-3">
-                      {serviceForm.services.map((service, index) => (
-                        <div key={index} className="p-4 border rounded-lg space-y-3">
-                          <div className="flex justify-between items-center">
-                            <span className="text-sm font-medium text-gray-600">Service {index + 1}</span>
-                            {serviceForm.services.length > 1 && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => removeServiceFromRecord(index)}
-                              >
-                                <Trash2 className="w-4 h-4 text-red-500" />
-                              </Button>
-                            )}
-                          </div>
-
-                          <select
-                            className="w-full p-3 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                            value={`${service.name}|${service.category}|${service.price}|${service.duration}`}
-                            onChange={(e) => {
-                              const [name, category, price, duration] = e.target.value.split('|')
-                              setServiceForm(prev => ({
-                                ...prev,
-                                services: prev.services.map((s, i) =>
-                                  i === index ? {
-                                    ...s,
-                                    name,
-                                    category: category as any,
-                                    price: Number(price),
-                                    duration: Number(duration)
-                                  } : s
-                                )
-                              }))
-                            }}
-                          >
-                            <option value="">Select service</option>
-                            {availableServices.map(svc => (
-                              <option
-                                key={svc.name}
-                                value={`${svc.name}|${svc.category}|${svc.price}|${svc.duration}`}
-                              >
-                                {svc.name} - {formatCurrency(svc.price)} ({svc.duration}min)
-                              </option>
-                            ))}
-                          </select>
-
-                          <div className="grid grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-xs font-medium mb-1">Duration (min)</label>
-                              <input
-                                type="number"
-                                min="15"
-                                step="15"
-                                className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                                value={service.duration}
-                                onChange={(e) => setServiceForm(prev => ({
-                                  ...prev,
-                                  services: prev.services.map((s, i) =>
-                                    i === index ? { ...s, duration: Number(e.target.value) } : s
-                                  )
-                                }))}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-xs font-medium mb-1">Service Price (₦)</label>
-                              <input
-                                type="number"
-                                className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                                value={service.price}
-                                onChange={(e) => setServiceForm(prev => ({
-                                  ...prev,
-                                  services: prev.services.map((s, i) =>
-                                    i === index ? { ...s, price: Number(e.target.value) } : s
-                                  )
-                                }))}
-                              />
-                            </div>
-                          </div>
-                          <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">
-                            Category: {service.category}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Parts Section */}
-                  <div>
-                    <div className="flex items-center justify-between mb-4">
-                      <h4 className="font-semibold text-lg">Parts & Materials Used</h4>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={addPartToService}
-                      >
-                        <Plus className="w-4 h-4 mr-2" />
-                        Add Part
-                      </Button>
-                    </div>
-
-                    <div className="space-y-3">
-                      {serviceForm.parts.map((part, index) => (
-                        <div key={index} className="p-4 border rounded-lg space-y-3">
-                          <div className="flex justify-between items-center">
-                            <span className="text-sm font-medium text-gray-600">Part {index + 1}</span>
-                            {serviceForm.parts.length > 1 && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => removePartFromService(index)}
-                              >
-                                <Trash2 className="w-4 h-4 text-red-500" />
-                              </Button>
-                            )}
-                          </div>
-
-                          <select
-                            className="w-full p-3 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                            value={`${part.name}|${part.category}|${part.unitPrice}`}
-                            onChange={(e) => {
-                              const [name, category, price] = e.target.value.split('|')
-                              setServiceForm(prev => ({
-                                ...prev,
-                                parts: prev.parts.map((p, i) =>
-                                  i === index ? { ...p, name, category, unitPrice: Number(price) } : p
-                                )
-                              }))
-                            }}
-                          >
-                            <option value="">Select part</option>
-                            {availableProducts.map(prod => (
-                              <option key={`${prod.name}-${prod.brand}`} value={`${prod.name}|${prod.category}|${prod.price}`}>
-                                {prod.name} - {prod.brand} - {prod.category} ({formatCurrency(prod.price)})
-                              </option>
-                            ))}
-                          </select>
-
-                          <div className="grid grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-xs font-medium mb-1">Quantity</label>
-                              <input
-                                type="number"
-                                min="1"
-                                className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                                value={part.quantity}
-                                onChange={(e) => setServiceForm(prev => ({
-                                  ...prev,
-                                  parts: prev.parts.map((p, i) =>
-                                    i === index ? { ...p, quantity: Number(e.target.value) } : p
-                                  )
-                                }))}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-xs font-medium mb-1">Unit Price (₦)</label>
-                              <input
-                                type="number"
-                                className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                                value={part.unitPrice}
-                                onChange={(e) => setServiceForm(prev => ({
-                                  ...prev,
-                                  parts: prev.parts.map((p, i) =>
-                                    i === index ? { ...p, unitPrice: Number(e.target.value) } : p
-                                  )
-                                }))}
-                              />
-                            </div>
-                          </div>
-                          {part.category && (
-                            <div className="text-xs text-green-600 bg-green-50 px-2 py-1 rounded">
-                              Category: {part.category}
-                            </div>
-                          )}
-                          <div className="text-right font-medium text-lg">
-                            Part Total: {formatCurrency(part.quantity * part.unitPrice)}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Service Details & Summary */}
-                <div className="space-y-6">
-                  {/* Service Details */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg">Service Details</h4>
-                    <div className="grid grid-cols-1 gap-4">
-                      <div>
-                        <label className="block text-sm font-medium mb-2">Service Date</label>
-                        <input
-                          type="date"
-                          className="w-full p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary focus:border-transparent"
-                          value={serviceForm.date}
-                          onChange={(e) => setServiceForm(prev => ({ ...prev, date: e.target.value }))}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium mb-2">Payment Method</label>
-                        <select
-                          className="w-full p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary focus:border-transparent"
-                          value={serviceForm.paymentMethod}
-                          onChange={(e) => setServiceForm(prev => ({ ...prev, paymentMethod: e.target.value as any }))}
-                        >
-                          <option value="cash">Cash</option>
-                          <option value="pos">POS Payment</option>
-                          <option value="bank_transfer">Bank Transfer</option>
-                          <option value="bank_lodgement">Bank Lodgement</option>
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Service Summary */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg">Service Summary</h4>
-                    <div className="bg-gray-50 p-6 rounded-lg space-y-4">
-                      <div className="space-y-3">
-                        <div className="flex justify-between text-sm">
-                          <span>Labor Cost:</span>
-                          <span className="font-medium">{formatCurrency(calculateServiceTotal().laborCost)}</span>
-                        </div>
-                        <div className="flex justify-between text-sm">
-                          <span>Parts Cost:</span>
-                          <span className="font-medium">{formatCurrency(calculateServiceTotal().partsCost)}</span>
-                        </div>
-                        <hr className="border-gray-300" />
-                        <div className="flex justify-between text-xl font-bold">
-                          <span>Total Amount:</span>
-                          <span className="text-primary">{formatCurrency(calculateServiceTotal().total)}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium mb-2">Service Notes (Optional)</label>
-                    <textarea
-                      className="w-full p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary focus:border-transparent"
-                      rows={4}
-                      value={serviceForm.notes}
-                      onChange={(e) => setServiceForm(prev => ({ ...prev, notes: e.target.value }))}
-                      placeholder="Service notes, recommendations, next service due..."
-                    />
-                  </div>
-
-                  <div className="pt-4 space-y-3">
-                    <Button
-                      className="w-full mofad-btn-primary"
-                      onClick={() => {
-                        console.log('Recording service:', serviceForm)
-                        setShowRecordServiceModal(false)
-                        resetServiceForm()
-                      }}
-                      disabled={serviceForm.services.some(s => !s.name || !s.price)}
-                    >
-                      Record Service
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="w-full"
-                      onClick={() => {
-                        setShowRecordServiceModal(false)
-                        resetServiceForm()
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body
+              )}
+            </CardContent>
+          </Card>
         )}
       </div>
+
+      {/* Record sale */}
+      {showSaleModal &&
+        createPortal(
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <form onSubmit={submitSale} className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between p-5 border-b">
+                <h2 className="text-lg font-semibold">Record Sale - {substore.name}</h2>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setShowSaleModal(false)} aria-label="Close">
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+              <div className="p-5 space-y-5">
+                <label className="block max-w-xs">
+                  <span className="flex items-center gap-1 text-sm font-medium text-gray-700 mb-1">
+                    <Calendar className="w-4 h-4" /> Sale date
+                  </span>
+                  <input
+                    type="date"
+                    value={saleForm.date}
+                    max={today}
+                    onChange={(e) => setSaleForm({ ...saleForm, date: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                  />
+                </label>
+                <div>
+                  <p className="text-sm font-medium text-gray-700 mb-2">Products sold</p>
+                  {lineEditor(
+                    saleForm.lines,
+                    (lines) => setSaleForm({ ...saleForm, lines }),
+                    saleCatalogue,
+                    saleCatalogue.length ? 'Select product' : 'Loading products...',
+                  )}
+                </div>
+                {paymentFields(saleForm, (patch) => setSaleForm({ ...saleForm, ...patch }))}
+                <div className="flex justify-between items-center bg-gray-50 rounded-md p-3">
+                  <span className="text-sm text-gray-600">Sale total</span>
+                  <span className="text-lg font-bold text-gray-900">{formatCurrency(saleTotal)}</span>
+                </div>
+                <p className="text-xs text-gray-500">
+                  The sale is recorded as a credit to the substore and goes for approval before it counts in totals.
+                </p>
+              </div>
+              <div className="flex justify-end gap-3 p-5 border-t">
+                <Button type="button" variant="outline" onClick={() => setShowSaleModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="mofad-btn-primary" disabled={saleMutation.isPending}>
+                  {saleMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  Record Sale
+                </Button>
+              </div>
+            </form>
+          </div>,
+          document.body,
+        )}
+
+      {/* Record service */}
+      {showServiceModal &&
+        createPortal(
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <form onSubmit={submitService} className="bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between p-5 border-b">
+                <h2 className="text-lg font-semibold">Record Service</h2>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setShowServiceModal(false)} aria-label="Close">
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+              <div className="p-5 space-y-5">
+                <label className="block max-w-sm">
+                  <span className="block text-sm font-medium text-gray-700 mb-1">Lube bay</span>
+                  <select
+                    value={serviceForm.lubebay || (bays.length === 1 ? String(bays[0].id) : '')}
+                    onChange={(e) => setServiceForm({ ...serviceForm, lubebay: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                  >
+                    {bays.length !== 1 && <option value="">Select lube bay</option>}
+                    {bays.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div>
+                  <p className="text-sm font-medium text-gray-700 mb-2">Services</p>
+                  {lineEditor(
+                    serviceForm.lines,
+                    (lines) => setServiceForm({ ...serviceForm, lines }),
+                    services.map((s) => ({ id: s.id, name: s.name, price: num(s.base_price) })),
+                    services.length ? 'Select service' : 'Loading services...',
+                  )}
+                </div>
+                {paymentFields(serviceForm, (patch) => setServiceForm({ ...serviceForm, ...patch }))}
+                <div className="flex justify-between items-center bg-gray-50 rounded-md p-3">
+                  <span className="text-sm text-gray-600">Total</span>
+                  <span className="text-lg font-bold text-gray-900">{formatCurrency(serviceTotal)}</span>
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 p-5 border-t">
+                <Button type="button" variant="outline" onClick={() => setShowServiceModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="mofad-btn-primary" disabled={serviceMutation.isPending}>
+                  {serviceMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  Record Service
+                </Button>
+              </div>
+            </form>
+          </div>,
+          document.body,
+        )}
     </AppLayout>
   )
 }

@@ -13,6 +13,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
 import { PRF, Product, Customer } from '@/types/api'
 import PRFReversalModal from '@/components/orders/PRFReversalModal'
@@ -288,164 +289,17 @@ export default function PRFPage() {
     return () => clearTimeout(timer)
   }, [customerSearch])
 
-  // Helper functions for localStorage management
-  const getMockPRFs = (): PRF[] => {
-    if (typeof window === 'undefined') return []
-
-    try {
-      const stored = localStorage.getItem('mofad_mock_prfs')
-      if (stored) {
-        return JSON.parse(stored)
-      }
-    } catch (error) {
-      console.error('Error reading PRFs from localStorage:', error)
-    }
-
-    // Default mock data if none stored
-    const defaultMockPRFs: PRF[] = [
-      {
-        id: 1,
-        prf_number: 'PRF-2024-001',
-        title: 'Office Supplies Purchase',
-        purpose: 'Monthly office supplies procurement',
-        description: 'Purchase of office stationery, printing paper, and consumables',
-        department: 'Operations',
-        status: 'pending_review',
-        priority: 'medium',
-        estimated_total: 125000,
-        delivery_location: 1,
-        expected_delivery_date: '2024-01-15',
-        budget_code: 'OP-SUP-2024',
-        requested_by: 1,
-        created_at: '2024-01-01T10:00:00Z',
-        updated_at: '2024-01-01T10:00:00Z'
-      },
-      {
-        id: 2,
-        prf_number: 'PRF-2024-002',
-        title: 'IT Equipment Procurement',
-        purpose: 'New laptops for development team',
-        description: 'Purchase of 5 laptops for expanding development team',
-        department: 'IT',
-        status: 'approved',
-        priority: 'high',
-        estimated_total: 750000,
-        delivery_location: 1,
-        expected_delivery_date: '2024-01-20',
-        budget_code: 'IT-EQP-2024',
-        requested_by: 1,
-        created_at: '2024-01-02T09:30:00Z',
-        updated_at: '2024-01-02T09:30:00Z'
-      },
-      {
-        id: 3,
-        prf_number: 'PRF-2024-003',
-        title: 'Vehicle Maintenance',
-        purpose: 'Quarterly vehicle service',
-        description: 'Regular maintenance for company vehicles',
-        department: 'Operations',
-        status: 'draft',
-        priority: 'low',
-        estimated_total: 85000,
-        delivery_location: 2,
-        expected_delivery_date: '2024-01-25',
-        budget_code: 'VH-MNT-2024',
-        requested_by: 1,
-        created_at: '2024-01-03T11:15:00Z',
-        updated_at: '2024-01-03T11:15:00Z'
-      }
-    ]
-
-    // Store default data
-    saveMockPRFs(defaultMockPRFs)
-    return defaultMockPRFs
-  }
-
-  const saveMockPRFs = (prfs: PRF[]) => {
-    if (typeof window === 'undefined') return
-
-    try {
-      localStorage.setItem('mofad_mock_prfs', JSON.stringify(prfs))
-    } catch (error) {
-      console.error('Error saving PRFs to localStorage:', error)
-    }
-  }
-
-  const getNextPRFId = (): number => {
-    const existingPRFs = getMockPRFs()
-    return existingPRFs.length > 0 ? Math.max(...existingPRFs.map(p => p.id)) + 1 : 1
-  }
-
-  // Check if we should use mock API
-  const USE_REAL_API = process.env.NEXT_PUBLIC_USE_REAL_API !== 'false'
-
-  // Fetch PRFs (use mock data when backend is disabled)
+  // Fetch PRFs from the backend. Errors surface in the UI - there is no fake-data fallback.
   const { data: prfData, isLoading, error, refetch } = useQuery({
     queryKey: ['prfs', searchTerm, statusFilter, priorityFilter, currentPage, pageSize],
-    queryFn: async () => {
-      if (!USE_REAL_API) {
-        // Use localStorage mock data directly when mock mode is enabled
-        console.log('🔧 Using localStorage mock data (mock mode enabled)')
-        const storedPRFs = getMockPRFs()
-
-        // Apply filters to stored data
-        let filteredPRFs = storedPRFs
-        if (statusFilter !== 'all') {
-          filteredPRFs = filteredPRFs.filter(prf => prf.status === statusFilter)
-        }
-        if (priorityFilter !== 'all') {
-          filteredPRFs = filteredPRFs.filter(prf => prf.priority === priorityFilter)
-        }
-        if (searchTerm) {
-          const term = searchTerm.toLowerCase()
-          filteredPRFs = filteredPRFs.filter(prf =>
-            prf.prf_number.toLowerCase().includes(term) ||
-            prf.title?.toLowerCase().includes(term) ||
-            prf.purpose?.toLowerCase().includes(term)
-          )
-        }
-
-        return filteredPRFs
-      }
-
-      // Use real API
-      try {
-        return await apiClient.getPrfs({
-          page: currentPage,
-          page_size: pageSize,
-          status: statusFilter !== 'all' ? statusFilter : undefined,
-          priority: priorityFilter !== 'all' ? priorityFilter : undefined,
-          search: searchTerm || undefined,
-        })
-      } catch (error) {
-        // Fallback to mock data if real API fails
-        console.log('🔧 Real API failed, falling back to localStorage mock data')
-        const storedPRFs = getMockPRFs()
-
-        // Apply filters to stored data
-        let filteredPRFs = storedPRFs
-        if (statusFilter !== 'all') {
-          filteredPRFs = filteredPRFs.filter(prf => prf.status === statusFilter)
-        }
-        if (priorityFilter !== 'all') {
-          filteredPRFs = filteredPRFs.filter(prf => prf.priority === priorityFilter)
-        }
-        if (searchTerm) {
-          const term = searchTerm.toLowerCase()
-          filteredPRFs = filteredPRFs.filter(prf =>
-            prf.prf_number.toLowerCase().includes(term) ||
-            prf.title?.toLowerCase().includes(term) ||
-            prf.purpose?.toLowerCase().includes(term)
-          )
-        }
-
-        return filteredPRFs
-      }
-    },
+    queryFn: () => apiClient.getPrfs({
+      page: currentPage,
+      page_size: pageSize,
+      status: statusFilter !== 'all' ? statusFilter : undefined,
+      priority: priorityFilter !== 'all' ? priorityFilter : undefined,
+      search: searchTerm || undefined,
+    }),
   })
-
-  const prfList = (prfData?.results || prfData || []).filter(Boolean)
-
 
   // Fetch customers for customer selection (server-side search with debounce)
   const { data: allCustomersData, isLoading: isCustomersLoading } = useQuery({
@@ -476,7 +330,6 @@ export default function PRFPage() {
   })
 
   // Helper to extract array from API response (handles paginated and direct array responses)
-  // Backend formats: { results: [...] } or { data: { results: [...] } } or direct array
   const extractResults = (data: any) => {
     if (!data) return []
     if (Array.isArray(data)) return data
@@ -486,19 +339,13 @@ export default function PRFPage() {
     return []
   }
 
-  const allPrfs = extractResults(prfData)
+  const prfs = extractResults(prfData).filter(Boolean)
   const customers = extractResults(allCustomersData)
   const products = extractResults(productsData)
 
-  // Pagination calculations
-  const totalCount = prfData?.paginator?.count || prfData?.count || allPrfs.length
-  const totalPages = prfData?.paginator?.total_pages || Math.ceil(totalCount / pageSize) || 1
-
-  // Apply client-side pagination for mock data
-  const startIndex = (currentPage - 1) * pageSize
-  const endIndex = startIndex + pageSize
-  const prfs = USE_REAL_API ? allPrfs : allPrfs.slice(startIndex, endIndex)
-
+  // Pagination calculations (server-side pagination)
+  const totalCount = (prfData as any)?.paginator?.count || (prfData as any)?.count || prfs.length
+  const totalPages = (prfData as any)?.paginator?.total_pages || Math.ceil(totalCount / pageSize) || 1
 
   // Helper function to transform form data to API format
   const transformFormDataToApiFormat = (data: PRFFormData) => {
@@ -522,87 +369,8 @@ export default function PRFPage() {
     }
   }
 
-  // Create PRF mutation (with localStorage fallback)
   const createMutation = useMutation({
-    mutationFn: async (data: PRFFormData) => {
-      if (!USE_REAL_API) {
-        // Use localStorage directly when mock mode is enabled
-        console.log('🔧 Creating PRF in localStorage (mock mode enabled)')
-
-        const existingPRFs = getMockPRFs()
-        const newId = getNextPRFId()
-        const now = new Date().toISOString()
-
-        const newPRF: PRF = {
-          id: newId,
-          prf_number: data.prf_number || generatePRFNumber(),
-          title: `Customer Order - ${data.customer_name || 'Unknown Customer'}`,
-          purpose: `Purchase requisition for customer order ${data.order_reference || ''}`,
-          description: data.notes || 'Customer purchase order',
-          department: 'Sales',
-          status: 'draft',
-          priority: 'medium', // Default priority since field was removed from form
-          estimated_total: data.estimated_total,
-          delivery_location: data.customer_location,
-          expected_delivery_date: data.order_date,
-          budget_code: '',
-          created_at: now,
-          updated_at: now,
-          // Additional fields for customer order
-          customer: data.customer,
-          customer_name: data.customer_name,
-          order_reference: data.order_reference,
-          notes: data.notes,
-          items: data.items
-        } as any
-
-        const updatedPRFs = [...existingPRFs, newPRF as PRF]
-        saveMockPRFs(updatedPRFs)
-
-        return newPRF as PRF
-      }
-
-      // Only try real API when explicitly enabled
-      try {
-        const apiData = transformFormDataToApiFormat(data)
-        return await apiClient.createPrf(apiData)
-      } catch (error) {
-        // Fallback to localStorage when real API is not available
-        console.log('🔧 Creating PRF in localStorage (real API not available)')
-
-        const existingPRFs = getMockPRFs()
-        const newId = getNextPRFId()
-        const now = new Date().toISOString()
-
-        const newPRF: PRF = {
-          id: newId,
-          prf_number: data.prf_number || generatePRFNumber(),
-          title: `Customer Order - ${data.customer_name || 'Unknown Customer'}`,
-          purpose: `Purchase requisition for customer order ${data.order_reference || ''}`,
-          description: data.notes || 'Customer purchase order',
-          department: 'Sales',
-          status: 'draft',
-          priority: 'medium', // Default priority since field was removed from form
-          estimated_total: data.estimated_total,
-          delivery_location: data.customer_location,
-          expected_delivery_date: data.order_date,
-          budget_code: '',
-          created_at: now,
-          updated_at: now,
-          // Additional fields for customer order
-          customer: data.customer,
-          customer_name: data.customer_name,
-          order_reference: data.order_reference,
-          notes: data.notes,
-          items: data.items
-        } as any
-
-        const updatedPRFs = [...existingPRFs, newPRF as PRF]
-        saveMockPRFs(updatedPRFs)
-
-        return newPRF as PRF
-      }
-    },
+    mutationFn: (data: PRFFormData) => apiClient.createPrf(transformFormDataToApiFormat(data)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['prfs'] })
       setShowAddModal(false)
@@ -615,50 +383,9 @@ export default function PRFPage() {
     },
   })
 
-  // Update PRF mutation (with localStorage fallback)
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: Partial<PRFFormData> }) => {
-      try {
-        const apiData = transformFormDataToApiFormat(data as PRFFormData)
-        return await apiClient.updatePrf(id, apiData)
-      } catch (error) {
-        // Fallback to localStorage when backend is not available
-        console.log('🔧 Updating PRF in localStorage (backend not available)')
-
-        const existingPRFs = getMockPRFs()
-        const prfIndex = existingPRFs.findIndex(p => p.id === id)
-
-        if (prfIndex === -1) {
-          throw new Error('PRF not found')
-        }
-
-        const updatedPRF: PRF = {
-          ...existingPRFs[prfIndex],
-          title: `Customer Order - ${data.customer_name || existingPRFs[prfIndex].title}`,
-          purpose: `Purchase requisition for customer order ${data.order_reference || ''}`,
-          description: data.notes || existingPRFs[prfIndex].description || '',
-          department: 'Sales',
-          priority: 'medium', // Default priority since field was removed from form
-          estimated_total: data.estimated_total || existingPRFs[prfIndex].estimated_total,
-          delivery_location: data.customer_location || existingPRFs[prfIndex].delivery_location,
-          expected_delivery_date: data.order_date || existingPRFs[prfIndex].expected_delivery_date,
-          budget_code: '',
-          updated_at: new Date().toISOString(),
-          // Update customer order fields
-          customer: data.customer || (existingPRFs[prfIndex] as any).customer,
-          customer_name: data.customer_name || (existingPRFs[prfIndex] as any).customer_name,
-          order_reference: data.order_reference || (existingPRFs[prfIndex] as any).order_reference,
-          notes: data.notes,
-          items: data.items || (existingPRFs[prfIndex] as any).items
-        }
-
-        const updatedPRFs = [...existingPRFs]
-        updatedPRFs[prfIndex] = updatedPRF
-        saveMockPRFs(updatedPRFs)
-
-        return updatedPRF
-      }
-    },
+    mutationFn: ({ id, data }: { id: number; data: Partial<PRFFormData> }) =>
+      apiClient.updatePrf(id, transformFormDataToApiFormat(data as PRFFormData)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['prfs'] })
       setShowEditModal(false)
@@ -671,22 +398,8 @@ export default function PRFPage() {
     },
   })
 
-  // Delete PRF mutation (with localStorage fallback)
   const deleteMutation = useMutation({
-    mutationFn: async (id: number) => {
-      try {
-        return await apiClient.deletePrf(id)
-      } catch (error) {
-        // Fallback to localStorage when backend is not available
-        console.log('🔧 Deleting PRF in localStorage (backend not available)')
-
-        const existingPRFs = getMockPRFs()
-        const filteredPRFs = existingPRFs.filter(p => p.id !== id)
-        saveMockPRFs(filteredPRFs)
-
-        return { success: true }
-      }
-    },
+    mutationFn: (id: number) => apiClient.deletePrf(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['prfs'] })
       setShowDeleteModal(false)
@@ -698,29 +411,8 @@ export default function PRFPage() {
     },
   })
 
-  // Bulk delete PRF mutation
   const bulkDeleteMutation = useMutation({
-    mutationFn: async (ids: (number | string)[]) => {
-      if (!USE_REAL_API) {
-        // Use localStorage for mock mode
-        console.log('🔧 Bulk deleting PRFs in localStorage (mock mode)')
-        const existingPRFs = getMockPRFs()
-        const filteredPRFs = existingPRFs.filter(p => !ids.includes(p.id))
-        saveMockPRFs(filteredPRFs)
-        return { deleted_count: ids.length, failed_count: 0 }
-      }
-
-      try {
-        return await apiClient.post('/prfs/bulk-delete/', { ids })
-      } catch (error) {
-        // Fallback to localStorage
-        console.log('🔧 Bulk deleting PRFs in localStorage (API failed)')
-        const existingPRFs = getMockPRFs()
-        const filteredPRFs = existingPRFs.filter(p => !ids.includes(p.id))
-        saveMockPRFs(filteredPRFs)
-        return { deleted_count: ids.length, failed_count: 0 }
-      }
-    },
+    mutationFn: (ids: (number | string)[]) => apiClient.post('/prfs/bulk-delete/', { ids }),
     onSuccess: (response: any) => {
       queryClient.invalidateQueries({ queryKey: ['prfs'] })
       setShowBulkDeleteModal(false)
@@ -745,35 +437,8 @@ export default function PRFPage() {
     },
   })
 
-  // Submit PRF mutation (with localStorage fallback)
   const submitMutation = useMutation({
-    mutationFn: async (id: number) => {
-      try {
-        return await apiClient.submitPrf(id)
-      } catch (error) {
-        // Fallback to localStorage when backend is not available
-        console.log('🔧 Submitting PRF in localStorage (backend not available)')
-
-        const existingPRFs = getMockPRFs()
-        const prfIndex = existingPRFs.findIndex(p => p.id === id)
-
-        if (prfIndex === -1) {
-          throw new Error('PRF not found')
-        }
-
-        const updatedPRF: PRF = {
-          ...existingPRFs[prfIndex],
-          status: 'pending_review',
-          updated_at: new Date().toISOString(),
-        }
-
-        const updatedPRFs = [...existingPRFs]
-        updatedPRFs[prfIndex] = updatedPRF
-        saveMockPRFs(updatedPRFs)
-
-        return updatedPRF
-      }
-    },
+    mutationFn: (id: number) => apiClient.submitPrf(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['prfs'] })
       addToast({ type: 'success', title: 'Submitted', message: 'PRF submitted for approval' })
@@ -783,35 +448,8 @@ export default function PRFPage() {
     },
   })
 
-  // Approve PRF mutation (with localStorage fallback)
   const approveMutation = useMutation({
-    mutationFn: async (id: number) => {
-      try {
-        return await apiClient.approvePrf(id)
-      } catch (error) {
-        // Fallback to localStorage when backend is not available
-        console.log('🔧 Approving PRF in localStorage (backend not available)')
-
-        const existingPRFs = getMockPRFs()
-        const prfIndex = existingPRFs.findIndex(p => p.id === id)
-
-        if (prfIndex === -1) {
-          throw new Error('PRF not found')
-        }
-
-        const updatedPRF: PRF = {
-          ...existingPRFs[prfIndex],
-          status: 'approved',
-          updated_at: new Date().toISOString(),
-        }
-
-        const updatedPRFs = [...existingPRFs]
-        updatedPRFs[prfIndex] = updatedPRF
-        saveMockPRFs(updatedPRFs)
-
-        return updatedPRF
-      }
-    },
+    mutationFn: (id: number) => apiClient.approvePrf(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['prfs'] })
       setShowApprovalModal(false)
@@ -823,36 +461,8 @@ export default function PRFPage() {
     },
   })
 
-  // Reject PRF mutation (with localStorage fallback)
   const rejectMutation = useMutation({
-    mutationFn: async ({ id, reason }: { id: number; reason: string }) => {
-      try {
-        return await apiClient.rejectPrf(id, reason)
-      } catch (error) {
-        // Fallback to localStorage when backend is not available
-        console.log('🔧 Rejecting PRF in localStorage (backend not available)')
-
-        const existingPRFs = getMockPRFs()
-        const prfIndex = existingPRFs.findIndex(p => p.id === id)
-
-        if (prfIndex === -1) {
-          throw new Error('PRF not found')
-        }
-
-        const updatedPRF: PRF = {
-          ...existingPRFs[prfIndex],
-          status: 'rejected',
-          rejection_reason: reason,
-          updated_at: new Date().toISOString(),
-        }
-
-        const updatedPRFs = [...existingPRFs]
-        updatedPRFs[prfIndex] = updatedPRF
-        saveMockPRFs(updatedPRFs)
-
-        return updatedPRF
-      }
-    },
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => apiClient.rejectPrf(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['prfs'] })
       setShowApprovalModal(false)
@@ -946,16 +556,6 @@ export default function PRFPage() {
       items: newItems,
       estimated_total: newTotal
     })
-  }
-
-  const generatePRFNumber = (): string => {
-    const now = new Date()
-    const year = now.getFullYear()
-    const month = String(now.getMonth() + 1).padStart(2, '0')
-    const day = String(now.getDate()).padStart(2, '0')
-    const time = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0') + String(now.getSeconds()).padStart(2, '0')
-
-    return `PRF-${year}${month}${day}-${time}`
   }
 
   const generateOrderReference = (customerCode: string): string => {
@@ -1198,8 +798,8 @@ export default function PRFPage() {
               <CardContent className="p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm text-muted-foreground">Total Value</p>
-                    <p className="text-2xl font-bold text-secondary">{formatCurrency(totalValue)}</p>
+                    <p className="text-sm text-muted-foreground flex items-center gap-1">Total Value <StatHint /></p>
+                    <p className="text-2xl font-bold text-secondary"><StatValue value={totalValue} /></p>
                   </div>
                   <Download className="w-8 h-8 text-secondary/60" />
                 </div>

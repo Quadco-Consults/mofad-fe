@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   ArrowLeft,
   CheckCircle,
@@ -353,9 +354,9 @@ export default function SupplierReturnDetailPage() {
                 <p className="text-2xl font-bold text-gray-900">{srn.total_quantity}</p>
               </div>
               <div className="p-4 bg-red-50 rounded-lg">
-                <p className="text-sm text-gray-600">Total Return Value</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Total Return Value <StatHint /></p>
                 <p className="text-2xl font-bold text-red-600">
-                  {formatCurrency(parseFloat(srn.total_return_value))}
+                  <StatValue value={parseFloat(srn.total_return_value)} />
                 </p>
               </div>
               {srn.debit_note_number && (
@@ -366,9 +367,9 @@ export default function SupplierReturnDetailPage() {
               )}
               {srn.refund_amount && parseFloat(srn.refund_amount) > 0 && (
                 <div className="p-4 bg-green-50 rounded-lg">
-                  <p className="text-sm text-gray-600">Refund Amount</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Refund Amount <StatHint /></p>
                   <p className="text-2xl font-bold text-green-600">
-                    {formatCurrency(parseFloat(srn.refund_amount))}
+                    <StatValue value={parseFloat(srn.refund_amount)} />
                   </p>
                 </div>
               )}

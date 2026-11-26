@@ -3,13 +3,14 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import { Search, Eye, Building, DollarSign, TrendingUp, Calendar, Package, Download, RefreshCw } from 'lucide-react'
+import { Search, Eye, Building, DollarSign, TrendingUp, AlertTriangle, RefreshCw, Clock } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
-import apiClient from '@/lib/apiClient'
-import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { getSupplierLedgerSummary } from '@/lib/api/suppliers'
 
 const getStatusBadge = (status: string) => {
   const colors: Record<string, string> = {
@@ -21,7 +22,7 @@ const getStatusBadge = (status: string) => {
 
   return (
     <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[status] || 'bg-gray-100 text-gray-800'}`}>
-      {status.charAt(0).toUpperCase() + status.slice(1)}
+      {status ? status.charAt(0).toUpperCase() + status.slice(1) : '-'}
     </span>
   )
 }
@@ -41,83 +42,51 @@ const getSupplierTypeBadge = (type: string) => {
   )
 }
 
+const SORT_OPTIONS = [
+  { value: 'name', label: 'Name (A-Z)' },
+  { value: '-outstanding', label: 'Highest outstanding' },
+  { value: '-total_ordered', label: 'Highest purchases' },
+  { value: '-ytd_ordered', label: 'Highest YTD purchases' },
+  { value: '-last_transaction_date', label: 'Most recent activity' },
+]
+
 export default function SuppliersTransactionsPage() {
   const router = useRouter()
   const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [ordering, setOrdering] = useState('name')
+  const [activeOnly, setActiveOnly] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
-  const [pageSize] = useState(10)
+  const pageSize = 20
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [searchTerm])
 
   // Reset page when filters change
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchTerm])
+  }, [debouncedSearch, statusFilter, ordering, activeOnly])
 
-  // Fetch suppliers
-  const { data: suppliersData, isLoading: suppliersLoading, error: suppliersError, refetch } = useQuery({
-    queryKey: ['suppliers'],
-    queryFn: () => apiClient.get('/suppliers')
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
+    queryKey: ['supplier-ledger-summary', debouncedSearch, statusFilter, ordering, activeOnly, currentPage],
+    queryFn: () => getSupplierLedgerSummary({
+      search: debouncedSearch,
+      status: statusFilter,
+      ordering,
+      has_activity: activeOnly,
+      page: currentPage,
+      size: pageSize,
+    }),
   })
 
-  // Fetch supplier transactions summary
-  const { data: transactionsData, isLoading: transactionsLoading } = useQuery({
-    queryKey: ['suppliers-transactions-summary'],
-    queryFn: () => apiClient.get('/suppliers/transactions/summary')
-  })
-
-  // Handle both array and paginated responses
-  const extractResults = (data: any) => {
-    if (Array.isArray(data)) return data
-    if (data?.results && Array.isArray(data.results)) return data.results
-    return []
-  }
-
-  const suppliers = extractResults(suppliersData)
-  const transactionsSummary = extractResults(transactionsData)
-
-  // Merge supplier data with transaction summaries
-  const suppliersWithTransactions = suppliers.map((supplier: any) => {
-    const transactions = transactionsSummary.find((t: any) => t.supplier_id === supplier.id)
-    return {
-      ...supplier,
-      total_transactions: transactions?.total_transactions || 0,
-      total_amount: transactions?.total_amount || 0,
-      last_transaction_date: transactions?.last_transaction_date || null,
-      ytd_transactions: transactions?.ytd_transactions || 0,
-      ytd_amount: transactions?.ytd_amount || 0,
-      pending_amount: transactions?.pending_amount || 0
-    }
-  })
-
-  // Filter suppliers based on search
-  const allFilteredSuppliers = suppliersWithTransactions.filter((supplier: any) => {
-    if (!supplier) return false
-    const matchesSearch = (supplier.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (supplier.contact_person || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (supplier.email || '').toLowerCase().includes(searchTerm.toLowerCase())
-    return matchesSearch
-  })
-
-  // Pagination calculations
-  const totalCount = allFilteredSuppliers.length
-  const totalPages = Math.ceil(totalCount / pageSize) || 1
-  const startIndex = (currentPage - 1) * pageSize
-  const filteredSuppliers = allFilteredSuppliers.slice(startIndex, startIndex + pageSize)
-
-  const handleViewTransactions = (supplier: any) => {
-    router.push(`/suppliers/transactions/${supplier.id}`)
-  }
-
-  if (suppliersError) {
-    return (
-      <AppLayout>
-        <div className="p-6">
-          <div className="text-center py-12">
-            <p className="text-red-500">Error loading suppliers. Please try again.</p>
-          </div>
-        </div>
-      </AppLayout>
-    )
-  }
+  const suppliers = data?.results || []
+  const totals = data?.totals
+  const unmatched = data?.unmatched || []
+  const totalCount = data?.paginator?.count || 0
+  const totalPages = data?.paginator?.total_pages || 1
 
   return (
     <AppLayout>
@@ -126,22 +95,18 @@ export default function SuppliersTransactionsPage() {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-foreground">Supplier Transactions</h1>
-            <p className="text-muted-foreground">Track all purchases and transactions with suppliers</p>
+            <p className="text-muted-foreground">Purchases (approved PROs) and payments per supplier</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => refetch()}>
-              <RefreshCw className={`w-4 h-4 mr-2 ${suppliersLoading ? 'animate-spin' : ''}`} />
+            <Button variant="outline" onClick={() => refetch()} disabled={isFetching}>
+              <RefreshCw className={`w-4 h-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
               Refresh
-            </Button>
-            <Button variant="outline">
-              <Download className="w-4 h-4 mr-2" />
-              Export
             </Button>
           </div>
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
           <Card>
             <CardContent className="p-6">
               <div className="flex items-center gap-3">
@@ -149,8 +114,10 @@ export default function SuppliersTransactionsPage() {
                   <Building className="h-6 w-6 text-blue-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Total Suppliers</p>
-                  <p className="text-2xl font-bold text-blue-600">{filteredSuppliers.length}</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Suppliers <StatHint /></p>
+                  <p className="text-2xl font-bold text-blue-600">
+                    <StatValue value={totals?.supplier_count || 0} format="number" />
+                  </p>
                 </div>
               </div>
             </CardContent>
@@ -163,9 +130,9 @@ export default function SuppliersTransactionsPage() {
                   <DollarSign className="h-6 w-6 text-green-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">YTD Purchases</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">YTD Purchases <StatHint /></p>
                   <p className="text-2xl font-bold text-green-600">
-                    {formatCurrency(filteredSuppliers.reduce((sum: number, s: any) => sum + (s.ytd_amount || 0), 0))}
+                    <StatValue value={totals?.ytd_ordered || 0} />
                   </p>
                 </div>
               </div>
@@ -179,9 +146,9 @@ export default function SuppliersTransactionsPage() {
                   <TrendingUp className="h-6 w-6 text-orange-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Total Transactions</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Transactions <StatHint /></p>
                   <p className="text-2xl font-bold text-orange-600">
-                    {filteredSuppliers.reduce((sum: number, s: any) => sum + (s.total_transactions || 0), 0)}
+                    <StatValue value={totals?.transaction_count || 0} format="number" />
                   </p>
                 </div>
               </div>
@@ -192,12 +159,12 @@ export default function SuppliersTransactionsPage() {
             <CardContent className="p-6">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
-                  <Calendar className="h-6 w-6 text-red-600" />
+                  <AlertTriangle className="h-6 w-6 text-red-600" />
                 </div>
                 <div>
-                  <p className="text-sm text-gray-600">Pending Amount</p>
+                  <p className="text-sm text-gray-600 flex items-center gap-1">Outstanding <StatHint /></p>
                   <p className="text-2xl font-bold text-red-600">
-                    {formatCurrency(filteredSuppliers.reduce((sum: number, s: any) => sum + (s.pending_amount || 0), 0))}
+                    <StatValue value={totals?.outstanding || 0} />
                   </p>
                 </div>
               </div>
@@ -205,8 +172,8 @@ export default function SuppliersTransactionsPage() {
           </Card>
         </div>
 
-        {/* Search */}
-        <div className="flex items-center gap-4">
+        {/* Filters */}
+        <div className="flex flex-col md:flex-row md:items-center gap-3">
           <div className="flex-1 max-w-md">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -219,12 +186,36 @@ export default function SuppliersTransactionsPage() {
               />
             </div>
           </div>
+          <select
+            className="px-3 py-2 border border-border rounded-md"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="suspended">Suspended</option>
+            <option value="blacklisted">Blacklisted</option>
+          </select>
+          <select
+            className="px-3 py-2 border border-border rounded-md"
+            value={ordering}
+            onChange={(e) => setOrdering(e.target.value)}
+          >
+            {SORT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} />
+            With activity only
+          </label>
         </div>
 
         {/* Suppliers Table */}
         <Card>
           <CardContent className="p-0">
-            {suppliersLoading || transactionsLoading ? (
+            {isLoading ? (
               <div className="p-6">
                 <div className="animate-pulse space-y-3">
                   {[...Array(5)].map((_, i) => (
@@ -240,12 +231,21 @@ export default function SuppliersTransactionsPage() {
                   ))}
                 </div>
               </div>
-            ) : filteredSuppliers.length === 0 ? (
+            ) : error ? (
+              <div className="p-12 text-center">
+                <AlertTriangle className="w-12 h-12 text-red-400 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-2">Could not load supplier transactions</h3>
+                <p className="text-gray-500 mb-4">{(error as any)?.message || 'Please try again.'}</p>
+                <Button variant="outline" onClick={() => refetch()}>Retry</Button>
+              </div>
+            ) : suppliers.length === 0 ? (
               <div className="p-12 text-center">
                 <Building className="w-12 h-12 text-gray-400 mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-gray-900 mb-2">No suppliers found</h3>
                 <p className="text-gray-500">
-                  {searchTerm ? 'Try adjusting your search term' : 'No suppliers available'}
+                  {debouncedSearch || statusFilter !== 'all' || activeOnly
+                    ? 'Try adjusting your filters'
+                    : 'No suppliers have been added yet'}
                 </p>
               </div>
             ) : (
@@ -255,16 +255,17 @@ export default function SuppliersTransactionsPage() {
                     <tr>
                       <th className="text-left py-3 px-4 font-medium text-gray-900">Supplier</th>
                       <th className="text-left py-3 px-4 font-medium text-gray-900">Type</th>
-                      <th className="text-right py-3 px-4 font-medium text-gray-900">Total Transactions</th>
-                      <th className="text-right py-3 px-4 font-medium text-gray-900">YTD Amount</th>
-                      <th className="text-right py-3 px-4 font-medium text-gray-900">Pending Amount</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">Transactions</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">YTD Purchases</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">Total Paid</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-900">Outstanding</th>
                       <th className="text-left py-3 px-4 font-medium text-gray-900">Last Transaction</th>
                       <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
                       <th className="text-center py-3 px-4 font-medium text-gray-900">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {filteredSuppliers.map((supplier: any) => (
+                    {suppliers.map((supplier) => (
                       <tr key={supplier.id} className="hover:bg-gray-50">
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-3">
@@ -281,29 +282,32 @@ export default function SuppliersTransactionsPage() {
                           {getSupplierTypeBadge(supplier.supplier_type)}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className="font-semibold text-gray-900">{supplier.total_transactions}</div>
-                          <div className="text-xs text-gray-500">transactions</div>
+                          <div className="font-semibold text-gray-900">{supplier.transaction_count}</div>
+                          {supplier.pending_order_count > 0 && (
+                            <div className="text-xs text-yellow-700 flex items-center justify-end gap-1">
+                              <Clock className="w-3 h-3" />
+                              {supplier.pending_order_count} pending PRO{supplier.pending_order_count === 1 ? '' : 's'}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className="font-semibold text-gray-900">
-                            {formatCurrency(supplier.ytd_amount)}
-                          </div>
+                          <div className="font-semibold text-gray-900">{formatCurrency(supplier.ytd_ordered)}</div>
                           <div className="text-xs text-gray-500">this year</div>
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className={`font-semibold ${supplier.pending_amount > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                            {formatCurrency(supplier.pending_amount)}
+                          <div className="font-semibold text-gray-900">{formatCurrency(supplier.total_paid)}</div>
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className={`font-semibold ${supplier.outstanding > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                            {formatCurrency(Math.abs(supplier.outstanding))}
                           </div>
                           <div className="text-xs text-gray-500">
-                            {supplier.pending_amount > 0 ? 'outstanding' : 'paid up'}
+                            {supplier.outstanding > 0 ? 'owed' : supplier.outstanding < 0 ? 'in credit' : 'settled'}
                           </div>
                         </td>
                         <td className="py-3 px-4">
                           <div className="text-sm text-gray-900">
-                            {supplier.last_transaction_date
-                              ? formatDateTime(supplier.last_transaction_date)
-                              : 'No transactions'
-                            }
+                            {supplier.last_transaction_date ? formatDate(supplier.last_transaction_date) : 'No transactions'}
                           </div>
                         </td>
                         <td className="py-3 px-4 text-center">
@@ -315,7 +319,7 @@ export default function SuppliersTransactionsPage() {
                             size="sm"
                             className="h-8 px-3"
                             title="View Transactions"
-                            onClick={() => handleViewTransactions(supplier)}
+                            onClick={() => router.push(`/suppliers/transactions/${supplier.id}`)}
                           >
                             <Eye className="w-4 h-4 mr-1" />
                             View Details
@@ -331,7 +335,7 @@ export default function SuppliersTransactionsPage() {
         </Card>
 
         {/* Pagination */}
-        {!suppliersLoading && totalCount > 0 && (
+        {!isLoading && !error && totalCount > 0 && (
           <Card>
             <Pagination
               currentPage={currentPage}
@@ -340,6 +344,46 @@ export default function SuppliersTransactionsPage() {
               pageSize={pageSize}
               onPageChange={setCurrentPage}
             />
+          </Card>
+        )}
+
+        {/* Names on PROs / payments that match no supplier record */}
+        {unmatched.length > 0 && (
+          <Card className="border-yellow-200">
+            <CardContent className="p-4">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-semibold text-gray-900">Unmatched supplier names</h3>
+                  <p className="text-sm text-gray-600 mb-3">
+                    These names appear on PROs, payments or vouchers but match no supplier record (names are compared
+                    ignoring case, spaces and punctuation). Add the supplier or correct the name to include them above.
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-gray-600">
+                          <th className="py-1 pr-4 font-medium">Name(s) as recorded</th>
+                          <th className="py-1 pr-4 font-medium text-right">Purchases</th>
+                          <th className="py-1 pr-4 font-medium text-right">Paid</th>
+                          <th className="py-1 font-medium text-right">Outstanding</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {unmatched.map((row, i) => (
+                          <tr key={i} className="border-t">
+                            <td className="py-1 pr-4">{row.names.join(' / ') || '-'}</td>
+                            <td className="py-1 pr-4 text-right">{formatCurrency(row.total_ordered)}</td>
+                            <td className="py-1 pr-4 text-right">{formatCurrency(row.total_paid)}</td>
+                            <td className="py-1 text-right">{formatCurrency(row.outstanding)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
           </Card>
         )}
       </div>

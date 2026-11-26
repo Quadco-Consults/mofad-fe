@@ -7,6 +7,7 @@ import { ArrowLeft, Calendar, CreditCard, Package, User } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { AppLayout } from '@/components/layout/AppLayout'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 export default function LubebayTransactionDetailPage() {
   const params = useParams()
@@ -154,10 +155,10 @@ export default function LubebayTransactionDetailPage() {
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Amount</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">Total Amount <StatHint /></CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-primary">{formatCurrency(transaction.total_amount || 0)}</p>
+            <p className="text-2xl font-bold text-primary"><StatValue value={transaction.total_amount || 0} /></p>
           </CardContent>
         </Card>
 

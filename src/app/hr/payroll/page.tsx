@@ -20,6 +20,7 @@ import {
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent } from '@/components/ui/Card'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
@@ -138,7 +139,8 @@ export default function PayrollPage() {
             },
             {
               label: 'Total Net Paid',
-              value: formatCurrency(Number(stats?.total_net ?? 0)),
+              value: <StatValue value={Number(stats?.total_net ?? 0)} />,
+              hint: true,
               icon: DollarSign,
               color: 'text-blue-600',
             },
@@ -148,7 +150,10 @@ export default function PayrollPage() {
               <Card key={card.label}>
                 <CardContent className="p-4 flex items-center justify-between">
                   <div className="min-w-0">
-                    <p className="text-sm text-gray-600">{card.label}</p>
+                    <p className="text-sm text-gray-600 flex items-center gap-1">
+                      {card.label}
+                      {'hint' in card && card.hint && <StatHint />}
+                    </p>
                     <p className="text-2xl font-bold text-gray-900 truncate">{card.value}</p>
                   </div>
                   <Icon className={`h-8 w-8 flex-shrink-0 ${card.color}`} />

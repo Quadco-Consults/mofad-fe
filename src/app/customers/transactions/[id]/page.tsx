@@ -3,6 +3,7 @@
 import { useParams, useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Download, Edit, Trash2, TrendingUp, CreditCard, Clock, MapPin, User, Calendar, DollarSign } from 'lucide-react'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Button } from '@/components/ui/Button'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
@@ -262,10 +263,10 @@ export default function TransactionViewPage() {
                 <DollarSign className="h-5 w-5 text-blue-600" />
               </div>
               <div>
-                <p className="text-sm text-gray-600">Transaction Amount</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Transaction Amount <StatHint /></p>
                 <p className={`text-xl font-bold ${getAmountColor(transaction.transaction_type)}`}>
                   {transaction.transaction_type === 'payment' || transaction.transaction_type === 'credit' ? '+' : '-'}
-                  {formatCurrency(transaction.amount)}
+                  <StatValue value={transaction.amount} />
                 </p>
               </div>
             </div>
@@ -277,9 +278,9 @@ export default function TransactionViewPage() {
                 <DollarSign className={`h-5 w-5 ${transaction.balance_after >= 0 ? 'text-green-600' : 'text-red-600'}`} />
               </div>
               <div>
-                <p className="text-sm text-gray-600">Balance After Transaction</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Balance After Transaction <StatHint /></p>
                 <p className={`text-xl font-bold ${transaction.balance_after >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                  {formatCurrency(Math.abs(transaction.balance_after))}
+                  <StatValue value={Math.abs(transaction.balance_after)} />
                 </p>
                 <p className="text-xs text-gray-500">
                   {transaction.balance_after >= 0 ? 'Credit Balance' : 'Outstanding Amount'}

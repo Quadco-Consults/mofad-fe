@@ -18,6 +18,7 @@ import {
   Wrench,
   ShoppingCart,
   CreditCard,
+  AlertTriangle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent } from '@/components/ui/Card'
@@ -116,11 +117,10 @@ function LubebayLodgementsPage() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
 
   // Fetch daily sales summaries
-  const { data: summariesData, isLoading: summariesLoading, refetch: refetchSummaries } = useQuery({
+  const { data: summariesData, isLoading: summariesLoading, error: summariesError, refetch: refetchSummaries } = useQuery({
     queryKey: ['lubebay-daily-summaries', summariesPage, pageSize, searchTerm, lodgementStatusFilter, transactionTypeFilter],
-    queryFn: async () => {
-      // In real implementation, this would call the API
-      // For now, return mock data structure
+    queryFn: () => {
+      // Daily sales summaries are computed server-side from confirmed service transactions
       const params: Record<string, any> = {
         page: summariesPage,
         page_size: pageSize,
@@ -128,14 +128,7 @@ function LubebayLodgementsPage() {
       if (searchTerm) params.search = searchTerm
       if (lodgementStatusFilter !== 'all') params.lodgement_status = lodgementStatusFilter
       if (transactionTypeFilter !== 'all') params.transaction_type = transactionTypeFilter
-
-      // Mock API call - replace with actual endpoint
-      try {
-        return await apiClient.get('/lubebay-daily-summaries/', params)
-      } catch {
-        // Return empty for now
-        return { results: [], count: 0 }
-      }
+      return apiClient.get('/lubebay-daily-summaries/', params)
     },
   })
 
@@ -145,11 +138,11 @@ function LubebayLodgementsPage() {
     queryFn: async () => {
       const params: Record<string, any> = {
         page: lodgementsPage,
-        page_size: pageSize,
+        size: pageSize,
         lodgement_type: 'lubebay',
       }
       if (searchTerm) params.search = searchTerm
-      return apiClient.getLodgements(params)
+      return apiClient.get('/lodgements/', params)
     },
     enabled: activeTab === 'lodgements',
   })
@@ -166,7 +159,7 @@ function LubebayLodgementsPage() {
   const lodgements = extractResults(lodgementsData)
   const summariesTotalCount = summariesData?.count || summaries.length
   const summariesTotalPages = Math.ceil(summariesTotalCount / pageSize) || 1
-  const lodgementsTotalCount = lodgementsData?.count || lodgements.length
+  const lodgementsTotalCount = lodgementsData?.paginator?.count ?? lodgementsData?.count ?? lodgements.length
   const lodgementsTotalPages = Math.ceil(lodgementsTotalCount / pageSize) || 1
 
   // Mutations
@@ -415,7 +408,13 @@ function LubebayLodgementsPage() {
         {activeTab === 'summaries' && (
           <Card>
             <CardContent className="p-0">
-              {summariesLoading ? (
+              {summariesError ? (
+                <div className="p-12 text-center">
+                  <AlertTriangle className="w-10 h-10 text-red-500 mx-auto mb-3" />
+                  <p className="font-medium text-gray-900">Could not load daily sales summaries</p>
+                  <p className="text-sm text-gray-500">{(summariesError as any)?.message || 'Please try again.'}</p>
+                </div>
+              ) : summariesLoading ? (
                 <div className="p-6">
                   <div className="animate-pulse space-y-3">
                     {[...Array(5)].map((_, i) => (

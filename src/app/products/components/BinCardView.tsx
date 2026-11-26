@@ -1,5 +1,6 @@
 import { Calendar, Loader2, Package } from 'lucide-react'
 import { formatDateTime, formatCurrency } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 // Bin card interfaces
 export interface BinCardTransaction {
@@ -60,9 +61,9 @@ export function BinCardView({
         <div className="flex items-center gap-3">
           <Package className="w-8 h-8 text-primary" />
           <div>
-            <div className="text-sm text-gray-500">Current Stock Balance</div>
+            <div className="text-sm text-gray-500 flex items-center gap-1">Current Stock Balance <StatHint /></div>
             <div className="text-2xl font-bold text-primary">
-              {binCardData?.current_quantity || 0} units
+              <StatValue value={binCardData?.current_quantity || 0} format="number" suffix=" units" />
             </div>
           </div>
         </div>
@@ -263,21 +264,21 @@ export function BinCardView({
       {selectedWarehouseId && binCardData && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
           <div className="bg-green-50 p-4 rounded-lg">
-            <div className="text-sm text-green-800 font-medium">Total Received</div>
+            <div className="text-sm text-green-800 font-medium flex items-center gap-1">Total Received <StatHint /></div>
             <div className="text-2xl font-bold text-green-600">
-              {binCardData.total_receipts?.toLocaleString() || '0'}
+              <StatValue value={binCardData.total_receipts || 0} format="number" />
             </div>
           </div>
           <div className="bg-red-50 p-4 rounded-lg">
-            <div className="text-sm text-red-800 font-medium">Total Issued</div>
+            <div className="text-sm text-red-800 font-medium flex items-center gap-1">Total Issued <StatHint /></div>
             <div className="text-2xl font-bold text-red-600">
-              {binCardData.total_issues?.toLocaleString() || '0'}
+              <StatValue value={binCardData.total_issues || 0} format="number" />
             </div>
           </div>
           <div className="bg-blue-50 p-4 rounded-lg">
-            <div className="text-sm text-blue-800 font-medium">Current Balance</div>
+            <div className="text-sm text-blue-800 font-medium flex items-center gap-1">Current Balance <StatHint /></div>
             <div className="text-2xl font-bold text-blue-600">
-              {binCardData.current_quantity?.toLocaleString() || '0'} units
+              <StatValue value={binCardData.current_quantity || 0} format="number" suffix=" units" />
             </div>
           </div>
         </div>

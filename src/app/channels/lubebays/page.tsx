@@ -4,10 +4,11 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
-import { Plus, Search, MapPin, Wrench, Phone, TrendingUp, AlertTriangle, Eye, Edit, Trash2, Star, X, Save, Loader2 } from 'lucide-react'
+import { Plus, Search, MapPin, Wrench, Phone, TrendingUp, AlertTriangle, Eye, Edit, Trash2, X, Save, Loader2 } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent } from '@/components/ui/Card'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Pagination } from '@/components/ui/Pagination'
 import { BulkActionBar } from '@/components/ui/BulkActionBar'
@@ -32,16 +33,10 @@ interface Lubebay {
   substore_name: string | null
   opening_time: string | null
   closing_time: string | null
-  // Legacy support for mock data
-  location?: string
-  state?: string
-  manager?: string
-  status?: 'active' | 'maintenance' | 'inactive'
-  bays?: number
+  inventory_warehouse?: number | null
+  inventory_warehouse_name?: string | null
+  /** Confirmed revenue for the current calendar month (backend-computed) */
   monthlyRevenue?: number
-  lastInspection?: string
-  services?: string[]
-  rating?: number
 }
 
 export default function LubebaysPage() {
@@ -50,7 +45,7 @@ export default function LubebaysPage() {
   const { addToast } = useToast()
 
   const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'maintenance' | 'inactive'>('all')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1)
@@ -78,9 +73,6 @@ export default function LubebaysPage() {
     phone: '',
     email: '',
     warehouse: null as number | null,
-    bays: 1,
-    services: [] as string[],
-    notes: ''
   })
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -106,27 +98,49 @@ export default function LubebaysPage() {
   })
   const users = usersData?.results || (Array.isArray(usersData) ? usersData : [])
 
+  // Lube bay stores, for linking a bay to the warehouse that holds its stock
+  const { data: bayWarehousesData } = useQuery({
+    queryKey: ['warehouses', 'lubebay'],
+    queryFn: () => apiClient.get('/warehouses/', { warehouse_type: 'lubebay', size: 200 }),
+    enabled: showCreateModal || showEditModal,
+  })
+  const bayWarehouses = bayWarehousesData?.results || (Array.isArray(bayWarehousesData) ? bayWarehousesData : [])
+
   // Fetch lubebays
   const { data: lubebaysData, isLoading, error, refetch } = useQuery({
     queryKey: ['lubebays', currentPage, pageSize, searchTerm, statusFilter],
-    queryFn: async () => {
-      try {
-        const params: Record<string, string> = {
-          page: String(currentPage),
-          size: String(pageSize),
-        }
-        if (statusFilter !== 'all') params.is_active = statusFilter === 'active' ? 'true' : 'false'
-        if (searchTerm) params.search = searchTerm
-
-        console.log('Fetching lubebays with params:', params)
-        const response = await apiClient.get('/lubebays/', params)
-        console.log('Lubebays response:', response)
-        return response
-      } catch (err) {
-        console.error('Error fetching lubebays:', err)
-        throw err
+    queryFn: () => {
+      const params: Record<string, string> = {
+        page: String(currentPage),
+        size: String(pageSize),
       }
+      if (statusFilter !== 'all') params.is_active = statusFilter === 'active' ? 'true' : 'false'
+      if (searchTerm) params.search = searchTerm
+      return apiClient.get('/lubebays/', params)
     },
+  })
+
+  // Network-wide figures for the stat cards (the table is paginated, so they can't come from it)
+  const statsNow = new Date()
+  const { data: activeCountData } = useQuery({
+    queryKey: ['lubebays', 'active-count'],
+    queryFn: () => apiClient.get('/lubebays/', { is_active: 'true', size: 1 }),
+  })
+  const { data: allCountData } = useQuery({
+    queryKey: ['lubebays', 'all-count'],
+    queryFn: () => apiClient.get('/lubebays/', { size: 1 }),
+  })
+  const { data: monthLstStats } = useQuery({
+    queryKey: ['lst-stats', 'month', statsNow.getFullYear(), statsNow.getMonth() + 1],
+    queryFn: () =>
+      apiClient.get('/lubebay-service-transactions/stats/', {
+        year: statsNow.getFullYear(),
+        month: statsNow.getMonth() + 1,
+      }),
+  })
+  const { data: allLstStats } = useQuery({
+    queryKey: ['lst-stats', 'all'],
+    queryFn: () => apiClient.get('/lubebay-service-transactions/stats/'),
   })
 
   // Bulk delete mutation
@@ -165,8 +179,7 @@ export default function LubebaysPage() {
 
   const allLubebays = extractResults(lubebaysData) as Lubebay[]
 
-  // Backend API already handles access control, so we use the data directly
-  // Entity-level filtering is handled on the backend
+  // Entity-level access control is applied by the backend
   const lubebays = allLubebays
 
   // Create mutation
@@ -240,9 +253,6 @@ export default function LubebaysPage() {
       phone: '',
       email: '',
       warehouse: null,
-      bays: 1,
-      services: [],
-      notes: ''
     })
     setFormErrors({})
     setIsSubmitting(false)
@@ -263,9 +273,6 @@ export default function LubebaysPage() {
       phone: lubebay.phone || '',
       email: lubebay.email || '',
       warehouse: lubebay.warehouse || null,
-      bays: lubebay.bays || 1,
-      services: lubebay.services || [],
-      notes: lubebay.notes || ''
     })
     setSelectedLubebay(lubebay)
     setFormErrors({})
@@ -306,10 +313,7 @@ export default function LubebaysPage() {
                          address.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          state.toLowerCase().includes(searchTerm.toLowerCase())
 
-    // For API data, use is_active; for mock data use status
-    const isActiveStatus = lubebay.is_active !== undefined
-      ? (lubebay.is_active ? 'active' : 'inactive')
-      : (lubebay.status || 'active')
+    const isActiveStatus = lubebay.is_active ? 'active' : 'inactive'
 
     const matchesStatus = statusFilter === 'all' || isActiveStatus === statusFilter
 
@@ -319,7 +323,6 @@ export default function LubebaysPage() {
   const getStatusBadge = (status: string) => {
     const styles = {
       active: 'bg-green-100 text-green-800',
-      maintenance: 'bg-yellow-100 text-yellow-800',
       inactive: 'bg-red-100 text-red-800'
     }
     return styles[status as keyof typeof styles] || 'bg-gray-100 text-gray-800'
@@ -333,15 +336,12 @@ export default function LubebaysPage() {
     }).format(amount)
   }
 
-  const totalLubebays = lubebays.length
-  const activeLubebays = lubebays.filter((l) => {
-    // For API data use is_active, for mock data use status
-    return l.is_active !== undefined ? l.is_active : (l.status === 'active')
-  }).length
-  const totalRevenue = lubebays.reduce((sum, l) => sum + (l.monthlyRevenue || 0), 0)
-  const averageRating = lubebays.length > 0
-    ? lubebays.reduce((sum, l) => sum + (l.rating || 0), 0) / lubebays.length
-    : 0
+  const totalLubebays = allCountData?.paginator?.count ?? 0
+  const activeLubebays = activeCountData?.paginator?.count ?? 0
+  const monthRevenue = Number(monthLstStats?.total_value ?? 0)
+  const awaitingConfirmation =
+    Number(allLstStats?.pending ?? 0) + Number(allLstStats?.awaiting_confirmation ?? 0)
+  const monthLabel = statsNow.toLocaleString('default', { month: 'long', year: 'numeric' })
 
   return (
     <AppLayout>
@@ -387,8 +387,8 @@ export default function LubebaysPage() {
         <div className="mofad-card">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Monthly Revenue</p>
-              <p className="text-2xl font-bold text-primary-600">{formatCurrency(totalRevenue)}</p>
+              <p className="text-sm text-gray-600 flex items-center gap-1">Confirmed Revenue ({monthLabel}) <StatHint /></p>
+              <p className="text-2xl font-bold text-primary-600"><StatValue value={monthRevenue} /></p>
             </div>
             <div className="w-10 h-10 bg-primary-100 rounded-lg flex items-center justify-center">
               <TrendingUp className="h-5 w-5 text-primary-600" />
@@ -399,11 +399,11 @@ export default function LubebaysPage() {
         <div className="mofad-card">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Average Rating</p>
-              <p className="text-2xl font-bold text-yellow-600">{averageRating.toFixed(1)}</p>
+              <p className="text-sm text-gray-600">Awaiting Confirmation</p>
+              <p className="text-2xl font-bold text-yellow-600">{awaitingConfirmation}</p>
             </div>
             <div className="w-10 h-10 bg-yellow-100 rounded-lg flex items-center justify-center">
-              <div className="text-yellow-600">⭐</div>
+              <AlertTriangle className="h-5 w-5 text-yellow-600" />
             </div>
           </div>
         </div>
@@ -429,7 +429,6 @@ export default function LubebaysPage() {
         >
           <option value="all">All Status</option>
           <option value="active">Active</option>
-          <option value="maintenance">Maintenance</option>
           <option value="inactive">Inactive</option>
         </select>
       </div>
@@ -497,8 +496,8 @@ export default function LubebaysPage() {
                     <th className="text-left py-3 px-4 font-medium text-gray-900">Location</th>
                     <th className="text-left py-3 px-4 font-medium text-gray-900">Manager</th>
                     <th className="text-left py-3 px-4 font-medium text-gray-900">Contact</th>
-                    <th className="text-center py-3 px-4 font-medium text-gray-900">Bays</th>
-                    <th className="text-right py-3 px-4 font-medium text-gray-900">Monthly Revenue</th>
+                    <th className="text-left py-3 px-4 font-medium text-gray-900">Stock Store</th>
+                    <th className="text-right py-3 px-4 font-medium text-gray-900">Revenue This Month</th>
                     <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
                     <th className="text-center py-3 px-4 font-medium text-gray-900">Actions</th>
                   </tr>
@@ -519,7 +518,7 @@ export default function LubebaysPage() {
                           </div>
                           <div>
                             <div className="font-medium text-gray-900">{lubebay.name}</div>
-                            <div className="text-sm text-gray-500">{lubebay.id}</div>
+                            <div className="text-sm text-gray-500">{lubebay.code}</div>
                           </div>
                         </div>
                       </td>
@@ -528,17 +527,17 @@ export default function LubebaysPage() {
                           <MapPin className="w-3 h-3 text-gray-400" />
                           <div>
                             <div className="text-sm text-gray-900 max-w-[200px] truncate">
-                              {lubebay.address || lubebay.location || 'N/A'}
+                              {lubebay.address || lubebay.location_name || 'N/A'}
                             </div>
                             <div className="text-sm text-gray-500">
-                              {lubebay.state_name || lubebay.state || 'N/A'}
+                              {lubebay.state_name || 'N/A'}
                             </div>
                           </div>
                         </div>
                       </td>
                       <td className="py-3 px-4">
                         <span className="text-sm font-medium text-gray-900">
-                          {lubebay.manager_name || lubebay.manager || 'N/A'}
+                          {lubebay.manager_name || 'N/A'}
                         </span>
                       </td>
                       <td className="py-3 px-4">
@@ -547,26 +546,20 @@ export default function LubebaysPage() {
                           <span className="text-gray-600">{lubebay.phone || 'N/A'}</span>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-center">
-                        <span className="font-bold text-primary">{lubebay.bays || '-'}</span>
+                      <td className="py-3 px-4">
+                        <span className="text-sm text-gray-700">{lubebay.inventory_warehouse_name || 'Not linked'}</span>
                       </td>
                       <td className="py-3 px-4 text-right">
                         <span className="font-bold text-green-600">
-                          {lubebay.monthlyRevenue ? formatCurrency(lubebay.monthlyRevenue) : 'N/A'}
+                          {formatCurrency(lubebay.monthlyRevenue || 0)}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
                         <div className="flex items-center justify-center">
                           {(() => {
-                            // Determine status from either is_active (API) or status (mock)
-                            const status = lubebay.is_active !== undefined
-                              ? (lubebay.is_active ? 'active' : 'inactive')
-                              : (lubebay.status || 'active')
+                            const status = lubebay.is_active ? 'active' : 'inactive'
                             return (
                               <>
-                                {status === 'maintenance' && (
-                                  <AlertTriangle className="w-4 h-4 text-yellow-500 mr-2" />
-                                )}
                                 <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(status)}`}>
                                   {status.charAt(0).toUpperCase() + status.slice(1)}
                                 </span>
@@ -796,75 +789,26 @@ export default function LubebaysPage() {
 
                     <div className="md:col-span-2">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Number of Service Bays
+                        Stock Warehouse
                       </label>
-                      <input
-                        type="number"
-                        min="1"
-                        max="20"
-                        className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary ${
-                          formErrors.bays ? 'border-red-300' : 'border-gray-300'
-                        }`}
-                        value={formData.bays}
-                        onChange={(e) => setFormData(prev => ({ ...prev, bays: parseInt(e.target.value) || 1 }))}
-                        placeholder="Number of service bays"
-                      />
-                      {formErrors.bays && <p className="text-red-500 text-xs mt-1">{formErrors.bays}</p>}
+                      <select
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
+                        value={formData.warehouse ?? ''}
+                        onChange={(e) =>
+                          setFormData(prev => ({ ...prev, warehouse: e.target.value ? Number(e.target.value) : null }))
+                        }
+                      >
+                        <option value="">Not linked</option>
+                        {bayWarehouses.map((w: any) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name || w.code} {w.code ? `(${w.code})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-gray-500 mt-1">
+                        The store that holds this bay&apos;s stock. Bay sales and month-end closing use it.
+                      </p>
                     </div>
-                  </div>
-                </div>
-
-                {/* Services Information */}
-                <div className="space-y-4">
-                  <h3 className="text-md font-medium text-gray-900 border-b pb-2">Services Offered</h3>
-
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                    {[
-                      'Oil Change',
-                      'Filter Replacement',
-                      'Brake Service',
-                      'Tire Service',
-                      'AC Service',
-                      'Engine Diagnostics',
-                      'Quick Service',
-                      'Transmission Service',
-                      'Cooling System',
-                    ].map((service) => (
-                      <label key={service} className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          className="rounded border-gray-300 text-primary focus:ring-primary"
-                          checked={formData.services.includes(service)}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setFormData(prev => ({
-                                ...prev,
-                                services: [...prev.services, service]
-                              }))
-                            } else {
-                              setFormData(prev => ({
-                                ...prev,
-                                services: prev.services.filter(s => s !== service)
-                              }))
-                            }
-                          }}
-                        />
-                        <span className="text-sm text-gray-700">{service}</span>
-                      </label>
-                    ))}
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Additional Notes
-                    </label>
-                    <textarea
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-                      rows={3}
-                      value={formData.notes}
-                      onChange={(e) => setFormData(prev => ({ ...prev, notes: e.target.value }))}
-                      placeholder="Additional notes about this lubebay..."
-                    />
                   </div>
                 </div>
 

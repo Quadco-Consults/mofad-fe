@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   Plus,
   Search,
@@ -217,8 +218,8 @@ export default function StockTransactionsPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Inbound Value</p>
-                  <p className="text-2xl font-bold text-green-600">{formatCurrency(inboundValue)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Inbound Value <StatHint /></p>
+                  <p className="text-2xl font-bold text-green-600"><StatValue value={inboundValue} /></p>
                 </div>
                 <TrendingUp className="w-8 h-8 text-green-600/60" />
               </div>
@@ -229,8 +230,8 @@ export default function StockTransactionsPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Outbound Value</p>
-                  <p className="text-2xl font-bold text-red-600">{formatCurrency(outboundValue)}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Outbound Value <StatHint /></p>
+                  <p className="text-2xl font-bold text-red-600"><StatValue value={outboundValue} /></p>
                 </div>
                 <TrendingDown className="w-8 h-8 text-red-600/60" />
               </div>

@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   Search,
   Plus,
@@ -295,8 +296,8 @@ export default function SuppliersPage() {
           <div className="bg-white p-6 rounded-lg shadow-lg">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600">Outstanding Balances</p>
-                <p className="text-2xl font-bold text-gray-900">{formatCurrency(totalOutstanding)}</p>
+                <p className="text-sm font-medium text-gray-600 flex items-center gap-1">Outstanding Balances <StatHint /></p>
+                <p className="text-2xl font-bold text-gray-900"><StatValue value={totalOutstanding} /></p>
                 <p className="text-xs text-yellow-600">Pending amounts</p>
               </div>
               <AlertTriangle className="h-8 w-8 text-yellow-600" />

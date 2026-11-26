@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   ArrowLeft,
   Package,
@@ -383,8 +384,8 @@ export default function ProductDetailPage() {
             <CardContent className="p-5">
               <div className="flex items-center justify-between relative">
                 <div>
-                  <p className="text-sm text-muted-foreground mb-1">Total Stock</p>
-                  <p className="text-3xl font-bold text-blue-600">{totalStock.toLocaleString()}</p>
+                  <p className="text-sm text-muted-foreground mb-1 flex items-center gap-1">Total Stock <StatHint /></p>
+                  <p className="text-3xl font-bold text-blue-600"><StatValue value={totalStock} format="number" /></p>
                   <p className="text-xs text-gray-500 mt-1">{product.unit_of_measure || 'Units'}</p>
                 </div>
                 <Package className="w-10 h-10 text-blue-500/40" />
@@ -397,8 +398,8 @@ export default function ProductDetailPage() {
             <CardContent className="p-5">
               <div className="flex items-center justify-between relative">
                 <div>
-                  <p className="text-sm text-muted-foreground mb-1">Available</p>
-                  <p className="text-3xl font-bold text-emerald-600">{totalAvailable.toLocaleString()}</p>
+                  <p className="text-sm text-muted-foreground mb-1 flex items-center gap-1">Available <StatHint /></p>
+                  <p className="text-3xl font-bold text-emerald-600"><StatValue value={totalAvailable} format="number" /></p>
                   <p className="text-xs text-gray-500 mt-1">Ready for sale</p>
                 </div>
                 <CheckCircle className="w-10 h-10 text-emerald-500/40" />
@@ -411,8 +412,8 @@ export default function ProductDetailPage() {
             <CardContent className="p-5">
               <div className="flex items-center justify-between relative">
                 <div>
-                  <p className="text-sm text-muted-foreground mb-1">Reserved</p>
-                  <p className="text-3xl font-bold text-amber-600">{totalReserved.toLocaleString()}</p>
+                  <p className="text-sm text-muted-foreground mb-1 flex items-center gap-1">Reserved <StatHint /></p>
+                  <p className="text-3xl font-bold text-amber-600"><StatValue value={totalReserved} format="number" /></p>
                   <p className="text-xs text-gray-500 mt-1">On hold</p>
                 </div>
                 <AlertTriangle className="w-10 h-10 text-amber-500/40" />
@@ -425,8 +426,8 @@ export default function ProductDetailPage() {
             <CardContent className="p-5">
               <div className="flex items-center justify-between relative">
                 <div>
-                  <p className="text-sm text-muted-foreground mb-1">Stock Value</p>
-                  <p className="text-2xl font-bold text-primary">{formatCurrency(stockValue)}</p>
+                  <p className="text-sm text-muted-foreground mb-1 flex items-center gap-1">Stock Value <StatHint /></p>
+                  <p className="text-2xl font-bold text-primary"><StatValue value={stockValue} /></p>
                   <p className="text-xs text-gray-500 mt-1">At cost price</p>
                 </div>
                 <DollarSign className="w-10 h-10 text-primary/40" />

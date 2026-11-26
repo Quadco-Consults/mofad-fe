@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { useToast } from '@/components/ui/Toast'
 import {
   ArrowLeft,
   CheckCircle,
@@ -29,6 +30,7 @@ import {
   Mail,
   ClipboardList,
   X,
+  Edit,
 } from 'lucide-react'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000/api/v1'
@@ -114,6 +116,7 @@ export default function MemoDetailPage() {
   const params = useParams()
   const router = useRouter()
   const queryClient = useQueryClient()
+  const { addToast } = useToast()
   const memoId = params.id as string
   const printRef = useRef<HTMLDivElement>(null)
 
@@ -150,10 +153,10 @@ export default function MemoDetailPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['memo', memoId] })
-      alert('Memo submitted for COO review')
+      addToast({ type: 'success', title: 'Success', message: 'Memo submitted for COO review' })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.response?.data?.error || 'Failed to submit memo'}`)
+      addToast({ type: 'error', title: 'Error', message: error?.message || error?.response?.data?.error || 'Failed to submit memo' })
     },
   })
 
@@ -164,10 +167,10 @@ export default function MemoDetailPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['memo', memoId] })
-      alert('Memo approved by COO and forwarded to MD')
+      addToast({ type: 'success', title: 'Success', message: 'Memo approved by COO and forwarded to MD' })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.response?.data?.error || 'Failed to approve memo'}`)
+      addToast({ type: 'error', title: 'Error', message: error?.message || error?.response?.data?.error || 'Failed to approve memo' })
     },
   })
 
@@ -178,10 +181,10 @@ export default function MemoDetailPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['memo', memoId] })
-      alert('Memo approved by MD')
+      addToast({ type: 'success', title: 'Success', message: 'Memo approved by MD' })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.response?.data?.error || 'Failed to approve memo'}`)
+      addToast({ type: 'error', title: 'Error', message: error?.message || error?.response?.data?.error || 'Failed to approve memo' })
     },
   })
 
@@ -194,10 +197,10 @@ export default function MemoDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['memo', memoId] })
       setShowRejectModal(false)
       setRejectionReason('')
-      alert('Memo rejected')
+      addToast({ type: 'success', title: 'Success', message: 'Memo rejected' })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.response?.data?.error || 'Failed to reject memo'}`)
+      addToast({ type: 'error', title: 'Error', message: error?.message || error?.response?.data?.error || 'Failed to reject memo' })
     },
   })
 
@@ -208,10 +211,10 @@ export default function MemoDetailPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['memo', memoId] })
-      alert('Payment confirmed')
+      addToast({ type: 'success', title: 'Success', message: 'Payment confirmed' })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.response?.data?.error || 'Failed to confirm payment'}`)
+      addToast({ type: 'error', title: 'Error', message: error?.message || error?.response?.data?.error || 'Failed to confirm payment' })
     },
   })
 
@@ -223,11 +226,11 @@ export default function MemoDetailPage() {
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: ['memo', memoId] })
       setShowConfirmConvert(false)
-      alert(`PRO ${response.pro_number} created successfully`)
+      addToast({ type: 'success', title: 'Success', message: `PRO ${response.pro_number} created successfully` })
       router.push(`/orders/pro/${response.pro_id}`)
     },
     onError: (error: any) => {
-      alert(`Error: ${error.response?.data?.error || 'Failed to convert memo to PRO'}`)
+      addToast({ type: 'error', title: 'Error', message: error?.message || error?.response?.data?.error || 'Failed to convert memo to PRO' })
     },
   })
 
@@ -282,7 +285,7 @@ export default function MemoDetailPage() {
       document.body.removeChild(a)
     } catch (error) {
       console.error('Error generating PDF:', error)
-      alert(`Failed to generate PDF: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      addToast({ type: 'error', title: 'Error', message: `Failed to generate PDF: ${error instanceof Error ? error.message : 'Unknown error'}` })
     }
   }
 
@@ -400,6 +403,17 @@ export default function MemoDetailPage() {
             </Button>
 
             {/* Workflow Actions */}
+            {memo.status === 'draft' && (
+              <Button
+                variant="outline"
+                onClick={() => router.push(`/admin/memo/${memoId}/edit`)}
+                className="flex items-center gap-2"
+              >
+                <Edit className="w-4 h-4" />
+                Edit
+              </Button>
+            )}
+
             {memo.status === 'draft' && (
               <Button
                 onClick={() => submitMutation.mutate()}

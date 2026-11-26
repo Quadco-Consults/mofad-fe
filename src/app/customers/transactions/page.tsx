@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { Search, Filter, Download, Plus, Eye, Edit, Trash2, TrendingUp, CreditCard, Clock, X } from 'lucide-react'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -237,8 +238,8 @@ function CustomerTransactionsPage() {
           <div className="mofad-card">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Total Amount Lodged</p>
-                <p className="text-2xl font-bold text-green-600">{formatCurrency(totalAmountLodged)}</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Total Amount Lodged <StatHint /></p>
+                <p className="text-2xl font-bold text-green-600"><StatValue value={totalAmountLodged} /></p>
               </div>
               <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
                 <CreditCard className="h-5 w-5 text-green-600" />

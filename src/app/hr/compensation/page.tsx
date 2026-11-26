@@ -27,6 +27,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import type { CompensationPayload, CompensationTemplate } from '@/lib/apiClient'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 const inputClass =
   'w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-mofad-green'
@@ -294,9 +295,9 @@ function CompensationPageContent() {
           <Card>
             <CardContent className="p-4 flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600">Monthly gross (page)</p>
+                <p className="text-sm text-gray-600 flex items-center gap-1">Monthly gross (page) <StatHint /></p>
                 <p className="text-2xl font-bold text-gray-900">
-                  {formatCurrency(totalActiveGross)}
+                  <StatValue value={totalActiveGross} />
                 </p>
               </div>
               <DollarSign className="h-8 w-8 text-amber-600" />

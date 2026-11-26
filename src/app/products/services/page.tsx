@@ -13,6 +13,7 @@ import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   Plus,
   Search,
@@ -28,7 +29,6 @@ import {
   TrendingUp,
   DollarSign,
   Users,
-  Award,
   Car,
   Zap,
   Shield,
@@ -165,6 +165,24 @@ export default function ServicesPage() {
       if (statusFilter !== 'all') params.is_active = statusFilter === 'active'
       return apiClient.getServices(params)
     },
+  })
+
+  // Catalogue counts (unfiltered) - GET /services/stats/
+  const { data: serviceStats } = useQuery({
+    queryKey: ['services-stats'],
+    queryFn: () => apiClient.get<{ total: number; active: number; inactive: number }>('/services/stats/'),
+  })
+
+  // This month's confirmed service sales across lube bays - GET /lubebay-service-transactions/stats/
+  const now = new Date()
+  const statsYear = now.getFullYear()
+  const statsMonth = now.getMonth() + 1
+  const { data: monthStats } = useQuery({
+    queryKey: ['service-transaction-stats', statsYear, statsMonth],
+    queryFn: () => apiClient.get<{ confirmed: number; services_value: number }>(
+      '/lubebay-service-transactions/stats/',
+      { transaction_type: 'services', year: statsYear, month: statsMonth },
+    ),
   })
 
   // Extract data from response - handle both paginated and non-paginated responses
@@ -324,13 +342,15 @@ export default function ServicesPage() {
         </div>
 
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Services</p>
-                  <p className="text-2xl font-bold text-primary">8</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Total Services <StatHint /></p>
+                  <p className="text-2xl font-bold text-primary">
+                    <StatValue value={serviceStats?.total ?? 0} format="number" />
+                  </p>
                 </div>
                 <Wrench className="w-8 h-8 text-primary/60" />
               </div>
@@ -341,8 +361,10 @@ export default function ServicesPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Active</p>
-                  <p className="text-2xl font-bold text-green-600">7</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Active <StatHint /></p>
+                  <p className="text-2xl font-bold text-green-600">
+                    <StatValue value={serviceStats?.active ?? 0} format="number" />
+                  </p>
                 </div>
                 <TrendingUp className="w-8 h-8 text-green-600/60" />
               </div>
@@ -353,8 +375,11 @@ export default function ServicesPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">This Month</p>
-                  <p className="text-2xl font-bold text-secondary">890</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Service Sales This Month <StatHint /></p>
+                  <p className="text-2xl font-bold text-secondary">
+                    <StatValue value={monthStats?.confirmed ?? 0} format="number" />
+                  </p>
+                  <p className="text-xs text-muted-foreground">confirmed lube bay transactions</p>
                 </div>
                 <Calendar className="w-8 h-8 text-secondary/60" />
               </div>
@@ -365,20 +390,11 @@ export default function ServicesPage() {
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Avg Rating</p>
-                  <p className="text-2xl font-bold text-accent">4.2</p>
-                </div>
-                <Award className="w-8 h-8 text-accent/60" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Revenue</p>
-                  <p className="text-2xl font-bold text-primary">₦2.8M</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-1">Revenue This Month <StatHint /></p>
+                  <p className="text-2xl font-bold text-primary">
+                    <StatValue value={monthStats?.services_value ?? 0} />
+                  </p>
+                  <p className="text-xs text-muted-foreground">confirmed service sales</p>
                 </div>
                 <DollarSign className="w-8 h-8 text-primary/60" />
               </div>

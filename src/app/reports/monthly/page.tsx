@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { AppLayout } from '@/components/layout/AppLayout'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
 import apiClient from '@/lib/apiClient'
 
 function MonthlyPLPage() {
@@ -178,9 +179,9 @@ function MonthlyPLPage() {
                 : 'bg-gradient-to-r from-red-500 to-rose-600 text-white'
             }`}>
               <div>
-                <p className="text-sm opacity-80">Net {isProfit ? 'Profit' : 'Loss'} — {data?.month}</p>
+                <p className="text-sm opacity-80 flex items-center gap-1">Net {isProfit ? 'Profit' : 'Loss'} — {data?.month} <StatHint className="text-white/70 hover:text-white" /></p>
                 <p className="text-4xl font-bold mt-1">
-                  {isProfit ? '+' : ''}{formatCurrency(netProfit)}
+                  {isProfit ? '+' : ''}<StatValue value={netProfit} />
                 </p>
                 <p className="text-sm opacity-80 mt-1">
                   Profit Margin: {(summary?.profit_margin ?? 0).toFixed(1)}%
@@ -188,12 +189,12 @@ function MonthlyPLPage() {
               </div>
               <div className="grid grid-cols-2 gap-4 text-center">
                 <div className="bg-white/20 rounded-lg p-4">
-                  <p className="text-xs opacity-80">Total Revenue</p>
-                  <p className="text-xl font-bold">{formatCurrency(revenue?.total ?? 0)}</p>
+                  <p className="text-xs opacity-80 flex items-center justify-center gap-1">Total Revenue <StatHint className="text-white/70 hover:text-white" /></p>
+                  <p className="text-xl font-bold"><StatValue value={revenue?.total ?? 0} /></p>
                 </div>
                 <div className="bg-white/20 rounded-lg p-4">
-                  <p className="text-xs opacity-80">Total Expenses</p>
-                  <p className="text-xl font-bold">{formatCurrency(expenses?.total ?? 0)}</p>
+                  <p className="text-xs opacity-80 flex items-center justify-center gap-1">Total Expenses <StatHint className="text-white/70 hover:text-white" /></p>
+                  <p className="text-xl font-bold"><StatValue value={expenses?.total ?? 0} /></p>
                 </div>
               </div>
             </div>
@@ -302,6 +303,12 @@ function MonthlyPLPage() {
                       label: 'Other Expenses',
                       value: expenses?.other ?? 0,
                       icon: <AlertCircle className="h-4 w-4 text-purple-500" />,
+                    },
+                    {
+                      // Approved lube bay expenses, part of expenses.total since the P&L fix
+                      label: 'Lube Bay Expenses',
+                      value: expenses?.lubebay ?? 0,
+                      icon: <AlertCircle className="h-4 w-4 text-orange-500" />,
                     },
                   ].map((item) => (
                     <div key={item.label} className="px-6 py-3 flex items-center gap-4">

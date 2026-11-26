@@ -1,89 +1,52 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { AppLayout } from '@/components/layout/AppLayout'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
-import { Button } from '@/components/ui/Button'
-import apiClient from '@/lib/apiClient'
-import { formatCurrency, formatNumber } from '@/lib/utils'
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   RotateCcw,
   AlertTriangle,
   FileText,
-  Calendar,
   DollarSign,
   CheckCircle,
   XCircle,
   Clock,
-  User,
-  Building,
   TrendingDown,
+  TrendingUp,
   Eye,
-  Edit,
   Plus,
-  Download,
-  Filter,
   Search,
   RefreshCw,
-  ArrowLeft,
-  Receipt,
-  CreditCard,
-  Truck,
-  Package
+  Loader2,
+  X,
 } from 'lucide-react'
 
-interface ReversalRecord {
-  id: string
-  transactionId: string
-  originalTransactionType: 'sale' | 'purchase' | 'payment' | 'receipt'
-  originalAmount: number
-  reversalAmount: number
-  reason: string
-  status: 'pending' | 'approved' | 'completed' | 'rejected'
-  requestedBy: {
-    name: string
-    email: string
-    department: string
-  }
-  requestedAt: string
-  approvedBy?: {
-    name: string
-    email: string
-  }
-  approvedAt?: string
-  completedAt?: string
-  customer?: {
-    name: string
-    customerCode: string
-  }
-  supplier?: {
-    name: string
-    supplierCode: string
-  }
-  notes?: string
-}
+import { AppLayout } from '@/components/layout/AppLayout'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { Pagination } from '@/components/ui/Pagination'
+import { useToast } from '@/components/ui/Toast'
+import apiClient from '@/lib/apiClient'
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { reversalsApi, type PrfReversalRequest, type ReversalSummary } from '@/lib/api/returns'
 
-interface ReversalSummary {
-  totalReversals: number
-  totalAmount: number
-  pendingReversals: number
-  pendingAmount: number
-  approvedToday: number
-  rejectedToday: number
-}
+// PRF statuses a reversal can be requested for (mirrors PRF.can_be_reversed in the backend).
+const REVERSIBLE_PRF_STATUSES =
+  'approved,payment_pending,payment_confirmed,ready_for_issue,goods_issued,partially_fulfilled,fulfilled'
+
+const inputClass =
+  'w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500'
+
+const errorMessage = (err: any, fallback: string) => err?.message || fallback
 
 const StatusBadge = ({ status }: { status: string }) => {
   const statusConfig = {
     pending: { color: 'bg-yellow-100 text-yellow-800', icon: Clock },
-    approved: { color: 'bg-blue-100 text-blue-800', icon: CheckCircle },
-    completed: { color: 'bg-green-100 text-green-800', icon: CheckCircle },
-    rejected: { color: 'bg-red-100 text-red-800', icon: XCircle }
+    approved: { color: 'bg-green-100 text-green-800', icon: CheckCircle },
+    declined: { color: 'bg-red-100 text-red-800', icon: XCircle },
   }
-
   const config = statusConfig[status as keyof typeof statusConfig]
   const Icon = config?.icon || Clock
-
   return (
     <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${config?.color || 'bg-gray-100 text-gray-800'}`}>
       <Icon className="w-3 h-3 mr-1" />
@@ -92,67 +55,60 @@ const StatusBadge = ({ status }: { status: string }) => {
   )
 }
 
-const TransactionTypeBadge = ({ type }: { type: string }) => {
-  const typeConfig = {
-    sale: { color: 'bg-green-100 text-green-800', icon: Receipt },
-    purchase: { color: 'bg-blue-100 text-blue-800', icon: Package },
-    payment: { color: 'bg-orange-100 text-orange-800', icon: CreditCard },
-    receipt: { color: 'bg-purple-100 text-purple-800', icon: DollarSign }
+const ReversalTypeBadge = ({ type, goodsIssued }: { type: PrfReversalRequest['reversal_type']; goodsIssued: boolean }) => {
+  if (type === 'manager_approval' || goodsIssued) {
+    return (
+      <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+        Goods issued
+      </span>
+    )
   }
-
-  const config = typeConfig[type as keyof typeof typeConfig]
-  const Icon = config?.icon || FileText
-
   return (
-    <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${config?.color || 'bg-gray-100 text-gray-800'}`}>
-      <Icon className="w-3 h-3 mr-1" />
-      {type.charAt(0).toUpperCase() + type.slice(1)}
+    <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+      Before issue
     </span>
   )
 }
 
 interface MetricCardProps {
   title: string
-  value: number | string
+  value: number
   subtitle?: string
   icon: React.ComponentType<{ className?: string }>
-  trend?: number
-  color?: 'orange' | 'blue' | 'green' | 'red' | 'purple' | 'yellow'
+  trend?: number | null
+  color?: 'orange' | 'red' | 'yellow' | 'purple'
+  loading?: boolean
 }
 
-const MetricCard = ({ title, value, subtitle, icon: Icon, trend, color = 'orange' }: MetricCardProps) => {
+const MetricCard = ({ title, value, subtitle, icon: Icon, trend, color = 'orange', loading }: MetricCardProps) => {
   const colors = {
     orange: 'from-orange-500 to-orange-600',
-    blue: 'from-blue-500 to-blue-600',
-    green: 'from-green-500 to-green-600',
     red: 'from-red-500 to-red-600',
+    yellow: 'from-yellow-500 to-yellow-600',
     purple: 'from-purple-500 to-purple-600',
-    yellow: 'from-yellow-500 to-yellow-600'
   }
-
+  // More money reversed than last month is the bad direction.
+  const TrendIcon = trend != null && trend > 0 ? TrendingUp : TrendingDown
   return (
     <Card className="group hover:shadow-lg transition-all duration-300">
       <CardContent className="p-6">
-        <div className="flex items-center justify-between">
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-gray-600">{title}</p>
-            <p className="text-2xl font-bold text-gray-900">
-              {typeof value === 'number' && title.includes('Amount') ? formatCurrency(value) : value}
+        <div className="flex items-center justify-between gap-3">
+          <div className="space-y-2 min-w-0">
+            <p className="text-sm font-medium text-gray-600 flex items-center gap-1">
+              {title}
+              <StatHint />
             </p>
-            {subtitle && (
-              <p className="text-xs text-gray-500">{subtitle}</p>
-            )}
+            <p className="text-2xl font-bold text-gray-900">{loading ? '...' : <StatValue value={value} />}</p>
+            {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
           </div>
-          <div className={`p-3 rounded-xl bg-gradient-to-br ${colors[color]} text-white group-hover:scale-110 transition-transform`}>
+          <div className={`p-3 rounded-xl bg-gradient-to-br ${colors[color]} text-white group-hover:scale-110 transition-transform flex-shrink-0`}>
             <Icon className="h-6 w-6" />
           </div>
         </div>
-        {trend && (
+        {trend != null && (
           <div className="mt-4 flex items-center text-sm">
-            <TrendingDown className={`h-4 w-4 mr-1 ${trend > 0 ? 'text-red-600' : 'text-green-600'}`} />
-            <span className={trend > 0 ? 'text-red-600' : 'text-green-600'}>
-              {Math.abs(trend)}% vs last month
-            </span>
+            <TrendIcon className={`h-4 w-4 mr-1 ${trend > 0 ? 'text-red-600' : 'text-green-600'}`} />
+            <span className={trend > 0 ? 'text-red-600' : 'text-green-600'}>{Math.abs(trend)}% vs last month</span>
           </div>
         )}
       </CardContent>
@@ -160,187 +116,252 @@ const MetricCard = ({ title, value, subtitle, icon: Icon, trend, color = 'orange
   )
 }
 
-export default function ReversalsPage() {
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [typeFilter, setTypeFilter] = useState('all')
-  const [dateFilter, setDateFilter] = useState('all')
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between px-6 py-4 border-b">
+          <h3 className="text-lg font-semibold text-gray-900">{title}</h3>
+          <button type="button" onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 rounded" aria-label="Close">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="p-6">{children}</div>
+      </div>
+    </div>
+  )
+}
 
-  const { data: reversalsData, isLoading, refetch } = useQuery({
-    queryKey: ['reversals', statusFilter, typeFilter, dateFilter],
-    queryFn: () => apiClient.get(`/accounts/reversals?status=${statusFilter}&type=${typeFilter}&date=${dateFilter}`),
+function NewReversalModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { addToast } = useToast()
+  const [search, setSearch] = useState('')
+  const [debounced, setDebounced] = useState('')
+  const [prf, setPrf] = useState<any | null>(null)
+  const [reason, setReason] = useState('')
+  const [notes, setNotes] = useState('')
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(search.trim()), 300)
+    return () => clearTimeout(t)
+  }, [search])
+
+  const prfsQuery = useQuery({
+    queryKey: ['reversals', 'reversible-prfs', debounced],
+    queryFn: () =>
+      apiClient.get<any>('/prfs/', {
+        status: REVERSIBLE_PRF_STATUSES,
+        is_reversed: false,
+        size: 20,
+        ...(debounced ? { search: debounced } : {}),
+      }),
+    enabled: !prf,
   })
+  const prfs: any[] = prfsQuery.data?.results ?? []
 
-  // Mock data for development
-  const mockSummary: ReversalSummary = {
-    totalReversals: 45,
-    totalAmount: 12450000,
-    pendingReversals: 8,
-    pendingAmount: 3200000,
-    approvedToday: 3,
-    rejectedToday: 1
-  }
-
-  const mockReversals: ReversalRecord[] = [
-    {
-      id: 'REV001',
-      transactionId: 'TXN-2024-001234',
-      originalTransactionType: 'sale',
-      originalAmount: 850000,
-      reversalAmount: 850000,
-      reason: 'Customer cancellation - Product quality issues',
-      status: 'pending',
-      requestedBy: {
-        name: 'Fatima Ibrahim',
-        email: 'fatima.ibrahim@mofad.com',
-        department: 'Sales'
-      },
-      requestedAt: '2024-01-22T10:30:00Z',
-      customer: {
-        name: 'Apex Oil & Gas Ltd',
-        customerCode: 'CUST-001'
-      },
-      notes: 'Customer reported quality issues with fuel delivery. Full refund requested.'
+  const createMutation = useMutation({
+    mutationFn: () => reversalsApi.create({ prf: prf.id, reason, notes }),
+    onSuccess: (created) => {
+      addToast({ type: 'success', title: 'Reversal requested', message: `${created.request_number} is awaiting approval.` })
+      onCreated()
     },
-    {
-      id: 'REV002',
-      transactionId: 'TXN-2024-001180',
-      originalTransactionType: 'purchase',
-      originalAmount: 2500000,
-      reversalAmount: 500000,
-      reason: 'Partial return - Overpayment correction',
-      status: 'approved',
-      requestedBy: {
-        name: 'Ahmed Musa',
-        email: 'ahmed.musa@mofad.com',
-        department: 'Procurement'
-      },
-      requestedAt: '2024-01-20T14:15:00Z',
-      approvedBy: {
-        name: 'John Adebayo',
-        email: 'john.adebayo@mofad.com'
-      },
-      approvedAt: '2024-01-21T09:00:00Z',
-      supplier: {
-        name: 'Dangote Refinery',
-        supplierCode: 'SUPP-005'
-      }
-    },
-    {
-      id: 'REV003',
-      transactionId: 'TXN-2024-001067',
-      originalTransactionType: 'payment',
-      originalAmount: 1200000,
-      reversalAmount: 1200000,
-      reason: 'Duplicate payment error',
-      status: 'completed',
-      requestedBy: {
-        name: 'Sarah Okafor',
-        email: 'sarah.okafor@mofad.com',
-        department: 'Finance'
-      },
-      requestedAt: '2024-01-18T11:20:00Z',
-      approvedBy: {
-        name: 'John Adebayo',
-        email: 'john.adebayo@mofad.com'
-      },
-      approvedAt: '2024-01-18T15:30:00Z',
-      completedAt: '2024-01-19T10:00:00Z',
-      supplier: {
-        name: 'Shell Nigeria Ltd',
-        supplierCode: 'SUPP-002'
-      }
-    },
-    {
-      id: 'REV004',
-      transactionId: 'TXN-2024-000980',
-      originalTransactionType: 'receipt',
-      originalAmount: 750000,
-      reversalAmount: 750000,
-      reason: 'Incorrect customer charge',
-      status: 'rejected',
-      requestedBy: {
-        name: 'Ibrahim Hassan',
-        email: 'ibrahim.hassan@mofad.com',
-        department: 'Customer Service'
-      },
-      requestedAt: '2024-01-15T16:45:00Z',
-      approvedBy: {
-        name: 'John Adebayo',
-        email: 'john.adebayo@mofad.com'
-      },
-      approvedAt: '2024-01-16T08:30:00Z',
-      customer: {
-        name: 'Metro Transport Services',
-        customerCode: 'CUST-078'
-      },
-      notes: 'Rejection reason: Insufficient documentation provided.'
-    }
-  ]
-
-  const filteredReversals = mockReversals.filter(reversal => {
-    const matchesSearch = reversal.transactionId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         reversal.reason.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         reversal.requestedBy.name.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesStatus = statusFilter === 'all' || reversal.status === statusFilter
-    const matchesType = typeFilter === 'all' || reversal.originalTransactionType === typeFilter
-    return matchesSearch && matchesStatus && matchesType
+    onError: (err: any) => addToast({ type: 'error', title: 'Could not request reversal', message: errorMessage(err, 'Please try again.') }),
   })
 
   return (
+    <Modal title="New Reversal Request" onClose={onClose}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (prf && reason.trim()) createMutation.mutate()
+        }}
+      >
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">PRF to reverse</label>
+          {prf ? (
+            <div className="flex items-start justify-between gap-3 p-3 border border-orange-200 bg-orange-50 rounded-lg text-sm">
+              <div>
+                <p className="font-medium text-gray-900">{prf.prf_number}</p>
+                <p className="text-gray-600">
+                  {prf.customer_name || 'No customer'} · {formatCurrency(Number(prf.estimated_total || 0))}
+                </p>
+                <p className="text-xs text-gray-500">Status: {String(prf.status).replace(/_/g, ' ')}</p>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => setPrf(null)}>
+                Change
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search PRF number or title..." className={`${inputClass} pl-10`} />
+              </div>
+              <div className="border border-gray-200 rounded-lg max-h-56 overflow-y-auto divide-y">
+                {prfsQuery.isLoading ? (
+                  <div className="p-4 text-sm text-gray-500 flex items-center">
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" /> Loading PRFs...
+                  </div>
+                ) : prfsQuery.error ? (
+                  <div className="p-4 text-sm text-red-600">{errorMessage(prfsQuery.error, 'Failed to load PRFs')}</div>
+                ) : prfs.length === 0 ? (
+                  <div className="p-4 text-sm text-gray-500">No reversible PRFs match.</div>
+                ) : (
+                  prfs.map((p) => (
+                    <button type="button" key={p.id} onClick={() => setPrf(p)} className="w-full text-left px-3 py-2 hover:bg-orange-50 text-sm">
+                      <span className="font-medium text-gray-900">{p.prf_number}</span>
+                      <span className="text-gray-500"> · {p.customer_name || 'No customer'}</span>
+                      <span className="block text-xs text-gray-400">
+                        {p.title || 'Untitled'} · {formatCurrency(Number(p.estimated_total || 0))} · {String(p.status).replace(/_/g, ' ')}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">Reason</label>
+          <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className={inputClass} placeholder="Why should this PRF be reversed?" required />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">Notes</label>
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={inputClass} />
+        </div>
+        <p className="text-xs text-gray-500">
+          Approval cancels the PRF and credits back anything it charged the customer&apos;s account. Issued goods are booked back in
+          through Customer Returns.
+        </p>
+        <div className="flex justify-end gap-3">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!prf || !reason.trim()} loading={createMutation.isPending}>
+            Submit Request
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+export default function ReversalsPage() {
+  const queryClient = useQueryClient()
+  const { addToast } = useToast()
+
+  const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [currentPage, setCurrentPage] = useState(1)
+  const pageSize = 10
+
+  const [showNew, setShowNew] = useState(false)
+  const [active, setActive] = useState<{ kind: 'view' | 'approve' | 'decline'; item: PrfReversalRequest } | null>(null)
+  const [decisionText, setDecisionText] = useState('')
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchTerm.trim())
+      setCurrentPage(1)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [searchTerm])
+
+  const listQuery = useQuery({
+    queryKey: ['reversals', 'list', currentPage, debouncedSearch, statusFilter],
+    queryFn: () =>
+      reversalsApi.list({
+        page: currentPage,
+        size: pageSize,
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
+        ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+      }),
+  })
+
+  const summaryQuery = useQuery<ReversalSummary>({
+    queryKey: ['reversals', 'summary'],
+    queryFn: () => reversalsApi.summary(),
+  })
+  const summary = summaryQuery.data
+  const canDecide = !!summary?.can_decide
+
+  const reversals = listQuery.data?.results ?? []
+  const totalCount = listQuery.data?.paginator?.count ?? 0
+  const totalPages = listQuery.data?.paginator?.total_pages ?? 1
+
+  const decisionMutation = useMutation({
+    mutationFn: ({ kind, item }: { kind: 'approve' | 'decline'; item: PrfReversalRequest }) =>
+      kind === 'approve' ? reversalsApi.approve(item.id, decisionText) : reversalsApi.decline(item.id, decisionText),
+    onSuccess: (_data, { kind, item }) => {
+      addToast({
+        type: 'success',
+        title: kind === 'approve' ? 'Reversal approved' : 'Request declined',
+        message: kind === 'approve' ? `${item.prf_number} has been reversed.` : `${item.request_number} was declined.`,
+      })
+      queryClient.invalidateQueries({ queryKey: ['reversals'] })
+      setActive(null)
+    },
+    onError: (err: any) => addToast({ type: 'error', title: 'Action failed', message: errorMessage(err, 'Please try again.') }),
+  })
+
+  const openDecision = (kind: 'view' | 'approve' | 'decline', item: PrfReversalRequest) => {
+    setDecisionText('')
+    setActive({ kind, item })
+  }
+
+  return (
     <AppLayout>
-      <div className="space-y-8">
+      <div className="space-y-8 p-4 sm:p-6">
         {/* Header */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Reversals & Returns</h1>
-            <p className="text-gray-600">Manage transaction reversals, returns, and refunds</p>
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">PRF Reversals</h1>
+            <p className="text-gray-600">Request, approve and track reversals of approved and issued PRFs</p>
           </div>
-
-          <div className="flex items-center space-x-4">
-            <Button>
-              <Plus className="h-4 w-4 mr-2" />
-              New Reversal
-            </Button>
-            <Button variant="outline">
-              <Download className="h-4 w-4 mr-2" />
-              Export
-            </Button>
-          </div>
+          <Button onClick={() => setShowNew(true)}>
+            <Plus className="h-4 w-4 mr-2" />
+            New Reversal
+          </Button>
         </div>
 
         {/* Summary Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <MetricCard
-            title="Total Reversals"
-            value={mockSummary.totalReversals}
-            subtitle="This month"
+            title="Total Requests"
+            value={summary?.total.count ?? 0}
+            subtitle={`${summary?.this_month.requested_count ?? 0} this month`}
             icon={RotateCcw}
             color="orange"
+            loading={summaryQuery.isLoading}
           />
           <MetricCard
-            title="Total Amount"
-            value={mockSummary.totalAmount}
-            subtitle="Reversed this month"
+            title="Amount Reversed"
+            value={summary?.this_month.approved_amount ?? 0}
+            subtitle="Approved this month"
             icon={DollarSign}
             color="red"
-            trend={-12.5}
+            trend={summary?.approved_amount_trend_pct}
+            loading={summaryQuery.isLoading}
           />
           <MetricCard
             title="Pending"
-            value={mockSummary.pendingReversals}
+            value={summary?.pending.count ?? 0}
             subtitle="Awaiting approval"
             icon={Clock}
             color="yellow"
+            loading={summaryQuery.isLoading}
           />
           <MetricCard
             title="Pending Amount"
-            value={mockSummary.pendingAmount}
-            subtitle="Pending approval"
+            value={summary?.pending.amount ?? 0}
+            subtitle="Value awaiting approval"
             icon={AlertTriangle}
             color="purple"
+            loading={summaryQuery.isLoading}
           />
         </div>
+        {summaryQuery.error && <p className="text-sm text-red-600">{errorMessage(summaryQuery.error, 'Failed to load reversal totals')}</p>}
 
         {/* Daily Summary */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -349,7 +370,7 @@ export default function ReversalsPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Approved Today</p>
-                  <p className="text-2xl font-bold text-green-600">{mockSummary.approvedToday}</p>
+                  <p className="text-2xl font-bold text-green-600">{summary?.approved_today ?? 0}</p>
                 </div>
                 <CheckCircle className="h-8 w-8 text-green-600" />
               </div>
@@ -359,8 +380,8 @@ export default function ReversalsPage() {
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-gray-600">Rejected Today</p>
-                  <p className="text-2xl font-bold text-red-600">{mockSummary.rejectedToday}</p>
+                  <p className="text-sm font-medium text-gray-600">Declined Today</p>
+                  <p className="text-2xl font-bold text-red-600">{summary?.declined_today ?? 0}</p>
                 </div>
                 <XCircle className="h-8 w-8 text-red-600" />
               </div>
@@ -371,50 +392,38 @@ export default function ReversalsPage() {
         {/* Filters and Search */}
         <Card>
           <CardContent className="p-6">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-              <div className="flex items-center space-x-4">
-                <div className="relative">
-                  <Search className="h-5 w-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search reversals..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 w-64"
-                  />
-                </div>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                >
-                  <option value="all">All Status</option>
-                  <option value="pending">Pending</option>
-                  <option value="approved">Approved</option>
-                  <option value="completed">Completed</option>
-                  <option value="rejected">Rejected</option>
-                </select>
-                <select
-                  value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value)}
-                  className="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                >
-                  <option value="all">All Types</option>
-                  <option value="sale">Sales</option>
-                  <option value="purchase">Purchases</option>
-                  <option value="payment">Payments</option>
-                  <option value="receipt">Receipts</option>
-                </select>
+            <div className="flex flex-col md:flex-row md:items-center gap-4">
+              <div className="relative flex-1">
+                <Search className="h-5 w-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search request, PRF, reason or requester..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className={`${inputClass} pl-10`}
+                />
               </div>
-              <div className="flex items-center space-x-2">
-                <Button variant="outline" size="sm">
-                  <Filter className="h-4 w-4 mr-2" />
-                  More Filters
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => refetch()}>
-                  <RefreshCw className="h-4 w-4" />
-                </Button>
-              </div>
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
+                className="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+              >
+                <option value="all">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="declined">Declined</option>
+              </select>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => queryClient.invalidateQueries({ queryKey: ['reversals'] })}
+                title="Refresh"
+              >
+                <RefreshCw className="h-4 w-4" />
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -428,110 +437,217 @@ export default function ReversalsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-gray-200">
-                    <th className="text-left py-3 px-4 font-medium text-gray-700">Request ID</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-700">Transaction</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-700">Type</th>
-                    <th className="text-right py-3 px-4 font-medium text-gray-700">Amount</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-700">Requested By</th>
-                    <th className="text-left py-3 px-4 font-medium text-gray-700">Reason</th>
-                    <th className="text-center py-3 px-4 font-medium text-gray-700">Status</th>
-                    <th className="text-center py-3 px-4 font-medium text-gray-700">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredReversals.map((reversal) => (
-                    <tr key={reversal.id} className="border-b border-gray-100 hover:bg-gray-50">
-                      <td className="py-4 px-4">
-                        <div>
-                          <p className="font-medium text-gray-900">{reversal.id}</p>
-                          <p className="text-sm text-gray-500">{new Date(reversal.requestedAt).toLocaleDateString()}</p>
-                        </div>
-                      </td>
-                      <td className="py-4 px-4">
-                        <div>
-                          <p className="font-medium text-gray-900">{reversal.transactionId}</p>
-                          <p className="text-sm text-gray-500">
-                            {reversal.customer ? reversal.customer.name : reversal.supplier?.name}
-                          </p>
-                        </div>
-                      </td>
-                      <td className="py-4 px-4">
-                        <TransactionTypeBadge type={reversal.originalTransactionType} />
-                      </td>
-                      <td className="py-4 px-4 text-right">
-                        <div>
-                          <p className="font-bold text-gray-900">{formatCurrency(reversal.reversalAmount)}</p>
-                          {reversal.reversalAmount !== reversal.originalAmount && (
-                            <p className="text-sm text-gray-500">of {formatCurrency(reversal.originalAmount)}</p>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-4 px-4">
-                        <div>
-                          <p className="text-gray-900">{reversal.requestedBy.name}</p>
-                          <p className="text-sm text-gray-500">{reversal.requestedBy.department}</p>
-                        </div>
-                      </td>
-                      <td className="py-4 px-4">
-                        <p className="text-gray-900 max-w-xs truncate">{reversal.reason}</p>
-                      </td>
-                      <td className="py-4 px-4 text-center">
-                        <StatusBadge status={reversal.status} />
-                      </td>
-                      <td className="py-4 px-4 text-center">
-                        <div className="flex items-center justify-center space-x-2">
-                          <Button variant="ghost" size="sm">
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          {reversal.status === 'pending' && (
-                            <Button variant="ghost" size="sm">
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </td>
+            {listQuery.isLoading ? (
+              <div className="flex items-center justify-center py-16 text-gray-500">
+                <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                Loading reversal requests...
+              </div>
+            ) : listQuery.error ? (
+              <div className="py-16 text-center text-red-600">{errorMessage(listQuery.error, 'Failed to load reversal requests')}</div>
+            ) : reversals.length === 0 ? (
+              <div className="py-16 text-center">
+                <RotateCcw className="h-10 w-10 text-gray-300 mx-auto mb-3" />
+                <p className="text-gray-600 font-medium">No reversal requests</p>
+                <p className="text-sm text-gray-500">
+                  {debouncedSearch || statusFilter !== 'all' ? 'Try adjusting your filters.' : 'Requests to reverse PRFs appear here.'}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-gray-200">
+                      <th className="text-left py-3 px-4 font-medium text-gray-700">Request</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-700">PRF</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-700">Type</th>
+                      <th className="text-right py-3 px-4 font-medium text-gray-700">Amount</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-700">Requested By</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-700">Reason</th>
+                      <th className="text-center py-3 px-4 font-medium text-gray-700">Status</th>
+                      <th className="text-center py-3 px-4 font-medium text-gray-700">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {reversals.map((reversal) => (
+                      <tr key={reversal.id} className="border-b border-gray-100 hover:bg-gray-50">
+                        <td className="py-4 px-4">
+                          <p className="font-medium text-gray-900">{reversal.request_number}</p>
+                          <p className="text-sm text-gray-500">{formatDate(reversal.requested_at)}</p>
+                        </td>
+                        <td className="py-4 px-4">
+                          <p className="font-medium text-gray-900">{reversal.prf_number}</p>
+                          <p className="text-sm text-gray-500">{reversal.customer_name || reversal.prf_title || '-'}</p>
+                        </td>
+                        <td className="py-4 px-4">
+                          <ReversalTypeBadge type={reversal.reversal_type} goodsIssued={reversal.prf_goods_issued} />
+                        </td>
+                        <td className="py-4 px-4 text-right">
+                          <p className="font-bold text-gray-900">{formatCurrency(Number(reversal.amount))}</p>
+                        </td>
+                        <td className="py-4 px-4">
+                          <p className="text-gray-900">{reversal.requested_by_name || '-'}</p>
+                          {reversal.requested_by_department && (
+                            <p className="text-sm text-gray-500">{reversal.requested_by_department}</p>
+                          )}
+                        </td>
+                        <td className="py-4 px-4">
+                          <p className="text-gray-900 max-w-xs truncate" title={reversal.reason}>
+                            {reversal.reason}
+                          </p>
+                        </td>
+                        <td className="py-4 px-4 text-center">
+                          <StatusBadge status={reversal.status} />
+                        </td>
+                        <td className="py-4 px-4 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <Button variant="ghost" size="sm" onClick={() => openDecision('view', reversal)} title="View details">
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            {reversal.status === 'pending' && canDecide && (
+                              <>
+                                <Button variant="ghost" size="sm" onClick={() => openDecision('approve', reversal)} title="Approve and reverse PRF">
+                                  <CheckCircle className="h-4 w-4 text-green-600" />
+                                </Button>
+                                <Button variant="ghost" size="sm" onClick={() => openDecision('decline', reversal)} title="Decline">
+                                  <XCircle className="h-4 w-4 text-red-600" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </CardContent>
         </Card>
 
-        {/* Quick Actions */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center">
-              <RotateCcw className="h-5 w-5 mr-2" />
-              Quick Reversal Actions
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <Button variant="outline" className="h-20 flex-col">
-                <Receipt className="h-6 w-6 mb-2" />
-                Sale Reversal
-              </Button>
-              <Button variant="outline" className="h-20 flex-col">
-                <Package className="h-6 w-6 mb-2" />
-                Return Goods
-              </Button>
-              <Button variant="outline" className="h-20 flex-col">
-                <CreditCard className="h-6 w-6 mb-2" />
-                Payment Return
-              </Button>
-              <Button variant="outline" className="h-20 flex-col">
-                <FileText className="h-6 w-6 mb-2" />
-                Bulk Actions
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        {totalPages > 1 && (
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalCount={totalCount}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+          />
+        )}
       </div>
+
+      {showNew && (
+        <NewReversalModal
+          onClose={() => setShowNew(false)}
+          onCreated={() => {
+            setShowNew(false)
+            queryClient.invalidateQueries({ queryKey: ['reversals'] })
+          }}
+        />
+      )}
+
+      {active && (
+        <Modal
+          title={
+            active.kind === 'approve'
+              ? 'Approve Reversal'
+              : active.kind === 'decline'
+                ? 'Decline Reversal Request'
+                : `Reversal ${active.item.request_number}`
+          }
+          onClose={() => setActive(null)}
+        >
+          <div className="space-y-3 text-sm">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-gray-500">PRF</p>
+                <p className="font-medium text-gray-900">{active.item.prf_number}</p>
+              </div>
+              <div>
+                <p className="text-gray-500">Amount</p>
+                <p className="font-medium text-gray-900">{formatCurrency(Number(active.item.amount))}</p>
+              </div>
+              <div>
+                <p className="text-gray-500">Customer</p>
+                <p className="text-gray-900">{active.item.customer_name || '-'}</p>
+              </div>
+              <div>
+                <p className="text-gray-500">Status</p>
+                <StatusBadge status={active.item.status} />
+              </div>
+              <div>
+                <p className="text-gray-500">Requested</p>
+                <p className="text-gray-900">
+                  {formatDateTime(active.item.requested_at)} {active.item.requested_by_name ? `by ${active.item.requested_by_name}` : ''}
+                </p>
+              </div>
+              {active.item.decided_at && (
+                <div>
+                  <p className="text-gray-500">Decided</p>
+                  <p className="text-gray-900">
+                    {formatDateTime(active.item.decided_at)} {active.item.decided_by_name ? `by ${active.item.decided_by_name}` : ''}
+                  </p>
+                </div>
+              )}
+            </div>
+            <div>
+              <p className="text-gray-500">Reason</p>
+              <p className="text-gray-900 whitespace-pre-wrap">{active.item.reason}</p>
+            </div>
+            {active.item.notes && (
+              <div>
+                <p className="text-gray-500">Notes</p>
+                <p className="text-gray-900 whitespace-pre-wrap">{active.item.notes}</p>
+              </div>
+            )}
+            {active.item.decision_notes && (
+              <div>
+                <p className="text-gray-500">Decision notes</p>
+                <p className="text-gray-900 whitespace-pre-wrap">{active.item.decision_notes}</p>
+              </div>
+            )}
+
+            {active.kind !== 'view' && (
+              <>
+                {active.kind === 'approve' && (
+                  <p className="p-3 rounded-lg bg-yellow-50 border border-yellow-200 text-yellow-800">
+                    Approving cancels {active.item.prf_number} and credits back what it charged the customer.
+                    {active.item.prf_goods_issued && ' Its goods were issued: receive them back through Customer Returns.'}
+                  </p>
+                )}
+                <textarea
+                  value={decisionText}
+                  onChange={(e) => setDecisionText(e.target.value)}
+                  rows={3}
+                  className={inputClass}
+                  placeholder={active.kind === 'approve' ? 'Approval notes (optional)' : 'Reason for declining'}
+                />
+                <div className="flex justify-end gap-3">
+                  <Button variant="outline" onClick={() => setActive(null)}>
+                    Cancel
+                  </Button>
+                  {active.kind === 'approve' ? (
+                    <Button
+                      onClick={() => decisionMutation.mutate({ kind: 'approve', item: active.item })}
+                      loading={decisionMutation.isPending}
+                    >
+                      Approve &amp; Reverse PRF
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="destructive"
+                      onClick={() => decisionMutation.mutate({ kind: 'decline', item: active.item })}
+                      disabled={!decisionText.trim()}
+                      loading={decisionMutation.isPending}
+                    >
+                      Decline Request
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
     </AppLayout>
   )
 }

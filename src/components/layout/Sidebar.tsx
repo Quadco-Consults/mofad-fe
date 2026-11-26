@@ -45,7 +45,10 @@ import {
   Droplets,
   Briefcase,
   UserPlus,
-  Plus
+  Plus,
+  Archive,
+  Store,
+  ArrowLeftRight,
 } from 'lucide-react'
 
 // Define user roles for access control
@@ -102,6 +105,7 @@ const navigationSections: NavSection[] = [
         children: [
           { label: 'PRF - Purchase Requisition', href: '/orders/prf', icon: FileText, permissions: ['orders.view_prf'] },
           { label: 'PRO - Purchase Request', href: '/orders/pro', icon: ShoppingCart, permissions: ['orders.view_pro'] },
+          { label: 'Archive', href: '/archive/orders', icon: Archive, permissions: ['orders.view_prf', 'orders.view_pro'] },
         ],
       },
       {
@@ -109,10 +113,24 @@ const navigationSections: NavSection[] = [
         href: '/inventory/warehouse',
         icon: Warehouse,
         color: 'from-gray-500 to-gray-600',
-        permissions: ['inventory.view_warehouse', 'inventory.view_stocktransfer'],
+        permissions: ['inventory.view_warehouse', 'inventory.view_stocktransfer', 'returns.view_customerreturn'],
         children: [
           { label: 'Warehouse Overview', href: '/inventory/warehouse', icon: Warehouse, permissions: ['inventory.view_warehouse'] },
           { label: 'Stock Transfers', href: '/inventory/transfers', icon: Truck, permissions: ['inventory.view_stocktransfer'] },
+          { label: 'Customer Returns', href: '/inventory/returns', icon: Package, permissions: ['returns.view_customerreturn'] },
+          { label: 'Archive', href: '/archive/inventory', icon: Archive, permissions: ['inventory.view_stocktransaction', 'inventory.view_stocktransfer'] },
+        ],
+      },
+      {
+        label: 'Substores',
+        href: '/channels/substores',
+        icon: Store,
+        color: 'from-gray-500 to-gray-600',
+        permissions: ['substores.view_substore', 'substores.view_substoretransaction'],
+        children: [
+          { label: 'Substores', href: '/channels/substores', icon: Store, permissions: ['substores.view_substore'] },
+          { label: 'Transactions', href: '/channels/substores/transactions', icon: ArrowLeftRight, permissions: ['substores.view_substoretransaction'] },
+          { label: 'Archive', href: '/archive/substores', icon: Archive, permissions: ['substores.view_substoretransaction', 'substores.view_substorestocktransaction'] },
         ],
       },
       {
@@ -130,8 +148,12 @@ const navigationSections: NavSection[] = [
         permissions: ['lubebays.view_lubebay', 'accounts.view_lodgement', 'lubebays.view_lubebayexpense'],
         children: [
           { label: 'Lubebays', href: '/channels/lubebays', icon: Car, permissions: ['lubebays.view_lubebay'] },
+          { label: 'Store Inventory', href: '/channels/lubebays/inventory', icon: Package, permissions: ['inventory.view_warehouseinventory', 'lubebays.view_lubebay'] },
+          { label: 'Services', href: '/channels/lubebays/services', icon: Wrench, permissions: ['products.view_service'] },
+          { label: 'Transactions', href: '/channels/lubebays/transactions', icon: ArrowLeftRight, permissions: ['lubebays.view_lubebayservicetransaction'] },
           { label: 'All Lodgements', href: '/channels/lubebays/lodgements', icon: DollarSign, permissions: ['accounts.view_lodgement'] },
           { label: 'All Expenses', href: '/channels/lubebays/expenses', icon: Receipt, permissions: ['lubebays.view_lubebayexpense'] },
+          { label: 'Archive', href: '/archive/lubebays', icon: Archive, permissions: ['lubebays.view_lubebayservicetransaction', 'lubebays.view_lubebaytransaction', 'lubebays.view_lubebayexpense'] },
         ],
       },
       {
@@ -151,6 +173,10 @@ const navigationSections: NavSection[] = [
         icon: Users,
         color: 'from-gray-500 to-gray-600',
         permissions: ['customers.view_customer'],
+        children: [
+          { label: 'All Customers', href: '/customers', icon: Users, permissions: ['customers.view_customer'] },
+          { label: 'Archive', href: '/archive/customers', icon: Archive, permissions: ['customers.view_customertransaction'] },
+        ],
       },
       {
         label: 'Suppliers',
@@ -214,6 +240,10 @@ const navigationSections: NavSection[] = [
         icon: BookOpen,
         color: 'from-gray-500 to-gray-600',
         permissions: ['accounts.view_account'],
+        children: [
+          { label: 'Overview', href: '/accounts', icon: BookOpen, permissions: ['accounts.view_account'] },
+          { label: 'Archive', href: '/archive/accounts', icon: Archive, permissions: ['accounts.view_expense', 'accounts.view_journalentry'] },
+        ],
       },
       {
         label: 'Lodgements',
@@ -228,6 +258,13 @@ const navigationSections: NavSection[] = [
         icon: Receipt,
         color: 'from-gray-500 to-gray-600',
         permissions: ['accounts.view_expense'],
+      },
+      {
+        label: 'PRF Reversals',
+        href: '/accounts/reversals',
+        icon: ArrowLeftRight,
+        color: 'from-gray-500 to-gray-600',
+        permissions: ['orders.view_prfreversalrequest'],
       },
       {
         label: 'Supplier Returns',
