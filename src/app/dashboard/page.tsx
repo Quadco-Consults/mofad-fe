@@ -102,11 +102,11 @@ function WarehouseCard({ warehouse }: { warehouse: WarehouseValue }) {
       <CardContent className="p-5">
         <div className="flex items-start justify-between mb-4">
           <div className="flex items-center space-x-3">
-            <div className="p-2 bg-green-50 rounded-lg">
-              <Building2 className="h-5 w-5 text-mofad-green" />
+            <div className="p-1.5 bg-green-50 rounded-lg">
+              <Building2 className="h-4 w-4 text-mofad-green" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-gray-900">{warehouse.name}</h3>
+              <h3 className="text-sm font-semibold text-gray-900">{warehouse.name}</h3>
               <p className="text-xs text-gray-500 flex items-center mt-0.5">
                 <MapPin className="h-3 w-3 mr-1" />
                 {warehouse.location}
@@ -117,16 +117,16 @@ function WarehouseCard({ warehouse }: { warehouse: WarehouseValue }) {
 
         <div className="space-y-3">
           <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-            <span className="text-sm text-gray-600">Stock Value</span>
-            <span className="text-sm font-bold text-gray-900">{formatCurrency(warehouse.stock_value)}</span>
+            <span className="text-xs text-gray-600">Stock Value</span>
+            <span className="text-xs font-bold text-gray-900">{formatCurrency(warehouse.stock_value)}</span>
           </div>
           <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-            <span className="text-sm text-gray-600">Sales</span>
-            <span className="text-sm font-bold text-mofad-green">{formatCurrency(warehouse.sales)}</span>
+            <span className="text-xs text-gray-600">Sales</span>
+            <span className="text-xs font-bold text-mofad-green">{formatCurrency(warehouse.sales)}</span>
           </div>
           <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-600">Items</span>
-            <span className="text-sm font-semibold text-gray-700">{(warehouse.item_count || 0).toLocaleString()}</span>
+            <span className="text-xs text-gray-600">Items</span>
+            <span className="text-xs font-semibold text-gray-700">{(warehouse.item_count || 0).toLocaleString()}</span>
           </div>
         </div>
       </CardContent>
