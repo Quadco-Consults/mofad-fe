@@ -79,15 +79,15 @@ function MetricCard({ title, value, icon: Icon, color, bgColor, link, subtitle }
           <div className="flex items-center justify-between">
             <div className="flex-1">
               <p className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">{title} <StatHint /></p>
-              <p className="text-3xl font-bold text-gray-900 mb-1">
+              <p className="text-xl font-bold text-gray-900 mb-1">
                 <StatValue value={value} />
               </p>
               {subtitle && (
                 <p className="text-xs text-gray-500">{subtitle}</p>
               )}
             </div>
-            <div className="p-3 rounded-lg bg-mofad-green">
-              <Icon className="h-6 w-6 text-white" />
+            <div className="p-2 rounded-lg bg-mofad-green">
+              <Icon className="h-4 w-4 text-white" />
             </div>
           </div>
         </CardContent>
@@ -244,13 +244,13 @@ export default function Dashboard() {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">Lubebay Services <StatHint /></p>
-                        <p className="text-2xl font-bold text-gray-900">
+                        <p className="text-xl font-bold text-gray-900">
                           <StatValue value={stats.lubebay_services_sales} />
                         </p>
                         <p className="text-xs text-gray-500 mt-1">Oil change, diagnostics, etc.</p>
                       </div>
-                      <div className="p-3 rounded-lg bg-mofad-green">
-                        <Wrench className="h-6 w-6 text-white" />
+                      <div className="p-2 rounded-lg bg-mofad-green">
+                        <Wrench className="h-4 w-4 text-white" />
                       </div>
                     </div>
                   </CardContent>
@@ -261,13 +261,13 @@ export default function Dashboard() {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">Carwash Sales <StatHint /></p>
-                        <p className="text-2xl font-bold text-gray-900">
+                        <p className="text-xl font-bold text-gray-900">
                           <StatValue value={stats.carwash_sales} />
                         </p>
                         <p className="text-xs text-gray-500 mt-1">Car cleaning services</p>
                       </div>
-                      <div className="p-3 rounded-lg bg-mofad-green">
-                        <Car className="h-6 w-6 text-white" />
+                      <div className="p-2 rounded-lg bg-mofad-green">
+                        <Car className="h-4 w-4 text-white" />
                       </div>
                     </div>
                   </CardContent>
@@ -278,13 +278,13 @@ export default function Dashboard() {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="text-sm font-medium text-gray-600 mb-2 flex items-center gap-1">Total Revenue <StatHint /></p>
-                        <p className="text-2xl font-bold text-gray-900">
+                        <p className="text-xl font-bold text-gray-900">
                           <StatValue value={stats.total_sales_ytd} />
                         </p>
                         <p className="text-xs text-gray-500 mt-1">All channels combined</p>
                       </div>
-                      <div className="p-3 rounded-lg bg-mofad-green">
-                        <DollarSign className="h-6 w-6 text-white" />
+                      <div className="p-2 rounded-lg bg-mofad-green">
+                        <DollarSign className="h-4 w-4 text-white" />
                       </div>
                     </div>
                   </CardContent>
@@ -328,42 +328,42 @@ export default function Dashboard() {
                 <Card className="bg-white">
                   <CardContent className="p-4">
                     <p className="text-xs text-gray-600 mb-1">Warehouses</p>
-                    <p className="text-2xl font-bold text-gray-900">{stats.warehouse_count}</p>
+                    <p className="text-xl font-bold text-gray-900">{stats.warehouse_count}</p>
                   </CardContent>
                 </Card>
 
                 <Card className="bg-white">
                   <CardContent className="p-4">
                     <p className="text-xs text-gray-600 mb-1">Lubebays</p>
-                    <p className="text-2xl font-bold text-gray-900">{stats.lubebay_count}</p>
+                    <p className="text-xl font-bold text-gray-900">{stats.lubebay_count}</p>
                   </CardContent>
                 </Card>
 
                 <Card className="bg-white">
                   <CardContent className="p-4">
                     <p className="text-xs text-gray-600 mb-1">Products</p>
-                    <p className="text-2xl font-bold text-gray-900">{stats.product_count}</p>
+                    <p className="text-xl font-bold text-gray-900">{stats.product_count}</p>
                   </CardContent>
                 </Card>
 
                 <Card className="bg-white">
                   <CardContent className="p-4">
                     <p className="text-xs text-gray-600 mb-1">Customers</p>
-                    <p className="text-2xl font-bold text-gray-900">{stats.customer_count}</p>
+                    <p className="text-xl font-bold text-gray-900">{stats.customer_count}</p>
                   </CardContent>
                 </Card>
 
                 <Card className="bg-white">
                   <CardContent className="p-4">
                     <p className="text-xs text-gray-600 mb-1">Orders</p>
-                    <p className="text-2xl font-bold text-gray-900">{stats.total_orders}</p>
+                    <p className="text-xl font-bold text-gray-900">{stats.total_orders}</p>
                   </CardContent>
                 </Card>
 
                 <Card className={`${stats.low_stock_items > 0 ? 'bg-red-50 border-red-200' : 'bg-white'}`}>
                   <CardContent className="p-4">
                     <p className="text-xs text-gray-600 mb-1">Low Stock</p>
-                    <p className={`text-2xl font-bold ${stats.low_stock_items > 0 ? 'text-red-600' : 'text-gray-900'}`}>
+                    <p className={`text-xl font-bold ${stats.low_stock_items > 0 ? 'text-red-600' : 'text-gray-900'}`}>
                       {stats.low_stock_items}
                     </p>
                   </CardContent>
