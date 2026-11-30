@@ -67,6 +67,10 @@ export interface User {
   // role(s) grant.
   permission_codenames?: string[]
 
+  // True when the user may open reports and company-wide dashboard figures
+  // (the API's CanViewReports check). Absent on sessions from before it existed.
+  can_view_reports?: boolean
+
   // Legacy Laravel fields (deprecated)
   permissions?: Permission[]
   legacy_roles?: Role[]  // Renamed to avoid conflict with new roles field

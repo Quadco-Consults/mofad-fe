@@ -17,6 +17,7 @@ import {
   RefreshCw,
   ArrowUpRight,
   MapPin,
+  Lock,
 } from 'lucide-react'
 
 interface WarehouseValue {
@@ -136,14 +137,21 @@ function WarehouseCard({ warehouse }: { warehouse: WarehouseValue }) {
 
 export default function Dashboard() {
   // Fetch dashboard stats
-  const { data: dashboardStats, isLoading, refetch } = useQuery({
+  const { data: dashboardStats, isLoading, refetch, error } = useQuery({
     queryKey: ['dashboardStats'],
     queryFn: async () => {
       const data = await apiClient.getDashboardStats()
       return data as unknown as DashboardStats
     },
-    refetchInterval: 30000, // Refresh every 30 seconds
+    // A refusal will not change on retry; anything else retries as usual.
+    retry: (failureCount, err) => (err as { status?: number })?.status !== 403 && failureCount < 3,
+    // Refresh every 30 seconds, but stop polling once access is refused.
+    refetchInterval: (query) =>
+      (query.state.error as { status?: number } | null)?.status === 403 ? false : 30000,
   })
+
+  // Company-wide figures are limited to report roles; others get a notice, not zeros.
+  const noAccess = (error as { status?: number } | null)?.status === 403
 
   const stats: DashboardStats = dashboardStats || {
     total_sales_ytd: 0,
@@ -172,14 +180,27 @@ export default function Dashboard() {
             <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
             <p className="text-gray-600 mt-1">Real-time business metrics and performance overview</p>
           </div>
-          <button
+          {!noAccess && <button
             onClick={() => refetch()}
             className="flex items-center gap-2 px-4 py-2 text-sm text-white bg-mofad-green rounded-md hover:bg-mofad-green/90 transition-colors font-medium"
           >
             <RefreshCw className="h-4 w-4" />
             Refresh
-          </button>
+          </button>}
         </div>
+
+        {noAccess && (
+          <Card className="bg-white border border-gray-200">
+            <CardContent className="p-10 text-center">
+              <Lock className="h-10 w-10 mx-auto mb-3 text-gray-400" />
+              <p className="text-base font-semibold text-gray-900">Company figures are limited to management</p>
+              <p className="text-sm text-gray-600 mt-1">
+                Your account does not have reporting access. Use the menu to open your own work areas,
+                or ask an administrator if you need the dashboard.
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Loading State */}
         {isLoading && (
@@ -188,7 +209,7 @@ export default function Dashboard() {
           </div>
         )}
 
-        {!isLoading && (
+        {!isLoading && !noAccess && (
           <>
             {/* Primary Sales Metrics */}
             <div>

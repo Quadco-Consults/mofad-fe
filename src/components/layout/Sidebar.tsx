@@ -74,6 +74,9 @@ interface NavItem {
   // Legacy/fallback gating for items with no single backing model (e.g.
   // planned modules like Finance, Fleet). Ignored when `permissions` is set.
   roles?: UserRole[] // If neither is specified, all authenticated users can see it
+  // Company-wide figures: hidden unless the user can view reports (the API
+  // refuses these endpoints otherwise).
+  reportsOnly?: boolean
 }
 
 const navigation: NavItem[] = [
@@ -200,9 +203,10 @@ const navigationSections: NavSection[] = [
         permissions: ['accounts.view_lodgement'],
       },
       {
-        // No backing Django model - purely aggregated/computed views - so
-        // this stays visible to all authenticated users, same as today.
+        // No backing Django model - purely aggregated/computed views - gated
+        // by the same report-access check the API applies.
         label: 'Reports',
+        reportsOnly: true,
         href: '/reports',
         icon: TrendingUp,
         color: 'from-green-500 to-green-600',
@@ -414,7 +418,10 @@ interface SidebarProps {
 // - visible if the user holds ANY of them. Falls back to the legacy `roles`
 // gate for items with no single backing model. Items with neither are
 // visible to all authenticated users.
-const hasAccess = (item: NavItem, userRole: string | undefined, userPermissions: string[]): boolean => {
+const hasAccess = (item: NavItem, userRole: string | undefined, userPermissions: string[], canViewReports: boolean): boolean => {
+  if (item.reportsOnly && !canViewReports) {
+    return false
+  }
   if (item.permissions && item.permissions.length > 0) {
     return item.permissions.some(p => userPermissions.includes(p))
   }
@@ -428,12 +435,15 @@ const hasAccess = (item: NavItem, userRole: string | undefined, userPermissions:
 // children list is dropped unless it's independently accessible or at
 // least one child survives filtering - an expandable item with nothing
 // inside it isn't useful.
-const filterNavigation = (items: NavItem[], userRole: string | undefined, userPermissions: string[]): NavItem[] => {
+const filterNavigation = (items: NavItem[], userRole: string | undefined, userPermissions: string[], canViewReports: boolean): NavItem[] => {
   return items.reduce<NavItem[]>((acc, item) => {
+    if (item.reportsOnly && !canViewReports) {
+      return acc
+    }
     const filteredChildren = item.children
-      ? filterNavigation(item.children, userRole, userPermissions)
+      ? filterNavigation(item.children, userRole, userPermissions, canViewReports)
       : undefined
-    const ownAccess = hasAccess(item, userRole, userPermissions)
+    const ownAccess = hasAccess(item, userRole, userPermissions, canViewReports)
     const visible = item.children ? (ownAccess || (filteredChildren?.length ?? 0) > 0) : ownAccess
 
     if (visible) {
@@ -444,11 +454,11 @@ const filterNavigation = (items: NavItem[], userRole: string | undefined, userPe
 }
 
 // Helper function to filter navigation sections, dropping any section left with no items
-const filterNavigationSections = (sections: typeof navigationSections, userRole: string | undefined, userPermissions: string[]) => {
+const filterNavigationSections = (sections: typeof navigationSections, userRole: string | undefined, userPermissions: string[], canViewReports: boolean) => {
   return sections
     .map(section => ({
       ...section,
-      items: filterNavigation(section.items, userRole, userPermissions),
+      items: filterNavigation(section.items, userRole, userPermissions, canViewReports),
     }))
     .filter(section => section.items.length > 0)
 }
@@ -479,16 +489,19 @@ export function Sidebar({ collapsed }: SidebarProps) {
   }, [user])
 
   const userPermissions = useMemo(() => user?.permission_codenames || [], [user])
+  // Only an explicit false hides report items: sessions stored before the
+  // field existed keep the menu, and the API still enforces access.
+  const canViewReports = user?.can_view_reports !== false
 
   // Filter navigation based on user role/permissions
   const filteredNavigation = useMemo(() => {
-    return filterNavigation(navigation, userRole, userPermissions)
-  }, [userRole, userPermissions])
+    return filterNavigation(navigation, userRole, userPermissions, canViewReports)
+  }, [userRole, userPermissions, canViewReports])
 
   // Filter navigation sections based on user role/permissions
   const filteredNavigationSections = useMemo(() => {
-    return filterNavigationSections(navigationSections, userRole, userPermissions)
-  }, [userRole, userPermissions])
+    return filterNavigationSections(navigationSections, userRole, userPermissions, canViewReports)
+  }, [userRole, userPermissions, canViewReports])
 
   const toggleExpanded = (href: string) => {
     setExpandedItems(prev =>
