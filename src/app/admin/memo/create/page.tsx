@@ -77,7 +77,7 @@ export default function CreateMemoPage() {
   const { data: warehousesData } = useQuery({
     queryKey: ['warehouses'],
     queryFn: async () => {
-      const response = await apiClient.get('/warehouses/')
+      const response = await apiClient.get('/warehouses/', { is_active: true })
       return response
     },
   })

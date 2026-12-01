@@ -46,7 +46,7 @@ export default function WarehouseListPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('active')
   const [editingWarehouse, setEditingWarehouse] = useState<WarehouseItem | null>(null)
   const [deletingWarehouse, setDeletingWarehouse] = useState<WarehouseItem | null>(null)
   const [formData, setFormData] = useState<Partial<WarehouseItem>>({})

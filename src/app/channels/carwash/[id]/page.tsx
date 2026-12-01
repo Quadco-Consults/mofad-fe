@@ -191,7 +191,7 @@ export default function CarWashDetailPage() {
 
   const warehousesQuery = useQuery({
     queryKey: ['warehouses', 'carwash-link-options'],
-    queryFn: () => apiClient.get('/warehouses/', { size: 200 }),
+    queryFn: () => apiClient.get('/warehouses/', { size: 200, is_active: true }),
     enabled: linkingWarehouse,
   })
   const warehouses = results<WarehouseOption>(warehousesQuery.data)

@@ -101,7 +101,7 @@ export default function LubebaysPage() {
   // Lube bay stores, for linking a bay to the warehouse that holds its stock
   const { data: bayWarehousesData } = useQuery({
     queryKey: ['warehouses', 'lubebay'],
-    queryFn: () => apiClient.get('/warehouses/', { warehouse_type: 'lubebay', size: 200 }),
+    queryFn: () => apiClient.get('/warehouses/', { warehouse_type: 'lubebay', size: 200, is_active: true }),
     enabled: showCreateModal || showEditModal,
   })
   const bayWarehouses = bayWarehousesData?.results || (Array.isArray(bayWarehousesData) ? bayWarehousesData : [])

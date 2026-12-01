@@ -279,7 +279,7 @@ export default function CreateCustomerOrderPage() {
   // Fetch warehouses
   const { data: warehousesData } = useQuery({
     queryKey: ['warehouses'],
-    queryFn: () => apiClient.get('/warehouses/', { page_size: 100 }),
+    queryFn: () => apiClient.get('/warehouses/', { page_size: 100, is_active: true }),
   })
 
   const warehouses = warehousesData?.results || (Array.isArray(warehousesData) ? warehousesData : [])

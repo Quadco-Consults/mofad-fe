@@ -102,7 +102,7 @@ export default function CreateSupplierReturnPage() {
   const { data: warehouses } = useQuery({
     queryKey: ['warehouses'],
     queryFn: async () => {
-      const response = await apiClient.get('/warehouses/')
+      const response = await apiClient.get('/warehouses/', { is_active: true })
       return response as Warehouse[]
     },
   })

@@ -141,7 +141,7 @@ function CreateReturnModal({ onClose, onCreated }: { onClose: () => void; onCrea
 
   const warehousesQuery = useQuery({
     queryKey: ['warehouses'],
-    queryFn: () => apiClient.getWarehouses(),
+    queryFn: () => apiClient.getWarehouses({ is_active: true }),
   })
   const warehouses: any[] = (Array.isArray(warehousesQuery.data) ? warehousesQuery.data : (warehousesQuery.data as any)?.results) || []
 
@@ -436,7 +436,7 @@ export default function ReturnsPage() {
 
   const warehousesQuery = useQuery({
     queryKey: ['warehouses'],
-    queryFn: () => apiClient.getWarehouses(),
+    queryFn: () => apiClient.getWarehouses({ is_active: true }),
     enabled: active?.kind === 'receive',
   })
   const warehouses: any[] = (Array.isArray(warehousesQuery.data) ? warehousesQuery.data : (warehousesQuery.data as any)?.results) || []

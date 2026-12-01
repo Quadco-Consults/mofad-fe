@@ -134,7 +134,7 @@ export default function SubstoreInventoryPage() {
   // Fetch all warehouses for transfer options
   const { data: allWarehousesData } = useQuery({
     queryKey: ['warehouses-all'],
-    queryFn: () => apiClient.get<Warehouse[]>('/warehouses/'),
+    queryFn: () => apiClient.get<Warehouse[]>('/warehouses/', { is_active: true }),
   })
 
   // Fetch warehouse inventory

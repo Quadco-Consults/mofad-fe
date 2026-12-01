@@ -139,7 +139,7 @@ export default function EditMemoPage() {
 
   const { data: warehousesData } = useQuery({
     queryKey: ['warehouses', 'memo-edit'],
-    queryFn: () => apiClient.get('/warehouses/'),
+    queryFn: () => apiClient.get('/warehouses/', { is_active: true }),
     enabled: isProcurement,
   })
   const warehouses = toList(warehousesData)

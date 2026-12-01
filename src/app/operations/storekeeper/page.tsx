@@ -68,7 +68,7 @@ const StorekeeperPage = () => {
   // Fetch warehouses
   const { data: warehousesResponse, isLoading: warehousesLoading, error: warehousesError } = useQuery({
     queryKey: ['warehouses'],
-    queryFn: () => apiClient.getWarehouses(),
+    queryFn: () => apiClient.getWarehouses({ is_active: true }),
     refetchOnWindowFocus: false,
   })
 
