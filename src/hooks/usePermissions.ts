@@ -1,6 +1,25 @@
 import { useAuthStore } from '@/store/authStore'
 import { useMemo } from 'react'
-import type { AccessibleEntity } from '@/types'
+import type { AccessibleEntity, User } from '@/types'
+
+type EntityType = 'warehouse' | 'substore' | 'lubebay'
+
+// Mirrors the backend User.is_admin(): superusers, staff, and anyone holding an
+// "Admin" or "Super Admin" role (case-insensitive) can see every entity.
+const ADMIN_ROLES = ['admin', 'super admin']
+
+function isAdminUser(user: User): boolean {
+  if (user.is_superuser || user.is_staff) return true
+  const names = [...(user.roles ?? []), ...(user.role ? [user.role] : [])]
+  return names.some(name => typeof name === 'string' && ADMIN_ROLES.includes(name.toLowerCase()))
+}
+
+// The "all access" flags may come at the top level or nested under entity_access.
+function hasAllAccess(user: User, entityType: EntityType): boolean {
+  if (isAdminUser(user)) return true
+  const key = `has_all_${entityType}_access` as const
+  return Boolean(user[key] || user.entity_access?.[key])
+}
 
 /**
  * Hook to check if user has access to specific entity
@@ -15,8 +34,7 @@ export function useEntityAccess(entityType: 'warehouse' | 'substore' | 'lubebay'
   return useMemo(() => {
     if (!user) return false
 
-    // Admins/staff have access to everything
-    if (user.is_staff) return true
+    if (hasAllAccess(user, entityType)) return true
 
     const numericId = typeof entityId === 'string' ? parseInt(entityId) : entityId
 
@@ -63,8 +81,7 @@ export function useAccessibleEntities(entityType: 'warehouse' | 'substore' | 'lu
   return useMemo(() => {
     if (!user) return []
 
-    // Admins/staff have access to everything
-    if (user.is_staff) return null
+    if (hasAllAccess(user, entityType)) return null
 
     switch (entityType) {
       case 'warehouse':
@@ -90,7 +107,7 @@ export function useAccessibleEntities(entityType: 'warehouse' | 'substore' | 'lu
  */
 export function useIsAdmin(): boolean {
   const user = useAuthStore(state => state.user)
-  return user?.is_staff || false
+  return user ? isAdminUser(user) : false
 }
 
 /**
