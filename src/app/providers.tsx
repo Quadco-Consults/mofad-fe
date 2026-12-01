@@ -14,10 +14,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
             staleTime: 5 * 60 * 1000, // 5 minutes - data considered fresh
             gcTime: 10 * 60 * 1000, // 10 minutes - cache time (formerly cacheTime)
             retry: (failureCount, error) => {
-              // Don't retry on 404s or 401s
-              const status = (error as any)?.response?.status
-              if (status === 404 || status === 401) return false
-              // Retry up to 2 times for other errors
+              // apiClient puts the HTTP status on the error itself. A 4xx (no permission, not
+              // found, bad request) will fail the same way again, so show it at once instead of
+              // retrying with back-off; retry network errors and 5xx up to 2 times.
+              const status = (error as any)?.status ?? (error as any)?.response?.status
+              if (typeof status === 'number' && status >= 400 && status < 500) return false
               return failureCount < 2
             },
             refetchOnWindowFocus: false,
