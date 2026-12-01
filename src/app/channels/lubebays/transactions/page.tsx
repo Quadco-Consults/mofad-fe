@@ -15,6 +15,7 @@ import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
+import { RecordSaleModal, type LubebaySalePayload } from './RecordSaleModal'
 import {
   Search,
   Download,
@@ -316,253 +317,6 @@ function TransactionDetailModal({
   return createPortal(modalContent, document.body)
 }
 
-interface CreateTransactionModalProps {
-  isOpen: boolean
-  onClose: () => void
-  onSubmit: (data: any) => void
-  isLoading: boolean
-}
-
-function CreateTransactionModal({ isOpen, onClose, onSubmit, isLoading }: CreateTransactionModalProps) {
-  const [formData, setFormData] = useState({
-    lubebay: '',
-    payment_method: 'cash',
-    bank_reference: '',
-    comment: '',
-    items: [{ service: '', quantity: 1, unit_price: '' }],
-  })
-
-  const { data: lubebaysList } = useQuery({
-    queryKey: ['lubebays-list'],
-    queryFn: () => apiClient.getLubebays(),
-  })
-
-  const { data: servicesList } = useQuery({
-    queryKey: ['services-list'],
-    queryFn: () => apiClient.getServices(),
-  })
-
-  const lubebays = (Array.isArray(lubebaysList) ? lubebaysList : (lubebaysList as any)?.results) || []
-  const services = (Array.isArray(servicesList) ? servicesList : (servicesList as any)?.results) || []
-
-  const addItem = () => {
-    setFormData(prev => ({
-      ...prev,
-      items: [...prev.items, { service: '', quantity: 1, unit_price: '' }],
-    }))
-  }
-
-  const removeItem = (index: number) => {
-    if (formData.items.length > 1) {
-      setFormData(prev => ({
-        ...prev,
-        items: prev.items.filter((_, i) => i !== index),
-      }))
-    }
-  }
-
-  const updateItem = (index: number, field: string, value: any) => {
-    setFormData(prev => ({
-      ...prev,
-      items: prev.items.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
-    }))
-  }
-
-  const handleServiceSelect = (index: number, serviceId: string) => {
-    const selectedService = services.find((s: any) => s.id === parseInt(serviceId))
-    updateItem(index, 'service', serviceId)
-    if (selectedService) {
-      updateItem(index, 'unit_price', selectedService.price || selectedService.unit_price || '')
-    }
-  }
-
-  const calculateTotal = () => {
-    return formData.items.reduce((sum, item) => {
-      return sum + (parseFloat(item.unit_price) || 0) * (item.quantity || 0)
-    }, 0)
-  }
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    onSubmit({
-      lubebay: parseInt(formData.lubebay),
-      payment_method: formData.payment_method,
-      bank_reference: formData.bank_reference || undefined,
-      comment: formData.comment || undefined,
-      items: formData.items
-        .filter(item => item.service && item.quantity > 0)
-        .map(item => ({
-          service: parseInt(item.service),
-          quantity: item.quantity,
-          unit_price: parseFloat(item.unit_price),
-        })),
-    })
-  }
-
-  const resetForm = () => {
-    setFormData({
-      lubebay: '',
-      payment_method: 'cash',
-      bank_reference: '',
-      comment: '',
-      items: [{ service: '', quantity: 1, unit_price: '' }],
-    })
-  }
-
-  if (!isOpen) return null
-
-  const modalContent = (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999] p-4">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-4 border-b">
-          <h2 className="text-lg font-semibold">Create Service Transaction</h2>
-          <Button variant="ghost" size="sm" onClick={onClose} className="h-8 w-8 p-0">
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-1">Lubebay *</label>
-            <select
-              required
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-              value={formData.lubebay}
-              onChange={(e) => setFormData(prev => ({ ...prev, lubebay: e.target.value }))}
-            >
-              <option value="">Select Lubebay</option>
-              {lubebays.map((lubebay: any) => (
-                <option key={lubebay.id} value={lubebay.id}>
-                  {lubebay.name} ({lubebay.code})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Service Items */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="block text-sm font-medium">Service Items *</label>
-              <Button type="button" variant="outline" size="sm" onClick={addItem}>
-                <Plus className="w-4 h-4 mr-1" />
-                Add Item
-              </Button>
-            </div>
-            <div className="space-y-3">
-              {formData.items.map((item, index) => (
-                <div key={index} className="flex gap-2 items-start p-3 border rounded-md">
-                  <div className="flex-1">
-                    <select
-                      required
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-sm"
-                      value={item.service}
-                      onChange={(e) => handleServiceSelect(index, e.target.value)}
-                    >
-                      <option value="">Select Service</option>
-                      {services.map((service: any) => (
-                        <option key={service.id} value={service.id}>
-                          {service.name} - {formatCurrency(service.price || service.unit_price || 0)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="w-20">
-                    <input
-                      type="number"
-                      min="1"
-                      required
-                      placeholder="Qty"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-sm"
-                      value={item.quantity}
-                      onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value) || 1)}
-                    />
-                  </div>
-                  <div className="w-28">
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      placeholder="Price"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-sm"
-                      value={item.unit_price}
-                      onChange={(e) => updateItem(index, 'unit_price', e.target.value)}
-                    />
-                  </div>
-                  {formData.items.length > 1 && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => removeItem(index)}>
-                      <Trash2 className="w-4 h-4 text-red-500" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="mt-3 p-3 bg-gray-50 rounded-md flex justify-between">
-              <span className="font-medium">Total:</span>
-              <span className="font-bold text-primary">{formatCurrency(calculateTotal())}</span>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">Payment Method *</label>
-            <select
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-              value={formData.payment_method}
-              onChange={(e) => setFormData(prev => ({ ...prev, payment_method: e.target.value }))}
-            >
-              <option value="cash">Cash</option>
-              <option value="bank_transfer">Bank Transfer</option>
-              <option value="pos">POS</option>
-              <option value="mobile">Mobile Payment</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">Bank Reference</label>
-            <input
-              type="text"
-              placeholder="Optional reference number"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-              value={formData.bank_reference}
-              onChange={(e) => setFormData(prev => ({ ...prev, bank_reference: e.target.value }))}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">Comment</label>
-            <textarea
-              rows={2}
-              placeholder="Add notes about this transaction..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-              value={formData.comment}
-              onChange={(e) => setFormData(prev => ({ ...prev, comment: e.target.value }))}
-            />
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                resetForm()
-                onClose()
-              }}
-              className="flex-1"
-            >
-              Cancel
-            </Button>
-            <Button type="submit" className="flex-1 mofad-btn-primary" disabled={isLoading}>
-              {isLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
-              Create Transaction
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
-  )
-
-  return createPortal(modalContent, document.body)
-}
-
 export default function LubebayServiceTransactionsPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
@@ -605,13 +359,22 @@ export default function LubebayServiceTransactionsPage() {
   })
 
   // Create transaction mutation
+  // A sale with services and products is saved as two transactions (services, lubricant_sales)
   const createMutation = useMutation({
-    mutationFn: (data: any) => apiClient.createLst(data),
-    onSuccess: () => {
+    mutationFn: async (sales: LubebaySalePayload[]) => {
+      for (const sale of sales) {
+        await apiClient.createLst(sale)
+      }
+    },
+    onSuccess: (_, sales) => {
       queryClient.invalidateQueries({ queryKey: ['lst-transactions'] })
       queryClient.invalidateQueries({ queryKey: ['lst-stats'] })
       setShowCreateModal(false)
-      addToast({ type: 'success', title: 'Success', message: 'Transaction created successfully' })
+      addToast({
+        type: 'success',
+        title: 'Sale recorded',
+        message: sales.length > 1 ? 'Services and products saved as two transactions' : 'Transaction created successfully',
+      })
     },
     onError: (error: any) => {
       addToast({ type: 'error', title: 'Error', message: error.message || 'Failed to create transaction' })
@@ -796,7 +559,7 @@ export default function LubebayServiceTransactionsPage() {
             </Button>
             <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
-              Create Transaction
+              Record Sale
             </Button>
           </div>
         </div>
@@ -959,7 +722,7 @@ export default function LubebayServiceTransactionsPage() {
                 </p>
                 <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
                   <Plus className="w-4 h-4 mr-2" />
-                  Create Transaction
+                  Record Sale
                 </Button>
               </div>
             ) : (
@@ -1095,11 +858,11 @@ export default function LubebayServiceTransactionsPage() {
           </CardContent>
         </Card>
 
-        {/* Create Transaction Modal */}
-        <CreateTransactionModal
+        {/* Record Sale Modal */}
+        <RecordSaleModal
           isOpen={showCreateModal}
           onClose={() => setShowCreateModal(false)}
-          onSubmit={(data) => createMutation.mutate(data)}
+          onSubmit={(sales) => createMutation.mutate(sales)}
           isLoading={createMutation.isPending}
         />
 

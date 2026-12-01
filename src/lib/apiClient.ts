@@ -3959,11 +3959,14 @@ class ApiClient {
 
   async createLst(data: {
     lubebay: number
+    transaction_type?: 'services' | 'lubricant_sales'
     payment_method?: string
     comment?: string
     bank_reference?: string
+    // Each line is a service or a product from the bay's store
     items: Array<{
-      service: number
+      service?: number
+      product?: number
       quantity: number
       unit_price: number
     }>
