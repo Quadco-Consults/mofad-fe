@@ -2,12 +2,12 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
-import { useToast } from '@/components/ui/Toast'
 import { OrderDocumentModal } from './OrderDocumentModal'
+import { ReceiveProModal } from '@/components/orders/ReceiveProModal'
 import {
   Package,
   TrendingDown,
@@ -48,19 +48,8 @@ interface StoreKeeperItem {
   actions: string[]
 }
 
-interface ProductSelection {
-  productId: string
-  productCode: string
-  productName: string
-  quantity: number
-  unitPrice: number
-  totalPrice: number
-}
-
 const StorekeeperPage = () => {
   const router = useRouter()
-  const queryClient = useQueryClient()
-  const { addToast } = useToast()
   const [activeTab, setActiveTab] = useState<'issue' | 'receive'>('issue')
   const [searchTerm, setSearchTerm] = useState('')
   const [timeFilter, setTimeFilter] = useState('Last 30 days')
@@ -72,7 +61,6 @@ const StorekeeperPage = () => {
   const [documentView, setDocumentView] = useState<{ source: 'prf' | 'pro'; id: string; kind: 'invoice' | 'waybill' } | null>(null)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
   const [selectedItem, setSelectedItem] = useState<StoreKeeperItem | null>(null)
-  const [selectedProducts, setSelectedProducts] = useState<ProductSelection[]>([])
   const [selectedWarehouse, setSelectedWarehouse] = useState<number | null>(null)
 
   // Fetch warehouses
@@ -203,17 +191,9 @@ const StorekeeperPage = () => {
     return <span className="text-gray-500 text-sm">{checkout}</span>
   }
 
-  // Fetch selected PRO details for receiving
-  const { data: selectedProData, isLoading: proDetailsLoading } = useQuery({
-    queryKey: ['pro-details', selectedItem?.id],
-    queryFn: () => apiClient.getProById(selectedItem!.id),
-    enabled: !!selectedItem && showReceiveGoodsModal,
-  })
-
   // Event handlers
   const handleReceiveGoods = (item: StoreKeeperItem) => {
     setSelectedItem(item)
-    setSelectedProducts([]) // Reset selected products
     setShowReceiveGoodsModal(true)
   }
 
@@ -229,38 +209,6 @@ const StorekeeperPage = () => {
 
   const handleGenerateWaybill = (item: StoreKeeperItem) => {
     setDocumentView({ source: documentSource, id: item.id, kind: 'waybill' })
-  }
-
-  // Receive goods mutation
-  const receiveGoodsMutation = useMutation({
-    mutationFn: async ({ proId, items }: { proId: number, items: Array<{ product_id: number, quantity_received: number }> }) => {
-      return apiClient.receivePro(proId, { items })
-    },
-    onSuccess: () => {
-      setShowReceiveGoodsModal(false)
-      setShowSuccessModal(true)
-      queryClient.invalidateQueries({ queryKey: ['pros-for-receive'] })
-    },
-    onError: (error: any) => {
-      addToast({ type: 'error', title: 'Error receiving goods', message: error?.message || 'Unknown error' })
-    }
-  })
-
-  const handleConfirmReceiveGoods = () => {
-    if (!selectedItem || selectedProducts.length === 0) {
-      addToast({ type: 'warning', title: 'Nothing to receive', message: 'Add at least one product with a quantity to receive' })
-      return
-    }
-
-    const items = selectedProducts.map(p => ({
-      product_id: parseInt(p.productId),
-      quantity_received: p.quantity
-    }))
-
-    receiveGoodsMutation.mutate({
-      proId: parseInt(selectedItem.id),
-      items
-    })
   }
 
   const currentData = activeTab === 'issue' ? filteredIssuedGoods : filteredReceivedGoods
@@ -546,188 +494,11 @@ const StorekeeperPage = () => {
 
         {/* Receive Goods Modal */}
         {showReceiveGoodsModal && selectedItem && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-lg font-semibold text-gray-900">
-                  Receive Goods - PRO #{selectedItem.invoiceId}
-                </h3>
-                <button
-                  onClick={() => setShowReceiveGoodsModal(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <XCircle className="w-6 h-6" />
-                </button>
-              </div>
-
-              {proDetailsLoading ? (
-                <div className="text-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-500 mx-auto mb-4"></div>
-                  <p className="text-gray-600">Loading PRO details...</p>
-                </div>
-              ) : selectedProData ? (
-                <>
-                  {/* PRO Info */}
-                  <div className="mb-6 bg-gray-50 p-4 rounded-lg">
-                    <div className="grid grid-cols-2 gap-4 text-sm">
-                      <div>
-                        <span className="text-gray-600">Supplier:</span>
-                        <span className="ml-2 font-medium">{selectedProData.supplier || 'N/A'}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-600">Total Amount:</span>
-                        <span className="ml-2 font-medium">{formatCurrency(selectedProData.total_amount)}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-600">Destination Warehouse:</span>
-                        <span className="ml-2 font-medium text-orange-600">
-                          {selectedProData.delivery_location_name || 'Not specified'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-gray-600">PRO Number:</span>
-                        <span className="ml-2 font-medium">{selectedProData.pro_number}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Product List */}
-                  <div className="mb-6">
-                    <h4 className="font-medium text-gray-900 mb-4">Items to Receive</h4>
-                    <div className="overflow-x-auto">
-                      <table className="w-full border border-gray-200">
-                        <thead className="bg-gray-50">
-                          <tr>
-                            <th className="px-4 py-3 text-left text-sm font-medium text-gray-700">Product</th>
-                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-700">Ordered Qty</th>
-                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-700">Already Received</th>
-                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-700">Remaining</th>
-                            <th className="px-4 py-3 text-right text-sm font-medium text-gray-700">Receive Now</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {selectedProData.items && selectedProData.items.length > 0 ? (
-                            selectedProData.items.map((item: any, index: number) => {
-                              const remaining = parseFloat(item.quantity_remaining || item.quantity || 0)
-                              const currentQty = selectedProducts.find(p => p.productId === String(item.product))?.quantity || 0
-
-                              return (
-                                <tr key={index} className="border-b">
-                                  <td className="px-4 py-3 text-sm">
-                                    <div>{item.product_name}</div>
-                                    <div className="text-xs text-gray-500">{item.product_code}</div>
-                                  </td>
-                                  <td className="px-4 py-3 text-sm text-right">{item.quantity}</td>
-                                  <td className="px-4 py-3 text-sm text-right">
-                                    {item.quantity_delivered || 0}
-                                  </td>
-                                  <td className="px-4 py-3 text-sm text-right font-medium">
-                                    {remaining}
-                                  </td>
-                                  <td className="px-4 py-3 text-sm text-right">
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max={remaining}
-                                      value={currentQty}
-                                      onChange={(e) => {
-                                        const qty = parseFloat(e.target.value) || 0
-                                        const productId = String(item.product)
-
-                                        if (qty <= 0) {
-                                          // Remove from list
-                                          setSelectedProducts(prev => prev.filter(p => p.productId !== productId))
-                                        } else if (qty <= remaining) {
-                                          // Add or update
-                                          setSelectedProducts(prev => {
-                                            const existing = prev.find(p => p.productId === productId)
-                                            if (existing) {
-                                              return prev.map(p =>
-                                                p.productId === productId
-                                                  ? { ...p, quantity: qty }
-                                                  : p
-                                              )
-                                            } else {
-                                              return [...prev, {
-                                                productId,
-                                                productCode: item.product_code,
-                                                productName: item.product_name,
-                                                quantity: qty,
-                                                unitPrice: item.unit_price || 0,
-                                                totalPrice: qty * (item.unit_price || 0)
-                                              }]
-                                            }
-                                          })
-                                        }
-                                      }}
-                                      className="w-24 px-2 py-1 border border-gray-300 rounded text-right"
-                                      placeholder="0"
-                                    />
-                                  </td>
-                                </tr>
-                              )
-                            })
-                          ) : (
-                            <tr>
-                              <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
-                                No items found in this PRO
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {/* Summary */}
-                  {selectedProducts.length > 0 && (
-                    <div className="mb-6 bg-blue-50 p-4 rounded-lg">
-                      <h5 className="font-medium text-gray-900 mb-2">Receiving Summary</h5>
-                      <div className="space-y-1 text-sm">
-                        {selectedProducts.map((p, idx) => (
-                          <div key={idx} className="flex justify-between">
-                            <span>{p.productName}</span>
-                            <span className="font-medium">Qty: {p.quantity}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex justify-end space-x-4">
-                    <button
-                      onClick={() => setShowReceiveGoodsModal(false)}
-                      className="px-6 py-2 text-gray-600 hover:text-gray-800"
-                      disabled={receiveGoodsMutation.isPending}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      onClick={handleConfirmReceiveGoods}
-                      disabled={receiveGoodsMutation.isPending || selectedProducts.length === 0}
-                      className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center"
-                    >
-                      {receiveGoodsMutation.isPending ? (
-                        <>
-                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                          Processing...
-                        </>
-                      ) : (
-                        <>
-                          <CheckCircle className="w-4 h-4 mr-2" />
-                          Confirm Receive ({selectedProducts.length} items)
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="text-center py-8 text-gray-500">
-                  Failed to load PRO details
-                </div>
-              )}
-            </div>
-          </div>
+          <ReceiveProModal
+            proId={selectedItem.id}
+            onClose={() => setShowReceiveGoodsModal(false)}
+            onReceived={() => setShowSuccessModal(true)}
+          />
         )}
 
         {/* Success Modal */}

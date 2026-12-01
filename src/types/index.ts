@@ -704,3 +704,15 @@ export interface PaymentVoucherStats {
   total_amount: number
   pending_amount: number
 }
+
+// Why part of a supplier delivery was not taken into stock (GRN line rejection)
+export type GRNRejectionCategory = 'leakage' | 'damaged' | 'expired' | 'wrong_product' | 'quality' | 'other'
+
+export const GRN_REJECTION_CATEGORIES: { value: GRNRejectionCategory; label: string }[] = [
+  { value: 'leakage', label: 'Leakage' },
+  { value: 'damaged', label: 'Damaged' },
+  { value: 'expired', label: 'Expired' },
+  { value: 'wrong_product', label: 'Wrong product' },
+  { value: 'quality', label: 'Quality issue' },
+  { value: 'other', label: 'Other' },
+]

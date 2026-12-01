@@ -1,6 +1,6 @@
 // Django API client for MOFAD backend integration
 // BUILD: 2026-04-03-17:00 - Force rebuild to fix stock transactions
-import { LoginForm, User, AccountStats } from '../types'
+import { LoginForm, User, AccountStats, GRNRejectionCategory } from '../types'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000/api/v1'
 console.log('[API Client v2.0] Base URL:', API_BASE_URL)
@@ -3136,8 +3136,19 @@ class ApiClient {
     items: Array<{
       product_id: number
       quantity_received: number
+      // Part of the delivery not taken into stock, with the reason (leakage, damaged, ...)
+      quantity_rejected?: number
+      rejection_category?: GRNRejectionCategory
+      rejection_reason?: string
+      notes?: string
+      batch_number?: string
     }>
     notes?: string
+    supplier_invoice_number?: string
+    supplier_delivery_note?: string
+    vehicle_number?: string
+    driver_name?: string
+    driver_phone?: string
   }): Promise<any> {
     return this.request(`/pros/${id}/receive/`, {
       method: 'POST',

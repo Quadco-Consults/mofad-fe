@@ -5,6 +5,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
+import { ReceiveProModal } from '@/components/orders/ReceiveProModal'
+import { GRN_REJECTION_CATEGORIES } from '@/types'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Eye, CheckCircle, XCircle, Plus, Package, Warehouse, AlertTriangle, TrendingUp, TrendingDown, Loader2, AlertCircle as AlertCircleIcon, ArrowLeft, MapPin, Search, Filter, FileText, Calendar, User, ArrowUp, ArrowDown, Settings, Upload, ChevronDown, ChevronRight } from 'lucide-react'
 
@@ -80,11 +82,7 @@ export default function WarehouseInventoryPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [stockFilter, setStockFilter] = useState<'all' | 'in-stock' | 'out-of-stock'>('all')
   const [showReceiveGoodsModal, setShowReceiveGoodsModal] = useState(false)
-  const [receiveQuantity, setReceiveQuantity] = useState<number>(0)
-  const [batchNumber, setBatchNumber] = useState('')
-  const [receiptDate, setReceiptDate] = useState(new Date().toISOString().split('T')[0])
   const [receiveNotes, setReceiveNotes] = useState('')
-  const [isReceiving, setIsReceiving] = useState(false)
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [isUploading, setIsUploading] = useState(false)
@@ -793,7 +791,6 @@ export default function WarehouseInventoryPage() {
                             className="bg-gradient-to-r from-orange-500 to-amber-500 text-white px-3 py-1 rounded text-xs hover:from-orange-600 hover:to-amber-600"
                             onClick={() => {
                               setSelectedReceipt(receipt)
-                              setReceiveQuantity(receipt.pendingQty)
                               setShowReceiveGoodsModal(true)
                             }}
                           >
@@ -868,6 +865,12 @@ export default function WarehouseInventoryPage() {
                                   {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                                   {grn.grn_number}
                                 </button>
+                                {(grn.supplier_delivery_note || grn.supplier_invoice_number) && (
+                                  <div className="ml-6 mt-1 text-xs text-gray-500">
+                                    {grn.supplier_delivery_note && <div>DN: {grn.supplier_delivery_note}</div>}
+                                    {grn.supplier_invoice_number && <div>Inv: {grn.supplier_invoice_number}</div>}
+                                  </div>
+                                )}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{grn.pro_number}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{grn.supplier_name}</td>
@@ -937,6 +940,7 @@ export default function WarehouseInventoryPage() {
                                             <th className="px-4 py-2 text-right text-xs font-medium text-gray-500 uppercase">Total Value</th>
                                             <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Batch No</th>
                                             <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Expiry Date</th>
+                                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Remarks</th>
                                           </tr>
                                         </thead>
                                         <tbody className="bg-white divide-y divide-gray-200">
@@ -956,16 +960,26 @@ export default function WarehouseInventoryPage() {
                                                 {item.quantity_rejected?.toLocaleString() || 0}
                                               </td>
                                               <td className="px-4 py-3 text-sm text-right text-gray-900">
-                                                ₦{item.unit_price?.toLocaleString() || 0}
+                                                ₦{Number(item.unit_cost ?? item.unit_price ?? 0).toLocaleString()}
                                               </td>
                                               <td className="px-4 py-3 text-sm text-right text-gray-900 font-medium">
-                                                ₦{((item.quantity_accepted || 0) * (item.unit_price || 0)).toLocaleString()}
+                                                ₦{(Number(item.quantity_accepted || 0) * Number(item.unit_cost ?? item.unit_price ?? 0)).toLocaleString()}
                                               </td>
                                               <td className="px-4 py-3 text-sm text-gray-700">
                                                 {item.batch_number || '-'}
                                               </td>
                                               <td className="px-4 py-3 text-sm text-gray-700">
                                                 {item.expiry_date ? new Date(item.expiry_date).toLocaleDateString() : '-'}
+                                              </td>
+                                              <td className="px-4 py-3 text-sm text-gray-700 max-w-xs">
+                                                {item.rejection_category && (
+                                                  <div className="text-red-600">
+                                                    {GRN_REJECTION_CATEGORIES.find(c => c.value === item.rejection_category)?.label ?? item.rejection_category}
+                                                    {item.rejection_reason ? `: ${item.rejection_reason}` : ''}
+                                                  </div>
+                                                )}
+                                                {item.notes && <div>{item.notes}</div>}
+                                                {!item.rejection_category && !item.notes && '-'}
                                               </td>
                                             </tr>
                                           ))}
@@ -1145,206 +1159,14 @@ export default function WarehouseInventoryPage() {
 
         {/* Receive Goods Modal */}
         {showReceiveGoodsModal && selectedReceipt && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg shadow-xl max-w-3xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-center p-6 border-b">
-                <h3 className="text-xl font-semibold text-gray-900">Receive Goods - {selectedReceipt.proNumber}</h3>
-                <button
-                  onClick={() => {
-                    setShowReceiveGoodsModal(false)
-                    setSelectedReceipt(null)
-                    setReceiveQuantity(0)
-                    setBatchNumber('')
-                    setReceiveNotes('')
-                    setReceiptDate(new Date().toISOString().split('T')[0])
-                  }}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <XCircle className="h-6 w-6" />
-                </button>
-              </div>
-
-              <div className="p-6 space-y-6">
-                {/* Order Details Section */}
-                <div className="bg-gray-50 p-4 rounded-lg">
-                  <h4 className="font-semibold text-gray-900 mb-3">Order Details</h4>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-sm text-gray-600">PRO Number</p>
-                      <p className="font-medium text-gray-900">{selectedReceipt.proNumber}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Supplier</p>
-                      <p className="font-medium text-gray-900">{selectedReceipt.supplierName}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Product Code</p>
-                      <p className="font-medium text-gray-900">{selectedReceipt.productCode}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Product Name</p>
-                      <p className="font-medium text-gray-900">{selectedReceipt.productName}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Order Date</p>
-                      <p className="font-medium text-gray-900">{selectedReceipt.orderDate}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-600">Expected Date</p>
-                      <p className="font-medium text-gray-900">{selectedReceipt.expectedDate}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Quantity Summary */}
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="bg-blue-50 p-4 rounded-lg">
-                    <p className="text-sm text-blue-800 font-medium">Ordered Quantity</p>
-                    <p className="text-2xl font-bold text-blue-600">{(selectedReceipt.orderedQty || 0).toLocaleString()}</p>
-                  </div>
-                  <div className="bg-green-50 p-4 rounded-lg">
-                    <p className="text-sm text-green-800 font-medium">Already Received</p>
-                    <p className="text-2xl font-bold text-green-600">{(selectedReceipt.receivedQty || 0).toLocaleString()}</p>
-                  </div>
-                  <div className="bg-orange-50 p-4 rounded-lg">
-                    <p className="text-sm text-orange-800 font-medium">Pending</p>
-                    <p className="text-2xl font-bold text-orange-600">{(selectedReceipt.pendingQty || 0).toLocaleString()}</p>
-                  </div>
-                </div>
-
-                {/* Receive Quantity Form */}
-                <div className="border-t pt-6">
-                  <h4 className="font-semibold text-gray-900 mb-4">Record Received Quantity</h4>
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Quantity Receiving Now <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-lg"
-                        value={receiveQuantity}
-                        onChange={(e) => setReceiveQuantity(Number(e.target.value))}
-                        min="0"
-                        max={selectedReceipt.pendingQty}
-                        placeholder="Enter quantity received"
-                      />
-                      <p className="text-sm text-gray-500 mt-1">
-                        Maximum: {(selectedReceipt.pendingQty || 0).toLocaleString()} units
-                      </p>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Unit Price</label>
-                      <input
-                        type="text"
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-gray-50"
-                        value={`₦${(selectedReceipt.unitPrice || 0).toLocaleString()}`}
-                        disabled
-                      />
-                    </div>
-
-                    <div className="bg-gray-50 p-4 rounded-lg">
-                      <div className="flex justify-between items-center">
-                        <span className="text-gray-700 font-medium">Total Value of This Receipt:</span>
-                        <span className="text-2xl font-bold text-gray-900">
-                          ₦{(receiveQuantity * (selectedReceipt.unitPrice || 0)).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Batch Number (Optional)</label>
-                      <input
-                        type="text"
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                        placeholder="Enter batch number if applicable"
-                        value={batchNumber}
-                        onChange={(e) => setBatchNumber(e.target.value)}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Receipt Date</label>
-                      <input
-                        type="date"
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                        value={receiptDate}
-                        onChange={(e) => setReceiptDate(e.target.value)}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Notes</label>
-                      <textarea
-                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-                        rows={3}
-                        placeholder="Add any notes about this receipt (condition, quality, etc.)"
-                        value={receiveNotes}
-                        onChange={(e) => setReceiveNotes(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 p-6 border-t bg-gray-50">
-                <button
-                  onClick={() => {
-                    setShowReceiveGoodsModal(false)
-                    setSelectedReceipt(null)
-                    setReceiveQuantity(0)
-                    setBatchNumber('')
-                    setReceiveNotes('')
-                    setReceiptDate(new Date().toISOString().split('T')[0])
-                  }}
-                  className="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-                  disabled={isReceiving}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={async () => {
-                    if (!selectedReceipt) return
-
-                    setIsReceiving(true)
-                    try {
-                      // Call the API to receive goods
-                      await api.receivePro(selectedReceipt.proId, {
-                        items: [{
-                          product_id: selectedReceipt.productId,
-                          quantity_received: receiveQuantity
-                        }],
-                        notes: receiveNotes || `Received ${receiveQuantity} units${batchNumber ? `, Batch: ${batchNumber}` : ''}`
-                      })
-
-                      // Show success message
-                      alert(`Successfully received ${receiveQuantity} units of ${selectedReceipt.productName}!`)
-
-                      // Refresh the pending receipts list
-                      refetch()
-
-                      // Close modal and reset state
-                      setShowReceiveGoodsModal(false)
-                      setSelectedReceipt(null)
-                      setReceiveQuantity(0)
-                      setBatchNumber('')
-                      setReceiveNotes('')
-                    } catch (error: any) {
-                      console.error('Error receiving goods:', error)
-                      alert(`Failed to receive goods: ${error.message || 'Unknown error'}`)
-                    } finally {
-                      setIsReceiving(false)
-                    }
-                  }}
-                  className="px-6 py-2 bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-lg hover:from-orange-600 hover:to-amber-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                  disabled={isReceiving || receiveQuantity <= 0 || receiveQuantity > selectedReceipt.pendingQty}
-                >
-                  {isReceiving ? 'Processing...' : 'Confirm Receipt'}
-                </button>
-              </div>
-            </div>
-          </div>
+          <ReceiveProModal
+            proId={selectedReceipt.proId}
+            onClose={() => {
+              setShowReceiveGoodsModal(false)
+              setSelectedReceipt(null)
+            }}
+            onReceived={() => refetch()}
+          />
         )}
 
         {/* Upload Stock Modal */}

@@ -324,6 +324,7 @@ function CreatePROPageContent() {
       title: `PRO for ${formData.supplier_name} - ${new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`,
       description: `Purchase order for ${formData.supplier_name}`,
       supplier: formData.supplier_name,
+      supplier_record: formData.supplier_id ? parseInt(formData.supplier_id) : undefined,
       supplier_contact: formData.supplier_contact || undefined,
       supplier_email: formData.supplier_email,
       supplier_phone: formData.supplier_phone,
