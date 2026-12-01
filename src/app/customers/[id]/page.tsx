@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { CreditLimitEditor } from './CreditLimitEditor'
 import {
   ArrowLeft,
   Users,
@@ -353,10 +354,7 @@ export default function CustomerDetailPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                <div className="flex justify-between items-center">
-                  <span className="text-gray-600">Credit Limit</span>
-                  <span className="font-semibold text-lg">{formatCurrency(customer.credit_limit)}</span>
-                </div>
+                <CreditLimitEditor customerId={customerId} creditLimit={customer.credit_limit} />
                 <div className="flex justify-between items-center">
                   <span className="text-gray-600">Current Balance</span>
                   {/* Negative balance = customer owes the company */}

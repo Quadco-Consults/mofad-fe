@@ -8,6 +8,7 @@ import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { OrderDocumentModal } from './OrderDocumentModal'
 import { ReceiveProModal } from '@/components/orders/ReceiveProModal'
+import { IssuePrfModal } from '@/components/orders/IssuePrfModal'
 import {
   Package,
   TrendingDown,
@@ -57,6 +58,7 @@ const StorekeeperPage = () => {
 
   // Modal states
   const [showReceiveGoodsModal, setShowReceiveGoodsModal] = useState(false)
+  const [issuePrfId, setIssuePrfId] = useState<string | null>(null)
   // Invoice / waybill preview for the selected PRF (issue tab) or PRO (receive tab)
   const [documentView, setDocumentView] = useState<{ source: 'prf' | 'pro'; id: string; kind: 'invoice' | 'waybill' } | null>(null)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
@@ -76,8 +78,10 @@ const StorekeeperPage = () => {
   const { data: prfData, isLoading: prfLoading, error: prfError } = useQuery({
     queryKey: ['prfs-for-issue', selectedWarehouse, searchTerm, timeFilter],
     queryFn: () => apiClient.getPrfs({
-      status: 'approved', // PRFs that are approved and ready to issue goods
-      warehouse: selectedWarehouse || undefined,
+      // Approved PRFs not yet issued; whether each can go out depends on the customer's credit
+      status: 'approved,payment_pending,payment_confirmed,ready_for_issue',
+      goods_issued: false,
+      delivery_location: selectedWarehouse || undefined,
       search: searchTerm || undefined,
       page_size: 100
     }),
@@ -178,6 +182,16 @@ const StorekeeperPage = () => {
   }
 
   const getActionButton = (checkout: string, item: StoreKeeperItem) => {
+    if (checkout === 'Issue Goods') {
+      return (
+        <button
+          onClick={() => setIssuePrfId(item.id)}
+          className="px-3 py-1 bg-blue-600 text-white rounded text-sm hover:bg-blue-700"
+        >
+          Issue Goods
+        </button>
+      )
+    }
     if (checkout === 'Receive Goods') {
       return (
         <button
@@ -490,6 +504,11 @@ const StorekeeperPage = () => {
           <div className="mt-6 text-sm text-gray-500">
             Showing {currentData.length} of {(activeTab === 'issue' ? (prfData as any)?.paginator?.count : (proData as any)?.paginator?.count) ?? currentData.length} records
           </div>
+        )}
+
+        {/* Issue Goods Modal */}
+        {issuePrfId && (
+          <IssuePrfModal prfId={issuePrfId} onClose={() => setIssuePrfId(null)} />
         )}
 
         {/* Receive Goods Modal */}

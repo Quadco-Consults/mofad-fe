@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { CustomerCreditSummary, type CustomerCredit } from '@/components/orders/CustomerCreditSummary'
 import {
   CreditCard,
   CheckCircle,
@@ -43,11 +44,9 @@ interface PRF {
     outstanding: number
     percentage_paid: number
   }
-  issue_status?: {
-    issued: boolean
-    ready: boolean
-    can_issue: boolean
-  }
+  // Whether the storekeeper can issue now, and why not (approval, stock, customer credit)
+  can_issue_goods?: { allowed: boolean; message: string }
+  customer_credit?: CustomerCredit | null
   lodgements?: Array<{
     id: number
     lodgement_number: string
@@ -80,7 +79,7 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
 
       addToast({
         title: 'Payment Confirmed',
-        message: response.data.message || 'Payment has been confirmed successfully',
+        message: response?.message || 'Payment has been confirmed successfully',
         type: 'success',
       })
 
@@ -90,7 +89,7 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
     onError: (error: any) => {
       addToast({
         title: 'Payment Confirmation Failed',
-        message: error.response?.data?.error || error.message || 'Failed to confirm payment',
+        message: error?.message || 'Failed to confirm payment',
         type: 'error',
       })
     },
@@ -106,7 +105,7 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
 
       addToast({
         title: 'Goods Issued',
-        message: response.data.message || 'Goods have been issued successfully',
+        message: response?.message || 'Goods have been issued successfully',
         type: 'success',
       })
 
@@ -116,7 +115,7 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
     onError: (error: any) => {
       addToast({
         title: 'Goods Issue Failed',
-        message: error.response?.data?.error || error.message || 'Failed to issue goods',
+        message: error?.message || 'Failed to issue goods',
         type: 'error',
       })
     },
@@ -136,16 +135,7 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
   }
 
   const handleIssueGoods = () => {
-    if (!issueNotes.trim()) {
-      addToast({
-        title: 'Notes Required',
-        message: 'Please add notes about the goods issue',
-        type: 'error',
-      })
-      return
-    }
-
-    issueGoodsMutation.mutate({ notes: issueNotes })
+    issueGoodsMutation.mutate({ notes: issueNotes.trim() })
   }
 
   // Calculate payment details
@@ -157,10 +147,10 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
     percentage_paid: ((prf.total_lodged || 0) / prf.estimated_total) * 100,
   }
 
-  const issueStatus = prf.issue_status || {
+  // Approval and the customer's credit decide whether goods can go out (see PRF.can_issue_goods)
+  const issueStatus = {
     issued: prf.goods_issued,
-    ready: prf.status === 'ready_for_issue',
-    can_issue: prf.status === 'ready_for_issue' && prf.payment_confirmed,
+    ready: !prf.goods_issued && !!prf.can_issue_goods?.allowed,
   }
 
   return (
@@ -364,10 +354,10 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
                 <div className="flex items-start gap-3">
                   <AlertCircle className="w-5 h-5 text-yellow-600 mt-0.5" />
                   <div>
-                    <p className="font-medium text-yellow-900">Payment Incomplete</p>
+                    <p className="font-medium text-yellow-900">Not fully paid</p>
                     <p className="text-sm text-yellow-700 mt-1">
-                      Outstanding balance: {formatCurrency(paymentStatus.outstanding)}. Payment
-                      must be confirmed before goods can be issued.
+                      Outstanding on this PRF: {formatCurrency(paymentStatus.outstanding)}. Credit
+                      customers can collect within their credit limit; customers without one must pay first.
                     </p>
                   </div>
                 </div>
@@ -403,6 +393,12 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
           </div>
         </CardHeader>
         <CardContent>
+          {!prf.goods_issued && prf.customer_credit && (
+            <div className="mb-6">
+              <CustomerCreditSummary credit={prf.customer_credit} />
+            </div>
+          )}
+
           {/* Goods Issued Status */}
           {prf.goods_issued && (
             <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
@@ -433,7 +429,8 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
                   <div>
                     <p className="font-medium text-blue-900">Ready for Goods Issue</p>
                     <p className="text-sm text-blue-700 mt-1">
-                      Payment confirmed. Storekeeper can now issue goods from warehouse.
+                      PRF approved. The storekeeper can issue the goods; the order is charged to the
+                      customer's account.
                     </p>
                   </div>
                 </div>
@@ -475,7 +472,7 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
                   <div className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Issue Notes <span className="text-red-500">*</span>
+                        Issue Notes (optional)
                       </label>
                       <textarea
                         value={issueNotes}
@@ -519,16 +516,15 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
           )}
 
           {/* Not Ready */}
-          {!prf.goods_issued && !issueStatus.ready && (
+          {/* The credit summary above already explains a credit block */}
+          {!prf.goods_issued && !issueStatus.ready && (!prf.customer_credit || prf.customer_credit.allowed) && (
             <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
               <div className="flex items-start gap-3">
                 <Ban className="w-5 h-5 text-gray-600 mt-0.5" />
                 <div>
                   <p className="font-medium text-gray-900">Not Ready for Goods Issue</p>
                   <p className="text-sm text-gray-700 mt-1">
-                    {!prf.payment_confirmed
-                      ? 'Payment must be confirmed before goods can be issued.'
-                      : 'PRF must be approved and payment confirmed.'}
+                    {prf.can_issue_goods?.message || 'The PRF must be approved before goods can be issued.'}
                   </p>
                 </div>
               </div>

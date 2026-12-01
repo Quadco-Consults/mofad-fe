@@ -3730,6 +3730,7 @@ class ApiClient {
     client_id?: number
     warehouse?: number | string
     delivery_location?: number | string
+    goods_issued?: boolean
   }): Promise<any> {
     return this.get('/prfs/', params)
   }
