@@ -91,339 +91,228 @@ const navigation: NavItem[] = [
 interface NavSection {
   title: string
   items: NavItem[]
+  // The permissions that make this group someone's main job (e.g. recording bay sales). Groups the
+  // user leads move to the top of their menu; admins and everyone else keep the standard order.
+  lead?: string[]
 }
 
-// Navigation sections - grouped into top-level categories
+// Navigation grouped by job (MOFAD redesign, step 3). Each person sees only the groups their
+// role's permissions open, so a storekeeper gets Stock, a bay manager gets Outlets, finance gets
+// one Finance section. Old per-module "Archive" links are gathered in one Archive group at the end.
 const navigationSections: NavSection[] = [
   {
-    title: 'OPERATIONS',
+    title: 'SALES',
+    lead: ['orders.add_prf'],
+    items: [
+      { label: 'Sales orders (PRF)', href: '/orders/prf', icon: FileText, permissions: ['orders.view_prf'] },
+      { label: 'Customers', href: '/customers', icon: Users, permissions: ['customers.view_customer'] },
+      { label: 'Invoices', href: '/finance/invoices', icon: Receipt, permissions: ['accounts.view_invoice'] },
+      { label: 'Customer statements', href: '/finance/customer-statement', icon: FileText, permissions: ['accounts.view_invoice'] },
+      { label: 'Lodgements', href: '/accounts/lodgements', icon: DollarSign, permissions: ['accounts.view_lodgement'] },
+      { label: 'Customer returns', href: '/inventory/returns', icon: Package, permissions: ['returns.view_customerreturn'] },
+      { label: 'PRF reversals', href: '/accounts/reversals', icon: FileX, permissions: ['orders.view_prfreversalrequest'] },
+    ],
+  },
+  {
+    title: 'PURCHASING',
+    lead: ['orders.add_pro'],
+    items: [
+      { label: 'Purchase orders (PRO)', href: '/orders/pro', icon: ShoppingCart, permissions: ['orders.view_pro'] },
+      // Everyone may write memos; without orders.view_memo they see only their own.
+      { label: 'Memos', href: '/admin/memo', icon: FileCheck },
+      { label: 'Suppliers', href: '/suppliers', icon: Building, permissions: ['suppliers.view_supplier'] },
+      { label: 'Supplier returns', href: '/supplier-returns', icon: Truck, permissions: ['orders.view_supplierreturnnote'] },
+    ],
+  },
+  {
+    title: 'STOCK',
+    lead: ['orders.issue_prf', 'orders.receive_pro'],
+    items: [
+      { label: 'Storekeeper desk', href: '/operations/storekeeper', icon: ClipboardCheck, permissions: ['orders.issue_prf', 'orders.receive_pro'] },
+      { label: 'Warehouses', href: '/inventory/warehouse', icon: Warehouse, permissions: ['inventory.view_warehouse'] },
+      { label: 'Stock transfers', href: '/inventory/transfers', icon: Truck, permissions: ['inventory.view_stocktransfer'] },
+      { label: 'Products', href: '/products', icon: Package, permissions: ['products.view_product'] },
+    ],
+  },
+  {
+    title: 'OUTLETS',
+    lead: ['lubebays.add_lubebayservicetransaction', 'carwash.add_carwashservicetransaction'],
     items: [
       {
-        label: 'Orders',
-        href: '/orders',
-        icon: ShoppingCart,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['orders.view_prf', 'orders.view_pro', 'orders.issue_prf', 'orders.receive_pro'],
-        children: [
-          { label: 'PRF - Purchase Requisition', href: '/orders/prf', icon: FileText, permissions: ['orders.view_prf'] },
-          { label: 'PRO - Purchase Request', href: '/orders/pro', icon: ShoppingCart, permissions: ['orders.view_pro'] },
-          { label: 'Approvals', href: '/orders/approvals', icon: ClipboardCheck, permissions: ['orders.review_prf', 'orders.approve_prf', 'orders.review_pro', 'orders.approve_pro', 'accounts.approve_lodgement', 'accounts.approve_expense', 'inventory.approve_stocktransfer'] },
-          { label: 'Storekeeper Desk', href: '/operations/storekeeper', icon: Package, permissions: ['orders.issue_prf', 'orders.receive_pro'] },
-          { label: 'Archive', href: '/archive/orders', icon: Archive, permissions: ['orders.view_prf', 'orders.view_pro'] },
-        ],
-      },
-      {
-        label: 'Warehouse Operations',
-        href: '/inventory/warehouse',
-        icon: Warehouse,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['inventory.view_warehouse', 'inventory.view_stocktransfer', 'returns.view_customerreturn'],
-        children: [
-          { label: 'Warehouse Overview', href: '/inventory/warehouse', icon: Warehouse, permissions: ['inventory.view_warehouse'] },
-          { label: 'Stock Transfers', href: '/inventory/transfers', icon: Truck, permissions: ['inventory.view_stocktransfer'] },
-          { label: 'Customer Returns', href: '/inventory/returns', icon: Package, permissions: ['returns.view_customerreturn'] },
-          { label: 'Archive', href: '/archive/inventory', icon: Archive, permissions: ['inventory.view_stocktransaction', 'inventory.view_stocktransfer'] },
-        ],
-      },
-      {
-        label: 'Substores',
-        href: '/channels/substores',
-        icon: Store,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['substores.view_substore', 'substores.view_substoretransaction'],
-        children: [
-          { label: 'Substores', href: '/channels/substores', icon: Store, permissions: ['substores.view_substore'] },
-          { label: 'Transactions', href: '/channels/substores/transactions', icon: ArrowLeftRight, permissions: ['substores.view_substoretransaction'] },
-          { label: 'Archive', href: '/archive/substores', icon: Archive, permissions: ['substores.view_substoretransaction', 'substores.view_substorestocktransaction'] },
-        ],
-      },
-      {
-        label: 'Product Inventory',
-        href: '/products',
-        icon: Box,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['products.view_product'],
-      },
-      {
-        label: 'Lubebay',
+        label: 'Lube bays',
         href: '/channels/lubebays',
         icon: Car,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['lubebays.view_lubebay', 'accounts.view_lodgement', 'lubebays.view_lubebayexpense'],
+        permissions: ['lubebays.view_lubebay', 'lubebays.view_lubebayservicetransaction', 'lubebays.view_lubebayexpense'],
         children: [
-          { label: 'Lubebays', href: '/channels/lubebays', icon: Car, permissions: ['lubebays.view_lubebay'] },
-          { label: 'Store Inventory', href: '/channels/lubebays/inventory', icon: Package, permissions: ['inventory.view_warehouseinventory', 'lubebays.view_lubebay'] },
+          { label: 'Bays', href: '/channels/lubebays', icon: Car, permissions: ['lubebays.view_lubebay'] },
+          { label: 'Sales', href: '/channels/lubebays/transactions', icon: ArrowLeftRight, permissions: ['lubebays.view_lubebayservicetransaction'] },
+          { label: 'Bay stock', href: '/channels/lubebays/inventory', icon: Package, permissions: ['inventory.view_warehouseinventory', 'lubebays.view_lubebay'] },
           { label: 'Services', href: '/channels/lubebays/services', icon: Wrench, permissions: ['products.view_service'] },
-          { label: 'Transactions', href: '/channels/lubebays/transactions', icon: ArrowLeftRight, permissions: ['lubebays.view_lubebayservicetransaction'] },
-          { label: 'All Lodgements', href: '/channels/lubebays/lodgements', icon: DollarSign, permissions: ['accounts.view_lodgement'] },
-          { label: 'All Expenses', href: '/channels/lubebays/expenses', icon: Receipt, permissions: ['lubebays.view_lubebayexpense'] },
-          { label: 'Archive', href: '/archive/lubebays', icon: Archive, permissions: ['lubebays.view_lubebayservicetransaction', 'lubebays.view_lubebaytransaction', 'lubebays.view_lubebayexpense'] },
+          { label: 'Bay lodgements', href: '/channels/lubebays/lodgements', icon: DollarSign, permissions: ['accounts.view_lodgement'] },
+          { label: 'Bay expenses', href: '/channels/lubebays/expenses', icon: Receipt, permissions: ['lubebays.view_lubebayexpense'] },
         ],
       },
       {
-        label: 'Car Wash',
+        label: 'Car wash',
         href: '/channels/carwash',
         icon: Droplets,
-        color: 'from-green-500 to-green-600',
         permissions: ['carwash.view_carwash', 'carwash.view_carwashexpense'],
         children: [
-          { label: 'Car Washes', href: '/channels/carwash', icon: Droplets, permissions: ['carwash.view_carwash'] },
+          { label: 'Car washes', href: '/channels/carwash', icon: Droplets, permissions: ['carwash.view_carwash'] },
           { label: 'Expenses', href: '/channels/carwash/expenses', icon: Receipt, permissions: ['carwash.view_carwashexpense'] },
         ],
       },
-      {
-        label: 'Customers',
-        href: '/customers',
-        icon: Users,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['customers.view_customer'],
-        children: [
-          { label: 'All Customers', href: '/customers', icon: Users, permissions: ['customers.view_customer'] },
-          { label: 'Archive', href: '/archive/customers', icon: Archive, permissions: ['customers.view_customertransaction'] },
-        ],
-      },
-      {
-        label: 'Suppliers',
-        href: '/suppliers',
-        icon: Building,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['suppliers.view_supplier'],
-      },
-      {
-        label: 'Memo',
-        href: '/admin/memo',
-        icon: FileCheck,
-        color: 'from-gray-500 to-gray-600',
-        // Everyone may write memos; without orders.view_memo they see only their own.
-      },
-      {
-        label: 'My Payslips',
-        href: '/my-payslips',
-        icon: Receipt,
-        color: 'from-gray-500 to-gray-600',
-        // Every staff member sees their own payslips.
-      },
-      {
-        label: 'Requisitions',
-        href: '/admin/inventory-management/requisitions',
-        icon: ClipboardPenLine,
-        color: 'from-gray-500 to-gray-600',
-        // Every staff member raises requisitions and sees their own.
-      },
-      {
-        // Company-wide figures: the "View reports and company dashboards" permission.
-        label: 'Reports',
-        permissions: ['core.view_reports'],
-        href: '/reports',
-        icon: TrendingUp,
-        color: 'from-green-500 to-green-600',
-        children: [
-          { label: 'Current Stock Report', href: '/reports/stock-report', icon: Package, permissions: ['core.view_reports'] },
-          { label: 'Financial Reports', href: '/reports/financial', icon: TrendingUp, permissions: ['core.view_reports'] },
-          { label: 'Monthly P&L', href: '/reports/monthly', icon: Calendar, permissions: ['core.view_reports'] },
-          { label: 'Inventory Analytics', href: '/reports/inventory', icon: BarChart3, permissions: ['core.view_reports'] },
-        ],
-      },
-    ]
+    ],
   },
   {
-    title: 'FINANCE & ACCOUNTS',
+    title: 'FINANCE',
+    lead: ['accounts.approve_lodgement', 'orders.pay_paymentvoucher'],
     items: [
-      {
-        label: 'Finance (SAGE)',
-        href: '/finance',
-        icon: Calculator,
-        color: 'from-gray-500 to-gray-600',
-        isNew: true,
-        permissions: ['core.view_finance'],
-        children: [
-          { label: 'Financial Dashboard', href: '/finance', icon: Calculator, permissions: ['core.view_finance'] },
-          { label: 'General Ledger', href: '/finance/general-ledger', icon: BookOpen, permissions: ['core.view_finance'] },
-          { label: 'Financial Statements', href: '/finance/statements', icon: FileText, permissions: ['accounts.view_account'] },
-          { label: 'Customer Invoices', href: '/finance/invoices', icon: Receipt, permissions: ['accounts.view_invoice'] },
-          { label: 'Customer Statements', href: '/finance/customer-statement', icon: FileText, permissions: ['accounts.view_invoice'] },
-          { label: 'Books & Bank Accounts', href: '/finance/books', icon: Landmark, permissions: ['accounts.view_financesettings', 'accounts.view_bankaccount'] },
-          { label: 'Accounts Receivable', href: '/finance/receivables', icon: Receipt, permissions: ['core.view_finance'] },
-          { label: 'Accounts Payable', href: '/finance/payables', icon: CreditCard, permissions: ['core.view_finance'] },
-          { label: 'Cash Flow Analysis', href: '/finance/cash-flow', icon: TrendingUp, permissions: ['core.view_finance'] },
-          { label: 'Budget Management', href: '/finance/budget', icon: DollarSign, permissions: ['budget.view_budget'] },
-        ],
-      },
-      {
-        label: 'Accounting Dashboard',
-        href: '/accounts',
-        icon: BookOpen,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['accounts.view_account'],
-        children: [
-          { label: 'Overview', href: '/accounts', icon: BookOpen, permissions: ['accounts.view_account'] },
-          { label: 'Archive', href: '/archive/accounts', icon: Archive, permissions: ['accounts.view_expense', 'accounts.view_journalentry'] },
-        ],
-      },
-      {
-        label: 'Lodgements',
-        href: '/accounts/lodgements',
-        icon: DollarSign,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['accounts.view_lodgement'],
-      },
-      {
-        label: 'Expenses',
-        href: '/accounts/expenses',
-        icon: Receipt,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['accounts.view_expense'],
-      },
-      {
-        label: 'PRF Reversals',
-        href: '/accounts/reversals',
-        icon: ArrowLeftRight,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['orders.view_prfreversalrequest'],
-      },
-      {
-        label: 'Payment Vouchers',
-        href: '/admin/payment-vouchers',
-        icon: CreditCard,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['orders.view_paymentvoucher'],
-      },
-      {
-        label: 'Supplier Returns',
-        href: '/supplier-returns',
-        icon: Package,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['orders.view_supplierreturnnote'],
-      },
-    ]
+      { label: 'Finance overview', href: '/finance', icon: Calculator, permissions: ['core.view_finance'] },
+      { label: 'Accounting overview', href: '/accounts', icon: BookOpen, permissions: ['accounts.view_account'] },
+      { label: 'Payment vouchers', href: '/admin/payment-vouchers', icon: CreditCard, permissions: ['orders.view_paymentvoucher'] },
+      { label: 'Expenses', href: '/accounts/expenses', icon: Receipt, permissions: ['accounts.view_expense'] },
+      { label: 'Receivables', href: '/finance/receivables', icon: Receipt, permissions: ['core.view_finance'] },
+      { label: 'Payables', href: '/finance/payables', icon: CreditCard, permissions: ['core.view_finance'] },
+      { label: 'Books & bank accounts', href: '/finance/books', icon: Landmark, permissions: ['accounts.view_financesettings', 'accounts.view_bankaccount'] },
+      { label: 'General ledger', href: '/finance/general-ledger', icon: BookOpen, permissions: ['core.view_finance'] },
+      { label: 'Financial statements', href: '/finance/statements', icon: FileText, permissions: ['accounts.view_account'] },
+      { label: 'Cash flow', href: '/finance/cash-flow', icon: TrendingUp, permissions: ['core.view_finance'] },
+      { label: 'Budget', href: '/finance/budget', icon: DollarSign, permissions: ['budget.view_budget'] },
+    ],
   },
   {
-    title: 'HUMAN RESOURCES',
+    title: 'REPORTS',
     items: [
-      {
-        label: 'HR Dashboard',
-        href: '/hr',
-        icon: Briefcase,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['hr.view_employee', 'hr.view_payroll'],
-      },
-      {
-        label: 'Employees',
-        href: '/hr/employees',
-        icon: Users,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['hr.view_employee'],
-        children: [
-          { label: 'All Employees', href: '/hr/employees', icon: Users, permissions: ['hr.view_employee'] },
-          { label: 'Add Employee', href: '/hr/employees/create', icon: UserPlus, permissions: ['hr.add_employee'] },
-        ],
-      },
-      {
-        label: 'Compensation',
-        href: '/hr/compensation',
-        icon: DollarSign,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['hr.view_compensationtemplate'],
-      },
+      // Company-wide figures: the "View reports and company dashboards" permission.
+      { label: 'Monthly P&L', href: '/reports/monthly', icon: Calendar, permissions: ['core.view_reports'] },
+      { label: 'Financial reports', href: '/reports/financial', icon: TrendingUp, permissions: ['core.view_reports'] },
+      { label: 'Stock report', href: '/reports/stock-report', icon: Package, permissions: ['core.view_reports'] },
+      { label: 'Inventory analytics', href: '/reports/inventory', icon: BarChart3, permissions: ['core.view_reports'] },
+    ],
+  },
+  {
+    title: 'PEOPLE',
+    lead: ['hr.add_payroll', 'hr.add_employee'],
+    items: [
+      // Every staff member sees their own payslips.
+      { label: 'My payslips', href: '/my-payslips', icon: Receipt },
+      { label: 'HR overview', href: '/hr', icon: Briefcase, permissions: ['hr.view_employee', 'hr.view_payroll'] },
+      { label: 'Employees', href: '/hr/employees', icon: Users, permissions: ['hr.view_employee'] },
+      { label: 'Compensation', href: '/hr/compensation', icon: DollarSign, permissions: ['hr.view_compensationtemplate'] },
       {
         label: 'Payroll',
         href: '/hr/payroll',
-        icon: Calculator,
-        color: 'from-gray-500 to-gray-600',
+        icon: ClipboardList,
         permissions: ['hr.view_payroll', 'hr.view_payslip'],
         children: [
-          { label: 'All Payrolls', href: '/hr/payroll', icon: ClipboardList, permissions: ['hr.view_payroll'] },
-          { label: 'Run Payroll', href: '/hr/payroll/create', icon: Plus, permissions: ['hr.add_payroll'] },
+          { label: 'All payrolls', href: '/hr/payroll', icon: ClipboardList, permissions: ['hr.view_payroll'] },
+          { label: 'Run payroll', href: '/hr/payroll/create', icon: Plus, permissions: ['hr.add_payroll'] },
           { label: 'Payslips', href: '/hr/payslips', icon: FileText, permissions: ['hr.view_payslip'] },
         ],
       },
-    ]
+    ],
   },
   {
-    title: 'ADMIN',
+    title: 'OFFICE',
     items: [
+      // Every staff member raises requisitions and sees their own.
+      { label: 'Requisitions', href: '/admin/inventory-management/requisitions', icon: ClipboardPenLine },
       {
-        label: 'Asset Management',
+        label: 'Assets',
         href: '/admin/inventory-management',
         icon: Box,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['assets.view_asset', 'assets.view_consumable', 'assets.view_requisition'],
+        permissions: ['assets.view_asset', 'assets.view_consumable'],
         children: [
           { label: 'Assets', href: '/admin/inventory-management/assets', icon: Box, permissions: ['assets.view_asset'] },
           { label: 'Consumables', href: '/admin/inventory-management/consumables', icon: Coffee, permissions: ['assets.view_consumable'] },
-          { label: 'Item Requisition', href: '/admin/inventory-management/requisitions', icon: ClipboardPenLine, permissions: ['assets.view_requisition'] },
         ],
       },
       {
-        label: 'Fleet Management',
+        label: 'Fleet',
         href: '/admin/fleet-management',
         icon: Truck,
-        color: 'from-gray-500 to-gray-600',
         permissions: ['fleet.view_vehicle', 'fleet.view_fuelrecord', 'fleet.view_vehicleassignment', 'fleet.view_triplog'],
         children: [
-          { label: 'Vehicle Registry', href: '/admin/fleet-management/vehicles', icon: Truck, permissions: ['fleet.view_vehicle'] },
-          { label: 'Fuel Management', href: '/admin/fleet-management/fuel', icon: Fuel, permissions: ['fleet.view_fuelrecord'] },
-          { label: 'Vehicle Assignment', href: '/admin/fleet-management/assignments', icon: MapPin, permissions: ['fleet.view_vehicleassignment'] },
-          { label: 'Trip Logs', href: '/admin/fleet-management/trips', icon: Calendar, permissions: ['fleet.view_triplog'] },
-          { label: 'Vehicle Reports', href: '/admin/fleet-management/reports', icon: ClipboardCheck, permissions: ['fleet.view_vehicle'] },
+          { label: 'Vehicles', href: '/admin/fleet-management/vehicles', icon: Truck, permissions: ['fleet.view_vehicle'] },
+          { label: 'Fuel', href: '/admin/fleet-management/fuel', icon: Fuel, permissions: ['fleet.view_fuelrecord'] },
+          { label: 'Assignments', href: '/admin/fleet-management/assignments', icon: MapPin, permissions: ['fleet.view_vehicleassignment'] },
+          { label: 'Trip logs', href: '/admin/fleet-management/trips', icon: Calendar, permissions: ['fleet.view_triplog'] },
+          { label: 'Vehicle reports', href: '/admin/fleet-management/reports', icon: ClipboardCheck, permissions: ['fleet.view_vehicle'] },
         ],
       },
       {
         label: 'Maintenance',
         href: '/admin/maintenance',
         icon: Wrench,
-        color: 'from-gray-500 to-gray-600',
         permissions: ['maintenance.view_maintenanceschedule', 'maintenance.view_workorder', 'maintenance.view_serviceprovider'],
         children: [
-          { label: 'Maintenance Schedule', href: '/admin/maintenance/schedule', icon: Calendar, permissions: ['maintenance.view_maintenanceschedule'] },
-          { label: 'Work Orders', href: '/admin/maintenance/work-orders', icon: ClipboardList, permissions: ['maintenance.view_workorder'] },
-          { label: 'Preventive Maintenance', href: '/admin/maintenance/preventive', icon: Wrench, permissions: ['maintenance.view_maintenanceschedule'] },
-          { label: 'Equipment History', href: '/admin/maintenance/history', icon: BookOpen, permissions: ['maintenance.view_workorder'] },
-          { label: 'Service Providers', href: '/admin/maintenance/providers', icon: Users, permissions: ['maintenance.view_serviceprovider'] },
+          { label: 'Schedule', href: '/admin/maintenance/schedule', icon: Calendar, permissions: ['maintenance.view_maintenanceschedule'] },
+          { label: 'Work orders', href: '/admin/maintenance/work-orders', icon: ClipboardList, permissions: ['maintenance.view_workorder'] },
+          { label: 'Preventive', href: '/admin/maintenance/preventive', icon: Wrench, permissions: ['maintenance.view_maintenanceschedule'] },
+          { label: 'Equipment history', href: '/admin/maintenance/history', icon: BookOpen, permissions: ['maintenance.view_workorder'] },
+          { label: 'Service providers', href: '/admin/maintenance/providers', icon: Users, permissions: ['maintenance.view_serviceprovider'] },
         ],
       },
-    ]
+    ],
   },
   {
     title: 'SETTINGS',
     items: [
       {
-        label: 'User & Employee Management',
+        label: 'Users & roles',
         href: '/settings/users',
-        icon: Users,
-        color: 'from-gray-500 to-gray-600',
+        icon: Shield,
         permissions: ['authentication.view_user', 'authorization.view_role', 'authentication.view_department'],
         children: [
           { label: 'Users', href: '/settings/users', icon: Users, permissions: ['authentication.view_user'] },
-          { label: 'Roles and Permissions', href: '/settings/roles', icon: Shield, permissions: ['authorization.view_role'] },
+          { label: 'Roles and permissions', href: '/settings/roles', icon: Shield, permissions: ['authorization.view_role'] },
           { label: 'Departments', href: '/settings/departments', icon: Building2, permissions: ['authentication.view_department'] },
         ],
       },
       {
-        label: 'System Configuration',
+        label: 'System setup',
         href: '/settings/system',
         icon: Settings,
-        color: 'from-gray-500 to-gray-600',
         permissions: [
-          'core.view_systemsettings',
-          'inventory.view_warehouse',
-          'core.view_state',
-          'core.view_location',
-          'products.view_service',
-          'carwash.view_carwashservice',
-          'core.view_expensetype',
-          'core.view_auditlog',
+          'core.view_systemsettings', 'inventory.view_warehouse', 'core.view_state', 'core.view_location',
+          'products.view_service', 'carwash.view_carwashservice', 'core.view_expensetype', 'core.view_auditlog',
         ],
         children: [
           { label: 'Warehouses', href: '/settings/warehouses', icon: Warehouse, permissions: ['inventory.view_warehouse'] },
           { label: 'States', href: '/settings/states', icon: Building2, permissions: ['core.view_state'] },
           { label: 'Locations', href: '/settings/locations', icon: MapPin, permissions: ['core.view_location'] },
-          { label: 'Lubebay Catalog', href: '/settings/lubebay-catalog', icon: Wrench, permissions: ['products.view_service', 'carwash.view_carwashservice'] },
-          { label: 'Expense Types', href: '/settings/expense-types', icon: Receipt, permissions: ['core.view_expensetype'] },
-          { label: 'Audit Logs', href: '/settings/audit-logs', icon: ClipboardCheck, permissions: ['core.view_auditlog'] },
+          { label: 'Lube bay catalogue', href: '/settings/lubebay-catalog', icon: Wrench, permissions: ['products.view_service', 'carwash.view_carwashservice'] },
+          { label: 'Expense types', href: '/settings/expense-types', icon: Receipt, permissions: ['core.view_expensetype'] },
+          { label: 'Audit logs', href: '/settings/audit-logs', icon: ClipboardCheck, permissions: ['core.view_auditlog'] },
         ],
       },
-    ]
+    ],
+  },
+  {
+    title: 'ARCHIVE',
+    items: [
+      {
+        label: 'Archive',
+        href: '/archive/orders',
+        icon: Archive,
+        permissions: [
+          'orders.view_prf', 'orders.view_pro', 'inventory.view_stocktransaction', 'inventory.view_stocktransfer',
+          'lubebays.view_lubebayservicetransaction', 'customers.view_customertransaction', 'accounts.view_expense',
+          'accounts.view_journalentry', 'substores.view_substoretransaction',
+        ],
+        children: [
+          { label: 'Orders', href: '/archive/orders', icon: ShoppingCart, permissions: ['orders.view_prf', 'orders.view_pro'] },
+          { label: 'Stock', href: '/archive/inventory', icon: Warehouse, permissions: ['inventory.view_stocktransaction', 'inventory.view_stocktransfer'] },
+          { label: 'Lube bays', href: '/archive/lubebays', icon: Car, permissions: ['lubebays.view_lubebayservicetransaction', 'lubebays.view_lubebaytransaction', 'lubebays.view_lubebayexpense'] },
+          { label: 'Customers', href: '/archive/customers', icon: Users, permissions: ['customers.view_customertransaction'] },
+          { label: 'Accounts', href: '/archive/accounts', icon: BookOpen, permissions: ['accounts.view_expense', 'accounts.view_journalentry'] },
+          // Substores are no longer used day to day; their history stays readable here.
+          { label: 'Substores (old)', href: '/channels/substores', icon: Store, permissions: ['substores.view_substore'] },
+          { label: 'Substore records', href: '/archive/substores', icon: Archive, permissions: ['substores.view_substoretransaction', 'substores.view_substorestocktransaction'] },
+        ],
+      },
+    ],
   },
 ]
 
@@ -458,13 +347,21 @@ const filterNavigation = (items: NavItem[], userPermissions: Set<string>): NavIt
 }
 
 // Helper function to filter navigation sections, dropping any section left with no items
+const LEAD_ORDER = ['OUTLETS', 'STOCK', 'PEOPLE', 'FINANCE', 'PURCHASING', 'SALES']
+
 const filterNavigationSections = (sections: typeof navigationSections, userPermissions: Set<string>) => {
-  return sections
+  const visible = sections
     .map(section => ({
       ...section,
       items: filterNavigation(section.items, userPermissions),
     }))
     .filter(section => section.items.length > 0)
+  const leads = (s: NavSection) => !!s.lead?.some(p => userPermissions.has(p))
+  // Someone who leads every group (an admin) keeps the standard order.
+  if (visible.every(s => !s.lead || leads(s))) return visible
+  // Many roles also hold order permissions; the more specific job wins the top spot.
+  const rank = (s: NavSection) => LEAD_ORDER.indexOf(s.title)
+  return [...visible.filter(leads).sort((a, b) => rank(a) - rank(b)), ...visible.filter(s => !leads(s))]
 }
 
 export function Sidebar({ collapsed }: SidebarProps) {
@@ -568,7 +465,8 @@ export function Sidebar({ collapsed }: SidebarProps) {
           onClick={() => hasChildren ? toggleExpanded(item.href) : null}
         >
           <Link
-            href={hasChildren ? '#' : item.href}
+            href={hasChildren && !collapsed ? '#' : item.href}
+            aria-label={collapsed && depth === 0 ? item.label : undefined}
             className={cn(
               "flex items-center gap-3 px-3 py-2.5 rounded-md transition-all duration-200",
               isActive
@@ -576,8 +474,14 @@ export function Sidebar({ collapsed }: SidebarProps) {
                 : "text-gray-700 hover:bg-gray-100",
               depth > 0 && "pl-10 py-2 text-sm"
             )}
-            onClick={(e) => hasChildren && e.preventDefault()}
+            onClick={(e) => hasChildren && !collapsed && e.preventDefault()}
           >
+            {/* Count on the icon when the menu is collapsed */}
+            {collapsed && depth === 0 && item.badge && (
+              <span className="absolute right-1.5 top-1 min-w-[16px] rounded-full bg-red-600 px-1 text-center text-[10px] font-semibold leading-4 text-white">
+                {item.badge}
+              </span>
+            )}
             {/* Icon */}
             <Icon className={cn(
               "flex-shrink-0",
@@ -678,10 +582,10 @@ export function Sidebar({ collapsed }: SidebarProps) {
           {navWithCounts.map((item) => renderNavItem(item))}
 
           {/* Render sectioned navigation */}
-          {!collapsed && filteredNavigationSections.map((section, sectionIndex) => (
-            <div key={section.title} className={cn("mt-6", sectionIndex === 0 && "mt-5")}>
+          {filteredNavigationSections.map((section, sectionIndex) => (
+            <div key={section.title} className={cn(collapsed ? "mt-3 border-t border-gray-100 pt-3" : "mt-6", !collapsed && sectionIndex === 0 && "mt-5")}>
               {/* Section Header */}
-              <div className="px-3 mb-2">
+              <div className={cn("px-3 mb-2", collapsed && "sr-only")}>
                 <h3 className="text-[11px] font-semibold text-mofad-green uppercase tracking-wider">
                   {section.title}
                 </h3>
