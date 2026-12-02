@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import api from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import {
   ArrowLeft,
   Building,
@@ -58,6 +59,7 @@ interface Supplier {
 export default function SupplierDetailPage() {
   const params = useParams()
   const router = useRouter()
+  const can = useCan()
   const supplierId = params.id as string
   const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'payments'>('overview')
 
@@ -190,10 +192,12 @@ export default function SupplierDetailPage() {
               <Printer className="h-4 w-4" />
               Print
             </button>
+            {can('suppliers.change_supplier') && (
             <button className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700">
               <Edit className="h-4 w-4" />
               Edit Supplier
             </button>
+            )}
           </div>
         </div>
 

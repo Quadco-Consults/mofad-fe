@@ -10,6 +10,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { BulkActionBar } from '@/components/ui/BulkActionBar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
+import { useCan } from '@/hooks/usePermissions'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
@@ -152,6 +153,7 @@ export default function ServicesPage() {
 
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   // Selection hook for bulk operations
   const selection = useSelection<Service>()
@@ -334,10 +336,12 @@ export default function ServicesPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('products.add_service') && (
             <Button className="mofad-btn-primary" onClick={openCreateModal}>
               <Plus className="w-4 h-4 mr-2" />
               Add Service
             </Button>
+            )}
           </div>
         </div>
 
@@ -484,10 +488,12 @@ export default function ServicesPage() {
                     ? 'Try adjusting your search or filters'
                     : 'Get started by adding your first service'}
                 </p>
+                {can('products.add_service') && (
                 <Button className="mofad-btn-primary" onClick={openCreateModal}>
                   <Plus className="w-4 h-4 mr-2" />
                   Add Service
                 </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -572,6 +578,7 @@ export default function ServicesPage() {
                             >
                               <Eye className="w-4 h-4" />
                             </Button>
+                            {can('products.change_service') && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -581,6 +588,8 @@ export default function ServicesPage() {
                             >
                               <Edit className="w-4 h-4" />
                             </Button>
+                            )}
+                            {can('products.delete_service') && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -590,6 +599,7 @@ export default function ServicesPage() {
                             >
                               <Trash2 className="w-4 h-4 text-red-500" />
                             </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -794,6 +804,7 @@ export default function ServicesPage() {
         />
 
         {/* Bulk Action Bar */}
+        {can('products.delete_service') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onClearSelection={selection.clearSelection}
@@ -801,6 +812,7 @@ export default function ServicesPage() {
           isDeleting={bulkDeleteMutation.isPending}
           entityName="service"
         />
+        )}
       </div>
     </AppLayout>
   )

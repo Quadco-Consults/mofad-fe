@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { UserCheck, Plus, Search, Download, Truck, Users, CheckCircle, Edit, Trash2, XCircle } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -229,6 +230,7 @@ function CloseAssignmentDialog({
 }
 
 export default function VehicleAssignmentsPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
@@ -303,10 +305,12 @@ export default function VehicleAssignmentsPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('fleet.add_vehicleassignment') && (
             <Button className="bg-mofad-green hover:bg-mofad-green/90 text-white" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               New Assignment
             </Button>
+            )}
           </div>
         </div>
 
@@ -353,7 +357,7 @@ export default function VehicleAssignmentsPage() {
               emptyIcon={Users}
               emptyTitle="No assignments found"
               emptyText={searchTerm || statusFilter !== 'all' ? 'Try adjusting your filters.' : 'Assign a vehicle to a driver to get started.'}
-              action={<Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />New Assignment</Button>}
+              action={can('fleet.add_vehicleassignment') && <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />New Assignment</Button>}
             />
             {!isLoading && !error && assignments.length > 0 && (
               <div className="overflow-x-auto">
@@ -387,17 +391,23 @@ export default function VehicleAssignmentsPage() {
                           <div className="flex items-center gap-1">
                             {a.status === 'active' ? (
                               <>
+                                {can('fleet.change_vehicleassignment') && (
                                 <Button variant="ghost" size="sm" title="Edit" onClick={() => { setEditing(a); setFormOpen(true) }}>
                                   <Edit className="w-4 h-4" />
                                 </Button>
+                                )}
+                                {can('fleet.change_vehicleassignment') && (
                                 <Button variant="ghost" size="sm" title="Complete" onClick={() => setClosing({ assignment: a, mode: 'complete' })}>
                                   <CheckCircle className="w-4 h-4 text-green-600" />
                                 </Button>
+                                )}
+                                {can('fleet.change_vehicleassignment') && (
                                 <Button variant="ghost" size="sm" title="Cancel" onClick={() => setClosing({ assignment: a, mode: 'cancel' })}>
                                   <XCircle className="w-4 h-4 text-red-600" />
                                 </Button>
+                                )}
                               </>
-                            ) : (
+                            ) : can('fleet.delete_vehicleassignment') && (
                               <Button variant="ghost" size="sm" title="Delete" onClick={() => setToDelete(a)}>
                                 <Trash2 className="w-4 h-4 text-red-600" />
                               </Button>

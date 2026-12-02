@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Pagination } from '@/components/ui/Pagination'
@@ -56,6 +57,7 @@ const PAGE_SIZE = 10
 const CREATE_PATH = '/admin/inventory-management/requisitions/create'
 
 export default function RequisitionsPage() {
+  const can = useCan()
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
@@ -122,10 +124,12 @@ export default function RequisitionsPage() {
             <h1 className="text-2xl font-bold text-gray-900">Item Requisitions</h1>
             <p className="text-gray-600">Staff requests for assets and consumables, with approval and stock issue</p>
           </div>
-          <Button className="bg-red-600 hover:bg-red-700" onClick={() => router.push(CREATE_PATH)}>
-            <Plus className="h-4 w-4 mr-2" />
-            New Requisition
-          </Button>
+          {can('assets.add_requisition') && (
+            <Button className="bg-red-600 hover:bg-red-700" onClick={() => router.push(CREATE_PATH)}>
+              <Plus className="h-4 w-4 mr-2" />
+              New Requisition
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -212,7 +216,7 @@ export default function RequisitionsPage() {
               emptyTitle="No requisitions found"
               emptyText={filtered ? 'Try adjusting your search or filters.' : 'Raise the first requisition.'}
               action={
-                !filtered && (
+                !filtered && can('assets.add_requisition') && (
                   <Button onClick={() => router.push(CREATE_PATH)}>
                     <Plus className="h-4 w-4 mr-2" />
                     New Requisition
@@ -292,7 +296,7 @@ export default function RequisitionsPage() {
                             >
                               <Eye className="h-4 w-4" />
                             </button>
-                            {req.status === 'draft' && (
+                            {req.status === 'draft' && can('assets.change_requisition') && (
                               <button
                                 onClick={() => router.push(`${CREATE_PATH}?id=${req.id}`)}
                                 className="p-2 text-gray-500 hover:text-green-600 hover:bg-gray-100 rounded"
@@ -301,7 +305,7 @@ export default function RequisitionsPage() {
                                 <Edit className="h-4 w-4" />
                               </button>
                             )}
-                            {(req.status === 'draft' || req.status === 'cancelled') && (
+                            {(req.status === 'draft' || req.status === 'cancelled') && can('assets.delete_requisition') && (
                               <button
                                 onClick={() => setDeleting(req)}
                                 className="p-2 text-gray-500 hover:text-red-600 hover:bg-gray-100 rounded"
@@ -376,6 +380,7 @@ function RequisitionDialog({
   onChanged: () => void
   onEdit: (id: number) => void
 }) {
+  const can = useCan()
   const { addToast } = useToast()
   const [notes, setNotes] = useState('')
   const [confirmFulfil, setConfirmFulfil] = useState(false)
@@ -537,7 +542,7 @@ function RequisitionDialog({
               )}
 
               <div className="flex flex-wrap justify-end gap-2">
-                {req.status === 'draft' && (
+                {req.status === 'draft' && can('assets.change_requisition') && (
                   <>
                     <Button variant="outline" onClick={() => onEdit(req.id)} disabled={busy}>
                       <Edit className="h-4 w-4 mr-2" /> Edit
@@ -550,7 +555,7 @@ function RequisitionDialog({
                     </Button>
                   </>
                 )}
-                {req.status === 'submitted' && (
+                {req.status === 'submitted' && can('assets.change_requisition') && (
                   <>
                     <Button variant="outline" onClick={() => run('cancel')} disabled={busy}>
                       Cancel request
@@ -563,7 +568,7 @@ function RequisitionDialog({
                     </Button>
                   </>
                 )}
-                {req.status === 'approved' && (
+                {req.status === 'approved' && can('assets.change_requisition') && (
                   <Button
                     className="bg-emerald-600 hover:bg-emerald-700"
                     onClick={() => setConfirmFulfil(true)}

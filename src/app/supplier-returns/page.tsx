@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
@@ -108,6 +109,7 @@ const ReturnTypeBadge = ({ type }: { type: ReturnType }) => {
 
 export default function SupplierReturnsPage() {
   const router = useRouter()
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [typeFilter, setTypeFilter] = useState<string>('all')
@@ -154,10 +156,12 @@ export default function SupplierReturnsPage() {
           </div>
 
           <div className="flex items-center space-x-4">
+            {can('orders.add_supplierreturnnote') && (
             <Button onClick={handleCreateReturn} className="bg-mofad-green hover:bg-mofad-green/90 text-white">
               <Plus className="h-4 w-4 mr-2" />
               New Return
             </Button>
+            )}
             <Button variant="outline">
               <Download className="h-4 w-4 mr-2" />
               Export
@@ -339,10 +343,12 @@ export default function SupplierReturnsPage() {
                 <p className="text-sm text-gray-500 mb-4">
                   Create your first return to track defective or damaged goods
                 </p>
+                {can('orders.add_supplierreturnnote') && (
                 <Button onClick={handleCreateReturn} className="bg-mofad-green hover:bg-mofad-green/90 text-white">
                   <Plus className="h-4 w-4 mr-2" />
                   Create Return
                 </Button>
+                )}
               </div>
             )}
           </CardContent>

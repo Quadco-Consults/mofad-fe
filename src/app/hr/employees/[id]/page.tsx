@@ -31,6 +31,7 @@ import apiClient, {
 } from '@/lib/apiClient'
 import type { Employee } from '@/lib/apiClient'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 const STATUS_BADGES: Record<string, string> = {
   active: 'bg-green-100 text-green-800',
@@ -65,6 +66,7 @@ type Tab = 'profile' | 'compensation' | 'payroll'
 
 export default function EmployeeDetailPage() {
   const params = useParams()
+  const can = useCan()
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
@@ -221,12 +223,12 @@ export default function EmployeeDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {!isEditing && (
+            {!isEditing && can('hr.change_employee') && (
               <Button variant="outline" onClick={startEditing}>
                 Edit
               </Button>
             )}
-            {!hasExited && !isEditing && (
+            {!hasExited && !isEditing && can('hr.change_employee') && (
               <Button variant="outline" onClick={() => setShowTerminate(true)}>
                 <UserMinus className="h-4 w-4 mr-2" />
                 End Employment

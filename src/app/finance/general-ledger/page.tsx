@@ -35,6 +35,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 import { financeApi, listResults, listCount, listPages, PERIOD_OPTIONS } from '@/lib/api/finance'
 
 // ---------------------------------------------------------------------------
@@ -183,6 +184,7 @@ function EmptyBlock({ title, description }: { title: string; description?: strin
 // ---------------------------------------------------------------------------
 
 export default function GeneralLedgerPage() {
+  const can = useCan()
   const [activeTab, setActiveTab] = useState<'accounts' | 'journal' | 'reports'>('accounts')
   const [showEntryModal, setShowEntryModal] = useState(false)
   const [showAccountModal, setShowAccountModal] = useState(false)
@@ -213,14 +215,18 @@ export default function GeneralLedgerPage() {
             <p className="text-gray-600">Chart of accounts, journal entries and financial statements</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {can('accounts.add_account') && (
             <Button variant="outline" onClick={() => setShowAccountModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
               New Account
             </Button>
+            )}
+            {can('accounts.add_journalentry') && (
             <Button onClick={() => setShowEntryModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
               New Journal Entry
             </Button>
+            )}
           </div>
         </div>
 
@@ -555,6 +561,7 @@ function AccountActivityPanel({ account, onClose }: { account: Account; onClose:
 
 function JournalTab() {
   const queryClient = useQueryClient()
+  const can = useCan()
   const { addToast } = useToast()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -712,12 +719,16 @@ function JournalTab() {
                           <div className="flex justify-end gap-2">
                             {e.status === 'draft' && (
                               <>
+                                {can('accounts.post_journalentry') && (
                                 <Button size="sm" onClick={() => setToPost(e)} disabled={num(e.total_debits) !== num(e.total_credits)}>
                                   <Send className="h-3.5 w-3.5 mr-1" /> Post
                                 </Button>
+                                )}
+                                {can('accounts.delete_journalentry') && (
                                 <Button size="sm" variant="outline" onClick={() => setToDelete(e)} aria-label="Delete draft">
                                   <Trash2 className="h-3.5 w-3.5 text-red-600" />
                                 </Button>
+                                )}
                               </>
                             )}
                           </div>
@@ -828,6 +839,7 @@ function JournalEntryLines({ id }: { id: number }) {
 
 function JournalEntryModal({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient()
+  const can = useCan()
   const { addToast } = useToast()
   const [entryDate, setEntryDate] = useState(todayISO())
   const [referenceType, setReferenceType] = useState('manual')
@@ -1071,10 +1083,12 @@ function JournalEntryModal({ onClose }: { onClose: () => void }) {
             {submitting === 'draft' && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             Save as Draft
           </Button>
+          {can('accounts.post_journalentry') && (
           <Button onClick={() => submit('post')} disabled={!!submitting || !balanced}>
             {submitting === 'post' && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             Save & Post
           </Button>
+          )}
         </div>
       </div>
     </div>

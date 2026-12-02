@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
   Package,
@@ -59,6 +60,7 @@ interface PRFListResponse {
 
 export default function GoodsIssueDashboard() {
   const router = useRouter()
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [priorityFilter, setPriorityFilter] = useState<string>('all')
 
@@ -296,6 +298,7 @@ export default function GoodsIssueDashboard() {
                             </div>
                           )}
                         </div>
+                        {can('orders.issue_prf') && (
                         <button
                           onClick={() => handleViewPRF(prf.id)}
                           className="ml-4 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2 font-medium"
@@ -304,6 +307,7 @@ export default function GoodsIssueDashboard() {
                           Issue Goods
                           <ArrowRight className="w-4 h-4" />
                         </button>
+                        )}
                       </div>
 
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-gray-200">

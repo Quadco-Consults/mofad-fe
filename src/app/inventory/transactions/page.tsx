@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
@@ -106,6 +107,7 @@ const getStatusIcon = (status: string) => {
 }
 
 export default function StockTransactionsPage() {
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -169,10 +171,12 @@ export default function StockTransactionsPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('inventory.add_stocktransaction') && (
             <Button className="mofad-btn-primary">
               <Plus className="w-4 h-4 mr-2" />
               New Transaction
             </Button>
+            )}
           </div>
         </div>
 
@@ -384,7 +388,7 @@ export default function StockTransactionsPage() {
                         <Eye className="w-4 h-4 mr-2" />
                         View
                       </Button>
-                      {transaction.status === 'pending' && (
+                      {transaction.status === 'pending' && can('inventory.change_stocktransaction') && (
                         <Button variant="outline" size="sm">
                           <Edit className="w-4 h-4 mr-2" />
                           Edit

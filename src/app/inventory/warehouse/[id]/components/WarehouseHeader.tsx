@@ -1,3 +1,4 @@
+import { useCan } from '@/hooks/usePermissions'
 import { ArrowLeft, Warehouse, MapPin, Plus, Upload } from 'lucide-react'
 
 interface WarehouseHeaderProps {
@@ -17,6 +18,7 @@ export function WarehouseHeader({
   onUploadClick,
   onAddClick,
 }: WarehouseHeaderProps) {
+  const can = useCan()
   return (
     <div className="flex justify-between items-center">
       <div>
@@ -52,6 +54,7 @@ export function WarehouseHeader({
       </div>
       {activeTab === 'inventory' && (
         <div className="flex gap-2">
+          {can('inventory.upload_stock_warehouseinventory') && (
           <button
             onClick={onUploadClick}
             className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white px-4 py-2 rounded-lg hover:from-blue-600 hover:to-cyan-600 transition-all flex items-center gap-2"
@@ -59,6 +62,8 @@ export function WarehouseHeader({
             <Upload className="h-4 w-4" />
             Upload Stock
           </button>
+          )}
+          {can('inventory.add_warehouseinventory') && (
           <button
             onClick={onAddClick}
             className="bg-gradient-to-r from-orange-500 to-amber-500 text-white px-4 py-2 rounded-lg hover:from-orange-600 hover:to-amber-600 transition-all flex items-center gap-2"
@@ -66,6 +71,7 @@ export function WarehouseHeader({
             <Plus className="h-4 w-4" />
             Add Product
           </button>
+          )}
         </div>
       )}
     </div>

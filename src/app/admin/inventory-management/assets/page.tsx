@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Pagination } from '@/components/ui/Pagination'
@@ -54,6 +55,7 @@ const STATUS_BADGES: Record<string, string> = {
 const PAGE_SIZE = 15
 
 export default function AssetsPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -120,10 +122,12 @@ export default function AssetsPage() {
             <h1 className="text-2xl font-bold text-gray-900">Asset Management</h1>
             <p className="text-gray-600">Company fixed assets, who holds them and what they are worth today</p>
           </div>
-          <Button className="bg-red-600 hover:bg-red-700" onClick={() => setEditing('new')}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Asset
-          </Button>
+          {can('assets.add_asset') && (
+            <Button className="bg-red-600 hover:bg-red-700" onClick={() => setEditing('new')}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Asset
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -210,7 +214,7 @@ export default function AssetsPage() {
               emptyTitle="No assets found"
               emptyText={filtered ? 'Try adjusting your search or filters.' : 'Register your first company asset.'}
               action={
-                !filtered && (
+                !filtered && can('assets.add_asset') && (
                   <Button onClick={() => setEditing('new')}>
                     <Plus className="h-4 w-4 mr-2" />
                     Add Asset
@@ -284,6 +288,7 @@ export default function AssetsPage() {
                             >
                               <Eye className="h-4 w-4" />
                             </button>
+                            {can('assets.change_asset') && (
                             <button
                               onClick={() => setEditing(asset)}
                               className="p-2 text-gray-500 hover:text-green-600 hover:bg-gray-100 rounded"
@@ -291,7 +296,8 @@ export default function AssetsPage() {
                             >
                               <Edit className="h-4 w-4" />
                             </button>
-                            {asset.status !== 'disposed' && (
+                            )}
+                            {asset.status !== 'disposed' && can('assets.change_asset') && (
                               <button
                                 onClick={() => setDisposing(asset)}
                                 className="p-2 text-gray-500 hover:text-orange-600 hover:bg-gray-100 rounded"
@@ -300,6 +306,7 @@ export default function AssetsPage() {
                                 <Archive className="h-4 w-4" />
                               </button>
                             )}
+                            {can('assets.delete_asset') && (
                             <button
                               onClick={() => setDeleting(asset)}
                               className="p-2 text-gray-500 hover:text-red-600 hover:bg-gray-100 rounded"
@@ -307,6 +314,7 @@ export default function AssetsPage() {
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>

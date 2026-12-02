@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
@@ -126,6 +127,7 @@ export default function SubstoreDetailPage() {
   const params = useParams()
   const router = useRouter()
   const queryClient = useQueryClient()
+  const can = useCan()
   const substoreId = params?.id as string
 
   const [searchTerm, setSearchTerm] = useState('')
@@ -537,6 +539,7 @@ export default function SubstoreDetailPage() {
                               >
                                 <Eye className="w-4 h-4" />
                               </Button>
+                              {can('inventory.change_substoreinventory') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -546,6 +549,7 @@ export default function SubstoreDetailPage() {
                               >
                                 <Edit className="w-4 h-4" />
                               </Button>
+                              )}
                             </div>
                           </td>
                         </tr>

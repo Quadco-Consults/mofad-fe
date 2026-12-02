@@ -23,6 +23,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 interface Lubebay {
   id: number
@@ -71,6 +72,7 @@ function LubebayExpensesPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   // State
   const [page, setPage] = useState(1)
@@ -242,10 +244,12 @@ function LubebayExpensesPage() {
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
-            <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              New Expense
-            </Button>
+            {can('lubebays.add_lubebayexpense') && (
+              <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                New Expense
+              </Button>
+            )}
           </div>
         </div>
 
@@ -320,10 +324,12 @@ function LubebayExpensesPage() {
                 <Receipt className="w-12 h-12 text-gray-400 mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-gray-900 mb-2">No expenses found</h3>
                 <p className="text-gray-500 mb-4">No lubebay expenses have been recorded yet.</p>
-                <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create First Expense
-                </Button>
+                {can('lubebays.add_lubebayexpense') && (
+                  <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create First Expense
+                  </Button>
+                )}
               </div>
             ) : (
               <>
@@ -606,7 +612,7 @@ function LubebayExpensesPage() {
                 )}
               </div>
 
-              {isDecidable(selectedExpense.approval_status) && (
+              {isDecidable(selectedExpense.approval_status) && can('lubebays.approve_lubebay_expense_l1') && (
                 <div className="space-y-2 px-4 pt-4 border-t">
                   <label htmlFor="reject-reason" className="text-sm text-gray-600">Reason (required to reject)</label>
                   <textarea
@@ -619,7 +625,7 @@ function LubebayExpensesPage() {
                 </div>
               )}
               <div className="flex justify-end gap-2 p-4 border-t">
-                {isDecidable(selectedExpense.approval_status) && (
+                {isDecidable(selectedExpense.approval_status) && can('lubebays.approve_lubebay_expense_l1') && (
                   <>
                     <Button
                       variant="outline"

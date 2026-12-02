@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { PRF } from '@/types/api'
 import PRFPaymentGoodsIssue from '@/components/orders/PRFPaymentGoodsIssue'
@@ -83,6 +84,7 @@ export default function PRFViewPage() {
   const params = useParams()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
   const printRef = useRef<HTMLDivElement>(null)
 
   const [showRejectModal, setShowRejectModal] = useState(false)
@@ -792,7 +794,7 @@ export default function PRFViewPage() {
             </div>
 
             {/* Approval Workflow Buttons */}
-            {prf.status === 'draft' && (
+            {prf.status === 'draft' && can('orders.change_prf') && (
               <Button
                 onClick={handleSubmit}
                 disabled={submitMutation.isPending}
@@ -807,7 +809,7 @@ export default function PRFViewPage() {
               </Button>
             )}
 
-            {prf.status === 'pending_review' && (
+            {prf.status === 'pending_review' && can('orders.review_prf') && (
               <>
                 <Button
                   onClick={handleReview}
@@ -836,7 +838,7 @@ export default function PRFViewPage() {
               </>
             )}
 
-            {prf.status === 'pending_approval' && (
+            {prf.status === 'pending_approval' && can('orders.approve_prf') && (
               <>
                 <Button
                   onClick={handleApprove}
@@ -866,7 +868,7 @@ export default function PRFViewPage() {
             )}
 
             {/* Reversal Buttons */}
-            {canReversePRF(prf.status) && !(prf as any).is_reversed && (
+            {canReversePRF(prf.status) && !(prf as any).is_reversed && can('orders.reverse_prf') && (
               <Button
                 onClick={() => setShowReversalModal(true)}
                 className="bg-orange-600 hover:bg-orange-700 text-white flex items-center gap-2"
@@ -876,7 +878,7 @@ export default function PRFViewPage() {
               </Button>
             )}
 
-            {(prf as any).is_reversed && !(prf as any).goods_returned && requiresGoodsReturn(prf.status, prf.goods_issued) && (
+            {(prf as any).is_reversed && !(prf as any).goods_returned && requiresGoodsReturn(prf.status, prf.goods_issued) && can('orders.return_goods_prf') && (
               <Button
                 onClick={() => setShowMarkGoodsReturnedModal(true)}
                 className="bg-green-600 hover:bg-green-700 text-white flex items-center gap-2"

@@ -39,6 +39,7 @@ import { useToast } from '@/components/ui/Toast'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 // ---------------------------------------------------------------------------------------------
 // Types
@@ -562,6 +563,7 @@ function TransactionDetailModal({
 }) {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
 
@@ -651,14 +653,20 @@ function TransactionDetailModal({
           <div className="flex flex-wrap justify-end gap-2 pt-2 border-t">
             {isPending(detail.approval_status) && !rejecting && (
               <>
-                <Button variant="outline" onClick={() => onEdit(detail)}>
-                  <Pencil className="w-4 h-4 mr-1" /> Edit
-                </Button>
-                <Button variant="outline" className="text-red-600" onClick={() => setRejecting(true)}>Reject</Button>
-                <Button onClick={() => confirm.mutate()} disabled={confirm.isPending}>
-                  {confirm.isPending ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-1" />}
-                  Confirm
-                </Button>
+                {can('lubebays.change_lubebayservicetransaction') && (
+                  <Button variant="outline" onClick={() => onEdit(detail)}>
+                    <Pencil className="w-4 h-4 mr-1" /> Edit
+                  </Button>
+                )}
+                {can('lubebays.approve_lst_l1') && (
+                  <Button variant="outline" className="text-red-600" onClick={() => setRejecting(true)}>Reject</Button>
+                )}
+                {can('lubebays.approve_lst_l1') && (
+                  <Button onClick={() => confirm.mutate()} disabled={confirm.isPending}>
+                    {confirm.isPending ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-1" />}
+                    Confirm
+                  </Button>
+                )}
               </>
             )}
             {rejecting && (
@@ -1086,6 +1094,7 @@ export default function LubebayMonthlyDetailPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const lubebayId = Number(params.id)
   const year = parseInt(params.year as string)
@@ -1292,17 +1301,21 @@ export default function LubebayMonthlyDetailPage() {
                   </Button>
                   {isPending(t.approval_status) && (
                     <>
-                      <Button variant="ghost" size="sm" onClick={() => openEdit(t.id)} aria-label="Edit">
-                        <Pencil className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setToDelete({ kind: 'lst', id: t.id, label: t.transaction_number })}
-                        aria-label="Delete"
-                      >
-                        <Trash2 className="w-4 h-4 text-red-500" />
-                      </Button>
+                      {can('lubebays.change_lubebayservicetransaction') && (
+                        <Button variant="ghost" size="sm" onClick={() => openEdit(t.id)} aria-label="Edit">
+                          <Pencil className="w-4 h-4" />
+                        </Button>
+                      )}
+                      {can('lubebays.delete_lubebayservicetransaction') && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setToDelete({ kind: 'lst', id: t.id, label: t.transaction_number })}
+                          aria-label="Delete"
+                        >
+                          <Trash2 className="w-4 h-4 text-red-500" />
+                        </Button>
+                      )}
                     </>
                   )}
                 </td>
@@ -1356,18 +1369,26 @@ export default function LubebayMonthlyDetailPage() {
 
         {/* Actions */}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setTxnForm({ type: 'lubricant_sales', editing: null })}>
-            <ShoppingCart className="w-4 h-4 mr-2" /> Record sale
-          </Button>
-          <Button variant="outline" onClick={() => setTxnForm({ type: 'services', editing: null })}>
-            <Wrench className="w-4 h-4 mr-2" /> Record service
-          </Button>
-          <Button variant="outline" onClick={() => setExpenseForm({ editing: null })}>
-            <Receipt className="w-4 h-4 mr-2" /> Record expense
-          </Button>
-          <Button variant="outline" onClick={() => setLodgementForm({ editing: null })}>
-            <Landmark className="w-4 h-4 mr-2" /> Record lodgement
-          </Button>
+          {can('lubebays.add_lubebayservicetransaction') && (
+            <Button onClick={() => setTxnForm({ type: 'lubricant_sales', editing: null })}>
+              <ShoppingCart className="w-4 h-4 mr-2" /> Record sale
+            </Button>
+          )}
+          {can('lubebays.add_lubebayservicetransaction') && (
+            <Button variant="outline" onClick={() => setTxnForm({ type: 'services', editing: null })}>
+              <Wrench className="w-4 h-4 mr-2" /> Record service
+            </Button>
+          )}
+          {can('lubebays.add_lubebayexpense') && (
+            <Button variant="outline" onClick={() => setExpenseForm({ editing: null })}>
+              <Receipt className="w-4 h-4 mr-2" /> Record expense
+            </Button>
+          )}
+          {can('accounts.add_lodgement') && (
+            <Button variant="outline" onClick={() => setLodgementForm({ editing: null })}>
+              <Landmark className="w-4 h-4 mr-2" /> Record lodgement
+            </Button>
+          )}
         </div>
 
         {/* KPIs */}
@@ -1453,7 +1474,9 @@ export default function LubebayMonthlyDetailPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Product sales (lubricants &amp; filters)</CardTitle>
-              <Button size="sm" onClick={() => setTxnForm({ type: 'lubricant_sales', editing: null })}><Plus className="w-4 h-4 mr-1" /> Record sale</Button>
+              {can('lubebays.add_lubebayservicetransaction') && (
+                <Button size="sm" onClick={() => setTxnForm({ type: 'lubricant_sales', editing: null })}><Plus className="w-4 h-4 mr-1" /> Record sale</Button>
+              )}
             </CardHeader>
             <CardContent>{renderTxnTable(sales, lstQuery.isLoading, lstQuery.error, 'lubricant_sales')}</CardContent>
           </Card>
@@ -1463,7 +1486,9 @@ export default function LubebayMonthlyDetailPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Services</CardTitle>
-              <Button size="sm" onClick={() => setTxnForm({ type: 'services', editing: null })}><Plus className="w-4 h-4 mr-1" /> Record service</Button>
+              {can('lubebays.add_lubebayservicetransaction') && (
+                <Button size="sm" onClick={() => setTxnForm({ type: 'services', editing: null })}><Plus className="w-4 h-4 mr-1" /> Record service</Button>
+              )}
             </CardHeader>
             <CardContent>{renderTxnTable(serviceTxns, lstQuery.isLoading, lstQuery.error, 'services')}</CardContent>
           </Card>
@@ -1473,7 +1498,9 @@ export default function LubebayMonthlyDetailPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Expenses</CardTitle>
-              <Button size="sm" onClick={() => setExpenseForm({ editing: null })}><Plus className="w-4 h-4 mr-1" /> Record expense</Button>
+              {can('lubebays.add_lubebayexpense') && (
+                <Button size="sm" onClick={() => setExpenseForm({ editing: null })}><Plus className="w-4 h-4 mr-1" /> Record expense</Button>
+              )}
             </CardHeader>
             <CardContent>
               {expenseQuery.isLoading ? (
@@ -1508,10 +1535,14 @@ export default function LubebayMonthlyDetailPage() {
                           <td className="py-2 text-right whitespace-nowrap">
                             {e.approval_status === 'pending' ? (
                               <>
-                                <Button variant="ghost" size="sm" onClick={() => setExpenseForm({ editing: e })} aria-label="Edit"><Pencil className="w-4 h-4" /></Button>
-                                <Button variant="ghost" size="sm" onClick={() => setToDelete({ kind: 'expense', id: e.id, label: e.expense_number })} aria-label="Delete">
-                                  <Trash2 className="w-4 h-4 text-red-500" />
-                                </Button>
+                                {can('lubebays.change_lubebayexpense') && (
+                                  <Button variant="ghost" size="sm" onClick={() => setExpenseForm({ editing: e })} aria-label="Edit"><Pencil className="w-4 h-4" /></Button>
+                                )}
+                                {can('lubebays.delete_lubebayexpense') && (
+                                  <Button variant="ghost" size="sm" onClick={() => setToDelete({ kind: 'expense', id: e.id, label: e.expense_number })} aria-label="Delete">
+                                    <Trash2 className="w-4 h-4 text-red-500" />
+                                  </Button>
+                                )}
                               </>
                             ) : (
                               <span className="text-xs text-gray-400">Locked</span>
@@ -1531,7 +1562,9 @@ export default function LubebayMonthlyDetailPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Lodgements</CardTitle>
-              <Button size="sm" onClick={() => setLodgementForm({ editing: null })}><Plus className="w-4 h-4 mr-1" /> Record lodgement</Button>
+              {can('accounts.add_lodgement') && (
+                <Button size="sm" onClick={() => setLodgementForm({ editing: null })}><Plus className="w-4 h-4 mr-1" /> Record lodgement</Button>
+              )}
             </CardHeader>
             <CardContent>
               {lodgementQuery.isLoading ? (
@@ -1568,10 +1601,14 @@ export default function LubebayMonthlyDetailPage() {
                           <td className="py-2 text-right whitespace-nowrap">
                             {l.approval_status === 'pending' ? (
                               <>
-                                <Button variant="ghost" size="sm" onClick={() => setLodgementForm({ editing: l })} aria-label="Edit"><Pencil className="w-4 h-4" /></Button>
-                                <Button variant="ghost" size="sm" onClick={() => setToDelete({ kind: 'lodgement', id: l.id, label: l.lodgement_number })} aria-label="Delete">
-                                  <Trash2 className="w-4 h-4 text-red-500" />
-                                </Button>
+                                {can('accounts.change_lodgement') && (
+                                  <Button variant="ghost" size="sm" onClick={() => setLodgementForm({ editing: l })} aria-label="Edit"><Pencil className="w-4 h-4" /></Button>
+                                )}
+                                {can('accounts.delete_lodgement') && (
+                                  <Button variant="ghost" size="sm" onClick={() => setToDelete({ kind: 'lodgement', id: l.id, label: l.lodgement_number })} aria-label="Delete">
+                                    <Trash2 className="w-4 h-4 text-red-500" />
+                                  </Button>
+                                )}
                               </>
                             ) : (
                               <span className="text-xs text-gray-400">Locked</span>
@@ -1615,7 +1652,7 @@ export default function LubebayMonthlyDetailPage() {
                       <Button variant="outline" size="sm"><ClipboardList className="w-4 h-4 mr-1" /> Month-end closing</Button>
                     </Link>
                   )}
-                  {inventory?.warehouse && (
+                  {inventory?.warehouse && can('inventory.upload_stock_warehouseinventory') && (
                     <Button variant="outline" size="sm" onClick={() => setShowUpload(true)}><Upload className="w-4 h-4 mr-1" /> Upload stock</Button>
                   )}
                 </div>

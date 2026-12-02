@@ -144,3 +144,22 @@ export function useEntityAccessSummary() {
     return user.entity_access || null
   }, [user])
 }
+
+/**
+ * What the signed-in user may do, for showing or hiding buttons. Mirrors the backend:
+ * admins may do everything; everyone else holds what their roles' ticks give them
+ * ("app_label.codename", e.g. "orders.approve_prf"). The server still checks every request.
+ *
+ *   const can = useCan()
+ *   {can('orders.approve_prf') && <Button>Approve</Button>}
+ *   can('a.x', 'a.y')  // true when the user holds any of them
+ */
+export function useCan(): (...permissions: string[]) => boolean {
+  const user = useAuthStore(state => state.user)
+  return useMemo(() => {
+    if (!user) return () => false
+    if (isAdminUser(user)) return () => true
+    const held = new Set(user.permission_codenames || [])
+    return (...permissions: string[]) => permissions.some(p => held.has(p))
+  }, [user])
+}

@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Box, ClipboardPenLine, Coffee, Loader2, Package, Plus, Save, Send, Trash2 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { useToast } from '@/components/ui/Toast'
@@ -64,6 +65,7 @@ export default function CreateRequisitionPage() {
 }
 
 function RequisitionForm() {
+  const can = useCan()
   const router = useRouter()
   const params = useSearchParams()
   const editId = params.get('id') ? Number(params.get('id')) : null
@@ -505,6 +507,7 @@ function RequisitionForm() {
                     <p className="text-2xl font-bold text-green-600">{formatCurrency(total)}</p>
                   </div>
                   <hr />
+                  {(editId === null ? can('assets.add_requisition') : can('assets.change_requisition')) && (
                   <div className="space-y-2">
                     <Button
                       onClick={() => handleSave(false)}
@@ -524,6 +527,7 @@ function RequisitionForm() {
                       Submit Requisition
                     </Button>
                   </div>
+                  )}
                 </CardContent>
               </Card>
             </div>

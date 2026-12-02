@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import {
   Search,
@@ -91,6 +92,26 @@ const getTypeBadgeColor = (type: string) => {
 
 export default function ApprovalsPage() {
   const router = useRouter()
+  const can = useCan()
+
+  // Permission each approval type needs, mirroring the backend actions.
+  const APPROVE_PERMISSIONS: Record<string, string> = {
+    prf: 'orders.approve_prf',
+    pro: 'orders.approve_pro',
+    sst: 'substores.approve_sst_l1',
+    lst: 'lubebays.approve_lst_l1',
+    stock_transfer: 'inventory.approve_stocktransfer',
+    expense: 'accounts.approve_expense',
+    lodgement: 'accounts.approve_lodgement',
+  }
+  const REJECT_PERMISSIONS: Record<string, string> = {
+    ...APPROVE_PERMISSIONS,
+    expense: 'accounts.reject_expense',
+  }
+  const canApproveItem = (item: { type: string }) =>
+    !!APPROVE_PERMISSIONS[item.type] && can(APPROVE_PERMISSIONS[item.type])
+  const canRejectItem = (item: { type: string }) =>
+    !!REJECT_PERMISSIONS[item.type] && can(REJECT_PERMISSIONS[item.type])
   const queryClient = useQueryClient()
   const [searchTerm, setSearchTerm] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
@@ -437,6 +458,7 @@ export default function ApprovalsPage() {
                   <span className="text-sm text-muted-foreground py-2">
                     {selectedItems.size} selected
                   </span>
+                  {approvals.filter(a => selectedItems.has(`${a.type}-${a.id}`)).every(canApproveItem) && (
                   <Button
                     variant="default"
                     size="sm"
@@ -450,6 +472,8 @@ export default function ApprovalsPage() {
                     <CheckCircle className="w-4 h-4 mr-2" />
                     Approve All
                   </Button>
+                  )}
+                  {approvals.filter(a => selectedItems.has(`${a.type}-${a.id}`)).every(canRejectItem) && (
                   <Button
                     variant="destructive"
                     size="sm"
@@ -459,6 +483,7 @@ export default function ApprovalsPage() {
                     <XCircle className="w-4 h-4 mr-2" />
                     Reject All
                   </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
@@ -567,6 +592,7 @@ export default function ApprovalsPage() {
                               >
                                 <Eye className="w-4 h-4" />
                               </Button>
+                              {canApproveItem(approval) && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -577,6 +603,8 @@ export default function ApprovalsPage() {
                               >
                                 <CheckCircle className="w-4 h-4" />
                               </Button>
+                              )}
+                              {canRejectItem(approval) && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -587,6 +615,7 @@ export default function ApprovalsPage() {
                               >
                                 <XCircle className="w-4 h-4" />
                               </Button>
+                              )}
                             </div>
                           </td>
                         </tr>

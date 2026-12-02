@@ -10,6 +10,7 @@ import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { CreditLimitEditor } from './CreditLimitEditor'
+import { useCan } from '@/hooks/usePermissions'
 import {
   ArrowLeft,
   Users,
@@ -99,6 +100,7 @@ const getApprovalStatusBadge = (status: string) => {
 export default function CustomerDetailPage() {
   const router = useRouter()
   const params = useParams()
+  const can = useCan()
   const customerId = parseInt(params.id as string)
   const [filterType, setFilterType] = useState('all')
   const [dateRange, setDateRange] = useState('all')
@@ -259,10 +261,12 @@ export default function CustomerDetailPage() {
               <Download className="w-4 h-4 mr-2" />
               Export Statement
             </Button>
+            {can('customers.add_customertransaction') && (
             <Button className="mofad-btn-primary">
               <FileText className="w-4 h-4 mr-2" />
               New Transaction
             </Button>
+            )}
           </div>
         </div>
 

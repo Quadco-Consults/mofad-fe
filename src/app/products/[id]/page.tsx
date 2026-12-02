@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
@@ -110,6 +111,7 @@ const getStockLevelIndicator = (quantity: number, reorderLevel: number = 10) => 
 export default function ProductDetailPage() {
   const router = useRouter()
   const params = useParams()
+  const can = useCan()
   const productId = parseInt(params.id as string)
 
   // Fetch product details
@@ -230,10 +232,12 @@ export default function ProductDetailPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('products.change_product') && (
             <Button className="mofad-btn-primary">
               <Edit className="w-4 h-4 mr-2" />
               Edit Product
             </Button>
+            )}
           </div>
         </div>
 

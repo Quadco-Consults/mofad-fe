@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -44,6 +45,7 @@ import {
 const PAGE_SIZE = 20
 
 export default function VehicleRegistryPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -136,10 +138,12 @@ export default function VehicleRegistryPage() {
               <Download className="w-4 h-4 mr-2" aria-hidden="true" />
               Export
             </Button>
+            {can('fleet.add_vehicle') && (
             <Button className="bg-mofad-green hover:bg-mofad-green/90 text-white" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" aria-hidden="true" />
               Add Vehicle
             </Button>
+            )}
           </div>
         </div>
 
@@ -200,7 +204,7 @@ export default function VehicleRegistryPage() {
               emptyTitle="No vehicles found"
               emptyText={searchTerm || statusFilter !== 'all' || typeFilter !== 'all' || documentsFilter !== 'all'
                 ? 'Try adjusting your filters.' : 'Add your first vehicle to start tracking the fleet.'}
-              action={<Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Vehicle</Button>}
+              action={can('fleet.add_vehicle') && <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Vehicle</Button>}
             />
             {!isLoading && !error && vehicles.length > 0 && (
               <div className="overflow-x-auto">
@@ -252,13 +256,17 @@ export default function VehicleRegistryPage() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1">
+                            {can('fleet.change_vehicle') && (
                             <Button variant="ghost" size="sm" aria-label={`Edit ${v.registration_number}`}
                               onClick={() => { setEditing(v); setFormOpen(true) }}>
                               <Edit className="w-4 h-4" aria-hidden="true" />
                             </Button>
+                            )}
+                            {can('fleet.delete_vehicle') && (
                             <Button variant="ghost" size="sm" aria-label={`Delete ${v.registration_number}`} onClick={() => setToDelete(v)}>
                               <Trash2 className="w-4 h-4 text-red-600" aria-hidden="true" />
                             </Button>
+                            )}
                           </div>
                         </td>
                       </tr>

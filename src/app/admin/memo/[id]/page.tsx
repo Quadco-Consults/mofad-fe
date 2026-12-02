@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
+import { useCan } from '@/hooks/usePermissions'
 import {
   ArrowLeft,
   CheckCircle,
@@ -117,6 +118,7 @@ export default function MemoDetailPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
   const memoId = params.id as string
   const printRef = useRef<HTMLDivElement>(null)
 
@@ -425,7 +427,7 @@ export default function MemoDetailPage() {
               </Button>
             )}
 
-            {memo.status === 'coo_review' && (
+            {memo.status === 'coo_review' && can('orders.approve_coo_memo') && (
               <>
                 <Button
                   onClick={() => cooApproveMutation.mutate('')}
@@ -445,7 +447,7 @@ export default function MemoDetailPage() {
               </>
             )}
 
-            {memo.status === 'md_review' && (
+            {memo.status === 'md_review' && can('orders.approve_md_memo') && (
               <>
                 <Button
                   onClick={() => mdApproveMutation.mutate('')}
@@ -465,7 +467,7 @@ export default function MemoDetailPage() {
               </>
             )}
 
-            {memo.category === 'procurement' && memo.status === 'approved' && !memo.generated_pro && (
+            {memo.category === 'procurement' && memo.status === 'approved' && !memo.generated_pro && can('orders.convert_memo') && (
               <Button
                 onClick={() => setShowConfirmConvert(true)}
                 className="bg-green-600 hover:bg-green-700 text-white flex items-center gap-2"
@@ -475,7 +477,7 @@ export default function MemoDetailPage() {
               </Button>
             )}
 
-            {memo.category === 'procurement' && memo.status === 'approved' && !memo.payment_confirmed && (
+            {memo.category === 'procurement' && memo.status === 'approved' && !memo.payment_confirmed && can('orders.confirm_payment_memo') && (
               <Button
                 onClick={() => confirmPaymentMutation.mutate()}
                 className="bg-purple-600 hover:bg-purple-700 text-white flex items-center gap-2"
@@ -994,7 +996,7 @@ export default function MemoDetailPage() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle>Payment Vouchers</CardTitle>
-                {memo.status === 'approved' && (
+                {memo.status === 'approved' && can('orders.add_paymentvoucher') && (
                   <Button onClick={() => router.push(`/admin/payment-vouchers/create?memo=${memoId}`)}>
                     <CreditCard className="w-4 h-4 mr-2" />
                     Create Payment Voucher
@@ -1011,7 +1013,7 @@ export default function MemoDetailPage() {
                         ? 'Create a payment voucher to process supplier payment'
                         : 'Payment vouchers can be created once the memo is approved'}
                     </p>
-                    {memo.status === 'approved' && (
+                    {memo.status === 'approved' && can('orders.add_paymentvoucher') && (
                       <Button
                         className="mt-4"
                         onClick={() => router.push(`/admin/payment-vouchers/create?memo=${memoId}`)}

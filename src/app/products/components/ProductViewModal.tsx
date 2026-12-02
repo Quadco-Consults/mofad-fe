@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Product } from '@/types/api'
 import { Button } from '@/components/ui/Button'
+import { useCan } from '@/hooks/usePermissions'
 import { X, Edit, FileText, Package } from 'lucide-react'
 import { formatDateTime, formatCurrency } from '@/lib/utils'
 import {
@@ -35,6 +36,7 @@ export function ProductViewModal({
   onWarehouseChange,
 }: ProductViewModalProps) {
   const [activeTab, setActiveTab] = useState<'details' | 'bincard'>('details')
+  const can = useCan()
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -286,10 +288,12 @@ export function ProductViewModal({
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
+          {can('products.change_product') && (
           <Button className="mofad-btn-primary" onClick={onEdit}>
             <Edit className="w-4 h-4 mr-2" />
             Edit Product
           </Button>
+          )}
         </div>
       </div>
     </div>

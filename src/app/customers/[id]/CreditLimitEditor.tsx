@@ -7,6 +7,7 @@ import { Check, Loader2, Pencil, X } from 'lucide-react'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
+import { useCan } from '@/hooks/usePermissions'
 
 interface CreditLimitEditorProps {
   customerId: number | string
@@ -20,6 +21,7 @@ interface CreditLimitEditorProps {
 export function CreditLimitEditor({ customerId, creditLimit }: CreditLimitEditorProps) {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
 
@@ -72,9 +74,11 @@ export function CreditLimitEditor({ customerId, creditLimit }: CreditLimitEditor
         ) : (
           <div className="flex items-center gap-2">
             <span className="font-semibold text-lg">{formatCurrency(Number(creditLimit) || 0)}</span>
-            <button onClick={startEditing} className="p-1 text-gray-400 hover:text-gray-600" aria-label="Edit credit limit" title="Edit credit limit">
-              <Pencil className="w-4 h-4" />
-            </button>
+            {can('customers.set_credit_limit_customer') && (
+              <button onClick={startEditing} className="p-1 text-gray-400 hover:text-gray-600" aria-label="Edit credit limit" title="Edit credit limit">
+                <Pencil className="w-4 h-4" />
+              </button>
+            )}
           </div>
         )}
       </div>

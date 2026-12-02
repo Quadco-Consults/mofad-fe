@@ -12,6 +12,7 @@ import { formatCurrency } from '@/lib/utils'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import { useSelection } from '@/hooks/useSelection'
+import { useCan } from '@/hooks/usePermissions'
 import {
   Plus,
   Search,
@@ -67,6 +68,7 @@ const initialFormData: CustomerTypeFormData = {
 
 export default function CustomerTypesPage() {
   const queryClient = useQueryClient()
+  const can = useCan()
   const { addToast } = useToast()
 
   // State
@@ -318,6 +320,7 @@ export default function CustomerTypesPage() {
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
+            {can('core.add_customertype') && (
             <Button className="mofad-btn-primary" onClick={() => {
               setFormData(initialFormData)
               setFormErrors({})
@@ -326,6 +329,7 @@ export default function CustomerTypesPage() {
               <Plus className="h-4 w-4 mr-2" />
               Add Customer Type
             </Button>
+            )}
           </div>
         </div>
 
@@ -473,9 +477,12 @@ export default function CustomerTypesPage() {
                         <Button variant="ghost" size="sm" onClick={() => handleView(type)} title="View">
                           <Eye className="h-4 w-4" />
                         </Button>
+                        {can('core.change_customertype') && (
                         <Button variant="ghost" size="sm" onClick={() => handleEdit(type)} title="Edit">
                           <Edit className="h-4 w-4" />
                         </Button>
+                        )}
+                        {can('core.change_customertype') && (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -485,6 +492,8 @@ export default function CustomerTypesPage() {
                         >
                           {type.is_active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                         </Button>
+                        )}
+                        {can('core.delete_customertype') && (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -494,6 +503,7 @@ export default function CustomerTypesPage() {
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -510,10 +520,12 @@ export default function CustomerTypesPage() {
                     ? 'No customer types match your search criteria.'
                     : 'Get started by adding your first customer type.'}
                 </p>
+                {can('core.add_customertype') && (
                 <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
                   <Plus className="h-4 w-4 mr-2" />
                   Add Customer Type
                 </Button>
+                )}
               </div>
             )}
           </div>
@@ -844,6 +856,7 @@ export default function CustomerTypesPage() {
               </div>
               <div className="flex gap-2 justify-end mt-6">
                 <Button variant="outline" onClick={() => setShowViewModal(false)}>Close</Button>
+                {can('core.change_customertype') && (
                 <Button className="mofad-btn-primary" onClick={() => {
                   setShowViewModal(false)
                   handleEdit(selectedType)
@@ -851,6 +864,7 @@ export default function CustomerTypesPage() {
                   <Edit className="h-4 w-4 mr-2" />
                   Edit
                 </Button>
+                )}
               </div>
             </div>
           </div>
@@ -895,11 +909,13 @@ export default function CustomerTypesPage() {
         )}
 
         {/* Bulk Action Bar */}
+        {can('core.delete_customertype') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onBulkDelete={() => setShowBulkDeleteModal(true)}
           onClearSelection={selection.clearSelection}
         />
+        )}
 
         {/* Bulk Delete Confirmation Dialog */}
         <ConfirmDialog

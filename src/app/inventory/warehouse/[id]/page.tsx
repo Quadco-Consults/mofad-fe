@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { ReceiveProModal } from '@/components/orders/ReceiveProModal'
 import { GRN_REJECTION_CATEGORIES } from '@/types'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
@@ -70,6 +71,7 @@ export default function WarehouseInventoryPage() {
   const params = useParams()
   const router = useRouter()
   const queryClient = useQueryClient()
+  const can = useCan()
   const warehouseId = Number(params?.id)
 
 
@@ -395,6 +397,7 @@ export default function WarehouseInventoryPage() {
           </div>
           {activeTab === 'inventory' && (
             <div className="flex gap-2">
+              {can('inventory.upload_stock_warehouseinventory') && (
               <button
                 onClick={() => setShowUploadModal(true)}
                 className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white px-4 py-2 rounded-lg hover:from-blue-600 hover:to-cyan-600 transition-all flex items-center gap-2"
@@ -402,6 +405,8 @@ export default function WarehouseInventoryPage() {
                 <Upload className="h-4 w-4" />
                 Upload Stock
               </button>
+              )}
+              {can('inventory.add_warehouseinventory') && (
               <button
                 onClick={() => setShowAddModal(true)}
                 className="bg-gradient-to-r from-orange-500 to-amber-500 text-white px-4 py-2 rounded-lg hover:from-orange-600 hover:to-amber-600 transition-all flex items-center gap-2"
@@ -409,6 +414,7 @@ export default function WarehouseInventoryPage() {
                 <Plus className="h-4 w-4" />
                 Add Product
               </button>
+              )}
             </div>
           )}
         </div>
@@ -707,7 +713,7 @@ export default function WarehouseInventoryPage() {
                           >
                             <Eye className="h-4 w-4" />
                           </button>
-                          {item.status === 'low-stock' && (
+                          {item.status === 'low-stock' && can('inventory.change_warehouseinventory') && (
                             <>
                               <button
                                 onClick={() => { setSelectedItem(item); setShowSuccessModal(true) }}
@@ -787,6 +793,7 @@ export default function WarehouseInventoryPage() {
                           </span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm">
+                          {can('orders.receive_pro') && (
                           <button
                             className="bg-gradient-to-r from-orange-500 to-amber-500 text-white px-3 py-1 rounded text-xs hover:from-orange-600 hover:to-amber-600"
                             onClick={() => {
@@ -796,6 +803,7 @@ export default function WarehouseInventoryPage() {
                           >
                             Receive Goods
                           </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1082,12 +1090,14 @@ export default function WarehouseInventoryPage() {
                             {new Date(prf.created_at).toLocaleDateString()}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm">
+                            {can('orders.issue_prf') && (
                             <button
                               className="bg-gradient-to-r from-green-500 to-emerald-600 text-white px-4 py-2 rounded-lg hover:from-green-600 hover:to-emerald-700 font-medium"
                               onClick={() => router.push(`/orders/prf/${prf.id}`)}
                             >
                               Issue Goods
                             </button>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -1515,6 +1525,7 @@ export default function WarehouseInventoryPage() {
                             </span>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-center text-sm">
+                            {can('inventory.receive_stocktransfer') && (
                             <button
                               onClick={() => {
                                 setSelectedTransfer(transfer)
@@ -1532,6 +1543,7 @@ export default function WarehouseInventoryPage() {
                             >
                               Receive Goods
                             </button>
+                            )}
                           </td>
                         </tr>
                       ))

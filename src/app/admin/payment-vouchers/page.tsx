@@ -21,6 +21,7 @@ import {
   TrendingUp,
   Calendar,
 } from 'lucide-react'
+import { useCan } from '@/hooks/usePermissions'
 
 const statusColors = {
   draft: 'bg-gray-100 text-gray-800',
@@ -81,6 +82,7 @@ const formatDate = (dateString: string) => {
 
 export default function PaymentVouchersPage() {
   const router = useRouter()
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [filterStatus, setFilterStatus] = useState<string>('all')
   const [filterPaymentMethod, setFilterPaymentMethod] = useState<string>('all')
@@ -142,10 +144,12 @@ export default function PaymentVouchersPage() {
               Manage payment vouchers and approval workflow
             </p>
           </div>
-          <Button onClick={() => router.push('/admin/payment-vouchers/create')}>
-            <Plus className="w-4 h-4 mr-2" />
-            Create Voucher
-          </Button>
+          {can('orders.add_paymentvoucher') && (
+            <Button onClick={() => router.push('/admin/payment-vouchers/create')}>
+              <Plus className="w-4 h-4 mr-2" />
+              Create Voucher
+            </Button>
+          )}
         </div>
 
         {/* Stats Cards */}

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Wrench, Plus, Download, CheckCircle, Clock, Search, Edit, Trash2, Power, Truck, Settings } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -28,6 +29,7 @@ import { ScheduleFormDialog } from '../_components/ScheduleFormDialog'
 const PAGE_SIZE = 12
 
 export default function PreventiveMaintenancePage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
@@ -115,10 +117,12 @@ export default function PreventiveMaintenancePage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('maintenance.add_maintenanceschedule') && (
             <Button className="bg-mofad-green hover:bg-mofad-green/90 text-white" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               New PM Program
             </Button>
+            )}
           </div>
         </div>
 
@@ -165,7 +169,7 @@ export default function PreventiveMaintenancePage() {
               emptyIcon={Wrench}
               emptyTitle="No programs found"
               emptyText={searchTerm || activeFilter !== 'true' ? 'Try adjusting your filters.' : 'Create a program such as "Oil change every 5,000 km or 3 months".'}
-              action={<Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />New PM Program</Button>}
+              action={can('maintenance.add_maintenanceschedule') && <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />New PM Program</Button>}
             />
             {!isLoading && !error && plans.length > 0 && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -198,16 +202,22 @@ export default function PreventiveMaintenancePage() {
                       <div className="flex items-center justify-between mt-3">
                         <Pill className={PRIORITY_BADGE[p.priority]}>{p.priority_display} priority</Pill>
                         <div className="flex items-center gap-1">
+                          {can('maintenance.change_maintenanceschedule') && (
                           <Button variant="ghost" size="sm" title={p.is_active ? 'Pause program' : 'Activate program'}
                             disabled={toggleMutation.isPending} onClick={() => toggleMutation.mutate(p)}>
                             <Power className={`w-4 h-4 ${p.is_active ? 'text-orange-600' : 'text-green-600'}`} />
                           </Button>
+                          )}
+                          {can('maintenance.change_maintenanceschedule') && (
                           <Button variant="ghost" size="sm" title="Edit" onClick={() => { setEditing(p); setFormOpen(true) }}>
                             <Edit className="w-4 h-4" />
                           </Button>
+                          )}
+                          {can('maintenance.delete_maintenanceschedule') && (
                           <Button variant="ghost" size="sm" title="Delete" onClick={() => setToDelete(p)}>
                             <Trash2 className="w-4 h-4 text-red-600" />
                           </Button>
+                          )}
                         </div>
                       </div>
                     </div>

@@ -1,3 +1,4 @@
+import { useCan } from '@/hooks/usePermissions'
 import { Loader2, Package } from 'lucide-react'
 
 interface PendingIssuesTableProps {
@@ -11,6 +12,7 @@ export function PendingIssuesTable({
   isLoading,
   onIssueClick,
 }: PendingIssuesTableProps) {
+  const can = useCan()
   if (isLoading) {
     return (
       <div className="bg-white rounded-lg shadow-sm p-12 text-center">
@@ -81,12 +83,14 @@ export function PendingIssuesTable({
                     </span>
                   </td>
                   <td className="px-6 py-4 text-center">
+                    {can('orders.issue_prf') && (
                     <button
                       onClick={() => onIssueClick(issue)}
                       className="px-3 py-1 bg-orange-500 text-white text-sm rounded hover:bg-orange-600 transition-colors"
                     >
                       Issue
                     </button>
+                    )}
                   </td>
                 </tr>
               ))

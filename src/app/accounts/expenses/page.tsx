@@ -26,6 +26,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { financeApi, listCount, listPages, listResults } from '@/lib/api/finance'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 interface ExpenseRow {
   id: number
@@ -77,6 +78,7 @@ type Action = { kind: 'approve' | 'mark_paid' | 'reject'; expense: ExpenseRow }
 export default function ExpensesPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -194,10 +196,12 @@ export default function ExpensesPage() {
             <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">Expenses Management</h1>
             <p className="text-gray-600">Record company expenses and move them through approval and payment</p>
           </div>
-          <Button onClick={() => setShowAdd(true)}>
-            <Plus className="w-4 h-4 mr-2" />
-            Add Expense
-          </Button>
+          {can('accounts.add_expense') && (
+            <Button onClick={() => setShowAdd(true)}>
+              <Plus className="w-4 h-4 mr-2" />
+              Add Expense
+            </Button>
+          )}
         </div>
 
         {/* Summary */}
@@ -323,15 +327,19 @@ export default function ExpensesPage() {
                               </Link>
                               {e.status === 'pending' && (
                                 <>
-                                  <button onClick={() => setAction({ kind: 'approve', expense: e })} className="p-2 bg-green-500 hover:bg-green-600 text-white rounded-lg" title="Approve">
-                                    <CheckCircle className="w-4 h-4" />
-                                  </button>
-                                  <button onClick={() => { setRejectReason(''); setAction({ kind: 'reject', expense: e }) }} className="p-2 bg-red-500 hover:bg-red-600 text-white rounded-lg" title="Reject">
-                                    <XCircle className="w-4 h-4" />
-                                  </button>
+                                  {can('accounts.approve_expense') && (
+                                    <button onClick={() => setAction({ kind: 'approve', expense: e })} className="p-2 bg-green-500 hover:bg-green-600 text-white rounded-lg" title="Approve">
+                                      <CheckCircle className="w-4 h-4" />
+                                    </button>
+                                  )}
+                                  {can('accounts.reject_expense') && (
+                                    <button onClick={() => { setRejectReason(''); setAction({ kind: 'reject', expense: e }) }} className="p-2 bg-red-500 hover:bg-red-600 text-white rounded-lg" title="Reject">
+                                      <XCircle className="w-4 h-4" />
+                                    </button>
+                                  )}
                                 </>
                               )}
-                              {e.status === 'approved' && (
+                              {e.status === 'approved' && can('accounts.pay_expense') && (
                                 <button onClick={() => setAction({ kind: 'mark_paid', expense: e })} className="p-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg" title="Mark as paid">
                                   <Banknote className="w-4 h-4" />
                                 </button>

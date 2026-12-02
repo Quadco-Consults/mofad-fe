@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
@@ -155,6 +156,7 @@ const getDeliveryBadge = (status: string) => {
 
 export default function PROPage() {
   const router = useRouter()
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -280,6 +282,7 @@ export default function PROPage() {
             <p className="text-muted-foreground">Manage purchase orders and supplier communications</p>
           </div>
           <div className="flex items-center gap-2">
+            {can('orders.add_pro') && (
             <Button
               className="mofad-btn-primary"
               onClick={() => router.push('/orders/pro/create')}
@@ -287,6 +290,7 @@ export default function PROPage() {
               <Plus className="w-4 h-4 mr-2" />
               New PRO
             </Button>
+            )}
           </div>
         </div>
 
@@ -588,7 +592,7 @@ export default function PROPage() {
         </Card>
 
         {/* Bulk Action Bar */}
-        {selection.selectedCount > 0 && (
+        {selection.selectedCount > 0 && can('orders.delete_pro') && (
           <BulkActionBar
             selectedCount={selection.selectedCount}
             onClearSelection={selection.clearSelection}
@@ -617,6 +621,7 @@ export default function PROPage() {
                 <Package className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-foreground mb-2">No Purchase Orders</h3>
                 <p className="text-muted-foreground mb-4">Get started by creating your first PRO.</p>
+                {can('orders.add_pro') && (
                 <Button
                   className="mofad-btn-primary"
                   onClick={() => router.push('/orders/pro/create')}
@@ -624,6 +629,7 @@ export default function PROPage() {
                   <Plus className="w-4 h-4 mr-2" />
                   Create PRO
                 </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -721,7 +727,7 @@ export default function PROPage() {
                               >
                                 <Eye className="w-4 h-4" />
                               </Button>
-                              {pro.status === 'draft' && (
+                              {pro.status === 'draft' && can('orders.change_pro') && (
                                 <Button
                                   variant="ghost"
                                   size="sm"
@@ -731,7 +737,7 @@ export default function PROPage() {
                                   <Edit className="w-4 h-4" />
                                 </Button>
                               )}
-                              {pro.status === 'draft' && (
+                              {pro.status === 'draft' && can('orders.delete_pro') && (
                                 <Button
                                   variant="ghost"
                                   size="sm"

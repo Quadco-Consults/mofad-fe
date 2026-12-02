@@ -31,6 +31,7 @@ import {
   ThumbsUp,
   ThumbsDown
 } from 'lucide-react'
+import { useCan } from '@/hooks/usePermissions'
 
 interface Expense {
   id: number
@@ -106,6 +107,7 @@ export default function ExpenseDetailPage() {
   const params = useParams()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
   const expenseId = parseInt(params.id as string)
 
   // Fetch expense details
@@ -229,27 +231,31 @@ export default function ExpenseDetailPage() {
             </Button>
             {expense.status === 'pending' && (
               <>
-                <Button
-                  variant="outline"
-                  className="text-emerald-600 border-emerald-200 hover:bg-emerald-50"
-                  onClick={() => approveMutation.mutate()}
-                  disabled={approveMutation.isPending}
-                >
-                  <ThumbsUp className="w-4 h-4 mr-2" />
-                  Approve
-                </Button>
-                <Button
-                  variant="outline"
-                  className="text-red-600 border-red-200 hover:bg-red-50"
-                  onClick={() => rejectMutation.mutate()}
-                  disabled={rejectMutation.isPending}
-                >
-                  <ThumbsDown className="w-4 h-4 mr-2" />
-                  Reject
-                </Button>
+                {can('accounts.approve_expense') && (
+                  <Button
+                    variant="outline"
+                    className="text-emerald-600 border-emerald-200 hover:bg-emerald-50"
+                    onClick={() => approveMutation.mutate()}
+                    disabled={approveMutation.isPending}
+                  >
+                    <ThumbsUp className="w-4 h-4 mr-2" />
+                    Approve
+                  </Button>
+                )}
+                {can('accounts.reject_expense') && (
+                  <Button
+                    variant="outline"
+                    className="text-red-600 border-red-200 hover:bg-red-50"
+                    onClick={() => rejectMutation.mutate()}
+                    disabled={rejectMutation.isPending}
+                  >
+                    <ThumbsDown className="w-4 h-4 mr-2" />
+                    Reject
+                  </Button>
+                )}
               </>
             )}
-            {expense.status === 'approved' && (
+            {expense.status === 'approved' && can('accounts.pay_expense') && (
               <Button
                 className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 onClick={() => markPaidMutation.mutate()}
@@ -259,10 +265,12 @@ export default function ExpenseDetailPage() {
                 Mark as Paid
               </Button>
             )}
-            <Button className="mofad-btn-primary">
-              <Edit className="w-4 h-4 mr-2" />
-              Edit
-            </Button>
+            {can('accounts.change_expense') && (
+              <Button className="mofad-btn-primary">
+                <Edit className="w-4 h-4 mr-2" />
+                Edit
+              </Button>
+            )}
           </div>
         </div>
 

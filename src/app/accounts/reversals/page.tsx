@@ -27,6 +27,7 @@ import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { reversalsApi, type PrfReversalRequest, type ReversalSummary } from '@/lib/api/returns'
 
@@ -248,6 +249,7 @@ function NewReversalModal({ onClose, onCreated }: { onClose: () => void; onCreat
 
 export default function ReversalsPage() {
   const queryClient = useQueryClient()
+  const can = useCan()
   const { addToast } = useToast()
 
   const [searchTerm, setSearchTerm] = useState('')
@@ -319,10 +321,12 @@ export default function ReversalsPage() {
             <h1 className="text-3xl font-bold text-gray-900 mb-2">PRF Reversals</h1>
             <p className="text-gray-600">Request, approve and track reversals of approved and issued PRFs</p>
           </div>
+          {can('orders.add_prfreversalrequest') && (
           <Button onClick={() => setShowNew(true)}>
             <Plus className="h-4 w-4 mr-2" />
             New Reversal
           </Button>
+          )}
         </div>
 
         {/* Summary Cards */}
@@ -503,7 +507,7 @@ export default function ReversalsPage() {
                             <Button variant="ghost" size="sm" onClick={() => openDecision('view', reversal)} title="View details">
                               <Eye className="h-4 w-4" />
                             </Button>
-                            {reversal.status === 'pending' && canDecide && (
+                            {reversal.status === 'pending' && canDecide && can('orders.decide_prfreversalrequest') && (
                               <>
                                 <Button variant="ghost" size="sm" onClick={() => openDecision('approve', reversal)} title="Approve and reverse PRF">
                                   <CheckCircle className="h-4 w-4 text-green-600" />

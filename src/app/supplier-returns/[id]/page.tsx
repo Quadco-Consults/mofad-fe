@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
@@ -36,6 +37,7 @@ import { getStatusLabel, getStatusColor, getReturnTypeLabel, getResolutionTypeLa
 
 export default function SupplierReturnDetailPage() {
   const router = useRouter()
+  const can = useCan()
   const params = useParams()
   const queryClient = useQueryClient()
   const id = params.id as string
@@ -192,7 +194,7 @@ export default function SupplierReturnDetailPage() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-2 flex-wrap">
-              {srn.status === 'draft' && (
+              {srn.status === 'draft' && can('orders.change_supplierreturnnote') && (
                 <Button
                   onClick={() => submitMutation.mutate()}
                   disabled={submitMutation.isPending}
@@ -203,7 +205,7 @@ export default function SupplierReturnDetailPage() {
                 </Button>
               )}
 
-              {srn.can_approve && (
+              {srn.can_approve && can('orders.approve_supplierreturnnote') && (
                 <Button
                   onClick={() => setShowApproveModal(true)}
                   className="bg-green-600 hover:bg-green-700 text-white"
@@ -213,7 +215,7 @@ export default function SupplierReturnDetailPage() {
                 </Button>
               )}
 
-              {srn.can_reject && (
+              {srn.can_reject && can('orders.approve_supplierreturnnote') && (
                 <Button
                   onClick={() => setShowRejectModal(true)}
                   variant="outline"
@@ -224,7 +226,7 @@ export default function SupplierReturnDetailPage() {
                 </Button>
               )}
 
-              {srn.can_pickup && (
+              {srn.can_pickup && can('orders.change_supplierreturnnote') && (
                 <Button
                   onClick={() => setShowPickupModal(true)}
                   className="bg-orange-600 hover:bg-orange-700 text-white"
@@ -234,7 +236,7 @@ export default function SupplierReturnDetailPage() {
                 </Button>
               )}
 
-              {srn.status === 'replacement_pending' && (
+              {srn.status === 'replacement_pending' && can('orders.change_supplierreturnnote') && (
                 <Button
                   onClick={() => setShowReplacementModal(true)}
                   className="bg-blue-600 hover:bg-blue-700 text-white"
@@ -244,7 +246,7 @@ export default function SupplierReturnDetailPage() {
                 </Button>
               )}
 
-              {srn.status === 'refund_requested' && (
+              {srn.status === 'refund_requested' && can('orders.change_supplierreturnnote') && (
                 <Button
                   onClick={() => setShowRefundModal(true)}
                   className="bg-purple-600 hover:bg-purple-700 text-white"
@@ -254,7 +256,7 @@ export default function SupplierReturnDetailPage() {
                 </Button>
               )}
 
-              {(srn.status === 'replacement_received' || srn.status === 'refunded' || srn.status === 'picked_up') && (
+              {(srn.status === 'replacement_received' || srn.status === 'refunded' || srn.status === 'picked_up') && can('orders.change_supplierreturnnote') && (
                 <Button
                   onClick={() => closeMutation.mutate()}
                   disabled={closeMutation.isPending}

@@ -32,7 +32,7 @@ import { BulkActionBar } from '@/components/ui/BulkActionBar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useSelection } from '@/hooks/useSelection'
-import { useFilterByEntityAccess } from '@/hooks/usePermissions'
+import { useCan, useFilterByEntityAccess } from '@/hooks/usePermissions'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime, formatNumber } from '@/lib/utils'
@@ -96,6 +96,7 @@ export default function SubstoresPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -332,10 +333,12 @@ export default function SubstoresPage() {
             <h1 className="text-2xl font-bold text-foreground">Substores Network</h1>
             <p className="text-muted-foreground">Manage substore locations and performance</p>
           </div>
-          <Button className="mofad-btn-primary" onClick={openCreate}>
-            <Plus className="w-4 h-4 mr-2" />
-            Add Substore
-          </Button>
+          {can('substores.add_substore') && (
+            <Button className="mofad-btn-primary" onClick={openCreate}>
+              <Plus className="w-4 h-4 mr-2" />
+              Add Substore
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -531,12 +534,16 @@ export default function SubstoresPage() {
                             >
                               <Eye className="w-4 h-4" />
                             </Button>
-                            <Button variant="ghost" size="sm" title="Edit substore" onClick={() => openEdit(substore)}>
-                              <Edit className="w-4 h-4" />
-                            </Button>
-                            <Button variant="ghost" size="sm" title="Delete substore" onClick={() => setToDelete(substore)}>
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
+                            {can('substores.change_substore') && (
+                              <Button variant="ghost" size="sm" title="Edit substore" onClick={() => openEdit(substore)}>
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                            )}
+                            {can('substores.delete_substore') && (
+                              <Button variant="ghost" size="sm" title="Delete substore" onClick={() => setToDelete(substore)}>
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -561,13 +568,15 @@ export default function SubstoresPage() {
           />
         )}
 
-        <BulkActionBar
-          selectedCount={selection.selectedCount}
-          onClearSelection={selection.clearSelection}
-          onBulkDelete={() => setShowBulkDeleteModal(true)}
-          isDeleting={bulkDeleteMutation.isPending}
-          entityName="substores"
-        />
+        {can('substores.delete_substore') && (
+          <BulkActionBar
+            selectedCount={selection.selectedCount}
+            onClearSelection={selection.clearSelection}
+            onBulkDelete={() => setShowBulkDeleteModal(true)}
+            isDeleting={bulkDeleteMutation.isPending}
+            entityName="substores"
+          />
+        )}
 
         <ConfirmDialog
           open={showBulkDeleteModal}

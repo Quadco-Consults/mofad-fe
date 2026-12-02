@@ -15,6 +15,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { useCan } from '@/hooks/usePermissions'
 
 interface WarehouseData {
   id: number
@@ -89,6 +90,7 @@ const getUtilizationColor = (percentage: number) => {
 }
 
 function WarehousesPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -221,10 +223,12 @@ function WarehousesPage() {
             <h1 className="text-2xl font-bold text-gray-900">Warehouse Management</h1>
             <p className="text-gray-600">Manage warehouse locations and storage facilities</p>
           </div>
+          {can('inventory.add_warehouse') && (
           <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
             <Plus className="h-4 w-4 mr-2" />
             Add Warehouse
           </Button>
+          )}
         </div>
 
         {/* Stats Cards */}
@@ -346,10 +350,12 @@ function WarehousesPage() {
                   ? 'Try adjusting your search or filters'
                   : 'Get started by adding a new warehouse'}
               </p>
+              {can('inventory.add_warehouse') && (
               <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
                 <Plus className="w-4 h-4 mr-2" />
                 Add Warehouse
               </Button>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -447,12 +453,16 @@ function WarehousesPage() {
                             <Button variant="ghost" size="sm" onClick={() => handleView(warehouse)} title="View">
                               <Eye className="h-4 w-4" />
                             </Button>
+                            {can('inventory.change_warehouse') && (
                             <Button variant="ghost" size="sm" onClick={() => handleEdit(warehouse)} title="Edit">
                               <Edit className="h-4 w-4" />
                             </Button>
+                            )}
+                            {can('inventory.delete_warehouse') && (
                             <Button variant="ghost" size="sm" onClick={() => handleDelete(warehouse)} className="text-red-600" title="Delete">
                               <Trash2 className="h-4 w-4" />
                             </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -479,6 +489,7 @@ function WarehousesPage() {
         )}
 
         {/* Bulk Action Bar */}
+        {can('inventory.delete_warehouse') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onClearSelection={selection.clearSelection}
@@ -486,6 +497,7 @@ function WarehousesPage() {
           isDeleting={bulkDeleteMutation.isPending}
           entityName="warehouses"
         />
+        )}
 
         {/* Bulk Delete Confirmation */}
         <ConfirmDialog

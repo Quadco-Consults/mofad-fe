@@ -26,6 +26,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 interface DailySalesSummary {
   id: string
@@ -83,6 +84,7 @@ function LubebayLodgementsPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   // Tab state
   const [activeTab, setActiveTab] = useState<'summaries' | 'lodgements'>('summaries')
@@ -508,7 +510,7 @@ function LubebayLodgementsPage() {
                                   >
                                     <Eye className="h-4 w-4" />
                                   </button>
-                                  {canCreateLodgement && (
+                                  {canCreateLodgement && can('accounts.add_lodgement') && (
                                     <Button
                                       size="sm"
                                       className="mofad-btn-primary"
@@ -966,7 +968,7 @@ function LubebayLodgementsPage() {
                 </div>
 
                 {/* Action Buttons */}
-                {selectedSummary.lodgement_status !== 'fully_lodged' && (
+                {selectedSummary.lodgement_status !== 'fully_lodged' && can('accounts.add_lodgement') && (
                   <div className="flex gap-3 pt-4 border-t">
                     <Button
                       onClick={() => {
@@ -1121,7 +1123,7 @@ function LubebayLodgementsPage() {
                 )}
 
                 {/* Action Buttons */}
-                {(selectedLodgement.approval_status === 'pending' || selectedLodgement.approval_status === 'awaiting_approval') && (
+                {(selectedLodgement.approval_status === 'pending' || selectedLodgement.approval_status === 'awaiting_approval') && can('accounts.approve_lodgement') && (
                   <div className="flex gap-3 pt-4 border-t">
                     <Button
                       onClick={() => {

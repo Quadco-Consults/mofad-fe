@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { PROPaymentSection } from '@/components/orders/PROPaymentSection'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import {
   ArrowLeft,
@@ -201,6 +202,7 @@ const getDeliveryConfig = (status: string) => {
 
 export default function PRODetailPage() {
   const router = useRouter()
+  const can = useCan()
   const params = useParams()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
@@ -740,6 +742,7 @@ export default function PRODetailPage() {
                   <div className="flex items-center gap-2 px-4 py-2 bg-yellow-50 border border-yellow-200 rounded-md">
                     <AlertTriangle className="w-4 h-4 text-yellow-600" />
                     <span className="text-sm text-yellow-700">No reviewer assigned.</span>
+                    {can('orders.change_pro') && (
                     <Button
                       onClick={() => setShowAssignReviewerDialog(true)}
                       variant="outline"
@@ -747,8 +750,10 @@ export default function PRODetailPage() {
                     >
                       Assign Reviewer
                     </Button>
+                    )}
                   </div>
                 )}
+                {can('orders.change_pro') && (
                 <Button
                   onClick={() => setShowSubmitDialog(true)}
                   className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2"
@@ -762,6 +767,8 @@ export default function PRODetailPage() {
                   )}
                   Submit for Review
                 </Button>
+                )}
+                {can('orders.change_pro') && (
                 <Button
                   onClick={() => router.push(`/orders/pro/${proId}/edit`)}
                   className="bg-orange-600 hover:bg-orange-700 text-white flex items-center gap-2"
@@ -769,6 +776,8 @@ export default function PRODetailPage() {
                   <Edit className="w-4 h-4" />
                   Edit Order
                 </Button>
+                )}
+                {can('orders.cancel_pro') && (
                 <Button
                   onClick={() => setShowCancelDialog(true)}
                   className="bg-red-600 hover:bg-red-700 text-white flex items-center gap-2"
@@ -776,10 +785,11 @@ export default function PRODetailPage() {
                   <Ban className="w-4 h-4" />
                   Cancel
                 </Button>
+                )}
               </>
             )}
 
-            {pro.status === 'pending_review' && currentUser && pro.reviewer === currentUser.id && (
+            {pro.status === 'pending_review' && currentUser && pro.reviewer === currentUser.id && can('orders.review_pro') && (
               <>
                 <Button
                   onClick={() => setShowReviewDialog(true)}
@@ -808,7 +818,7 @@ export default function PRODetailPage() {
               </>
             )}
 
-            {pro.status === 'pending_approval' && currentUser && pro.approver === currentUser.id && (
+            {pro.status === 'pending_approval' && currentUser && pro.approver === currentUser.id && can('orders.approve_pro') && (
               <>
                 <Button
                   onClick={() => setShowApproveDialog(true)}
@@ -837,7 +847,7 @@ export default function PRODetailPage() {
               </>
             )}
 
-            {pro.status === 'approved' && (
+            {pro.status === 'approved' && can('orders.change_pro') && (
               <Button
                 onClick={() => setShowSendDialog(true)}
                 className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2"
@@ -852,7 +862,7 @@ export default function PRODetailPage() {
               </Button>
             )}
 
-            {pro.status === 'sent' && (
+            {pro.status === 'sent' && can('orders.change_pro') && (
               <Button
                 onClick={() => setShowConfirmDialog(true)}
                 className="bg-green-600 hover:bg-green-700 text-white flex items-center gap-2"

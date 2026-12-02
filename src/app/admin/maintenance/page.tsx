@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -48,6 +49,7 @@ import { WorkOrderFormDialog } from './_components/WorkOrderFormDialog'
 const PAGE_SIZE = 10
 
 export default function MaintenancePage() {
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [typeFilter, setTypeFilter] = useState('all')
@@ -98,14 +100,18 @@ export default function MaintenancePage() {
             <p className="text-gray-600">Plan, track and manage vehicle, facility and equipment maintenance</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {can('maintenance.add_workorder') && (
             <Button className="bg-red-600 hover:bg-red-700" onClick={() => openCreate(true)}>
               <AlertTriangle className="h-4 w-4 mr-2" />
               Emergency Work Order
             </Button>
+            )}
+            {can('maintenance.add_workorder') && (
             <Button onClick={() => openCreate(false)}>
               <Plus className="h-4 w-4 mr-2" />
               New Work Order
             </Button>
+            )}
             <Button variant="outline" aria-label="Refresh" onClick={() => { summaryQuery.refetch(); ordersQuery.refetch() }}>
               <RefreshCw className="h-4 w-4" />
             </Button>
@@ -190,7 +196,7 @@ export default function MaintenancePage() {
                 emptyIcon={Wrench}
                 emptyTitle="No work orders found"
                 emptyText={filtered ? 'Try adjusting your filters.' : 'Create a work order to start tracking maintenance.'}
-                action={<Button onClick={() => openCreate(false)}><Plus className="h-4 w-4 mr-2" />New Work Order</Button>}
+                action={can('maintenance.add_workorder') && <Button onClick={() => openCreate(false)}><Plus className="h-4 w-4 mr-2" />New Work Order</Button>}
               />
               {!ordersQuery.isLoading && !ordersQuery.error && orders.length > 0 && (
                 <div className="overflow-x-auto">

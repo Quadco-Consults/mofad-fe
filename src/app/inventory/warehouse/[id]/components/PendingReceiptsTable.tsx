@@ -1,3 +1,4 @@
+import { useCan } from '@/hooks/usePermissions'
 import { Package, Calendar, Loader2 } from 'lucide-react'
 import { PendingReceipt, getReceiptStatusBadge, formatCurrency, formatDate } from './warehouse-utils'
 
@@ -12,6 +13,7 @@ export function PendingReceiptsTable({
   isLoading,
   onReceiveClick,
 }: PendingReceiptsTableProps) {
+  const can = useCan()
   if (isLoading) {
     return (
       <div className="bg-white rounded-lg shadow-sm p-12 text-center">
@@ -91,12 +93,14 @@ export function PendingReceiptsTable({
                     {getReceiptStatusBadge(receipt.status)}
                   </td>
                   <td className="px-6 py-4 text-center">
+                    {can('orders.receive_pro') && (
                     <button
                       onClick={() => onReceiveClick(receipt)}
                       className="px-3 py-1 bg-green-500 text-white text-sm rounded hover:bg-green-600 transition-colors"
                     >
                       Receive
                     </button>
+                    )}
                   </td>
                 </tr>
               ))

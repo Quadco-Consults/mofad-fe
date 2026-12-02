@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import {
   Warehouse,
   Package,
@@ -45,6 +46,7 @@ interface WarehouseItem {
 export default function WarehouseListPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('active')
   const [editingWarehouse, setEditingWarehouse] = useState<WarehouseItem | null>(null)
@@ -382,6 +384,7 @@ export default function WarehouseListPage() {
                             >
                               <Eye className="w-4 h-4" />
                             </button>
+                            {can('inventory.change_warehouse') && (
                             <button
                               onClick={(e) => handleEditClick(warehouse, e)}
                               className="text-orange-600 hover:text-orange-900 inline-flex items-center"
@@ -389,6 +392,8 @@ export default function WarehouseListPage() {
                             >
                               <Edit className="w-4 h-4" />
                             </button>
+                            )}
+                            {can('inventory.delete_warehouse') && (
                             <button
                               onClick={(e) => handleDeleteClick(warehouse, e)}
                               className="text-red-600 hover:text-red-900 inline-flex items-center"
@@ -396,6 +401,7 @@ export default function WarehouseListPage() {
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>

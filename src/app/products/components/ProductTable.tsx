@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Pagination } from '@/components/ui/Pagination'
+import { useCan } from '@/hooks/usePermissions'
 import {
   Eye,
   Edit,
@@ -70,6 +71,7 @@ export function ProductTable({
   onAdd,
   isTogglingStatus,
 }: ProductTableProps) {
+  const can = useCan()
   // Loading State
   if (isLoading) {
     return (
@@ -122,10 +124,12 @@ export function ProductTable({
                     : 'product'
                 }`}
           </p>
+          {can('products.add_product') && (
           <Button className="mofad-btn-primary" onClick={onAdd}>
             <Plus className="w-4 h-4 mr-2" />
             {productTypeTab === 'filters' ? 'Add Filter' : 'Add Product'}
           </Button>
+          )}
         </CardContent>
       </Card>
     )
@@ -326,6 +330,7 @@ export function ProductTable({
                       >
                         <Eye className="w-4 h-4" />
                       </Button>
+                      {can('products.change_product') && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -335,6 +340,8 @@ export function ProductTable({
                       >
                         <Edit className="w-4 h-4" />
                       </Button>
+                      )}
+                      {can('products.change_product') && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -351,6 +358,8 @@ export function ProductTable({
                           <Power className="w-4 h-4 text-green-600" />
                         )}
                       </Button>
+                      )}
+                      {can('products.delete_product') && (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -360,6 +369,7 @@ export function ProductTable({
                       >
                         <Trash2 className="w-4 h-4 text-red-500" />
                       </Button>
+                      )}
                     </div>
                   </td>
                 </tr>

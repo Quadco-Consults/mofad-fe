@@ -10,6 +10,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { BulkActionBar } from '@/components/ui/BulkActionBar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
+import { useCan } from '@/hooks/usePermissions'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatDateTime } from '@/lib/utils'
@@ -302,6 +303,7 @@ function ViewTransferModal({ isOpen, onClose, transferId }: { isOpen: boolean; o
 export default function StockTransfersPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -469,6 +471,7 @@ export default function StockTransfersPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('inventory.add_stocktransfer') && (
             <Button
               className="mofad-btn-primary"
               onClick={() => window.location.href = '/inventory/transfers/create'}
@@ -476,6 +479,7 @@ export default function StockTransfersPage() {
               <Plus className="w-4 h-4 mr-2" />
               New Transfer
             </Button>
+            )}
           </div>
         </div>
 
@@ -585,7 +589,7 @@ export default function StockTransfersPage() {
         </Card>
 
         {/* Bulk Action Bar */}
-        {selection.selectedCount > 0 && (
+        {selection.selectedCount > 0 && can('inventory.delete_stocktransfer') && (
           <BulkActionBar
             selectedCount={selection.selectedCount}
             onClearSelection={selection.clearSelection}
@@ -614,6 +618,7 @@ export default function StockTransfersPage() {
                 <Truck className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-foreground mb-2">No Stock Transfers</h3>
                 <p className="text-muted-foreground mb-4">Get started by creating your first transfer.</p>
+                {can('inventory.add_stocktransfer') && (
                 <Button
                   className="mofad-btn-primary"
                   onClick={() => window.location.href = '/inventory/transfers/create'}
@@ -621,6 +626,7 @@ export default function StockTransfersPage() {
                   <Plus className="w-4 h-4 mr-2" />
                   Create Transfer
                 </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -702,6 +708,7 @@ export default function StockTransfersPage() {
 
                             {transfer.status === 'draft' && (
                               <>
+                                {can('inventory.submit_stocktransfer') && (
                                 <Button
                                   size="sm"
                                   className="bg-yellow-600 hover:bg-yellow-700 text-white"
@@ -711,6 +718,8 @@ export default function StockTransfersPage() {
                                 >
                                   <Send className="w-4 h-4" />
                                 </Button>
+                                )}
+                                {can('inventory.delete_stocktransfer') && (
                                 <Button
                                   variant="ghost"
                                   size="sm"
@@ -719,10 +728,11 @@ export default function StockTransfersPage() {
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </Button>
+                                )}
                               </>
                             )}
 
-                            {transfer.status === 'pending' && (
+                            {transfer.status === 'pending' && can('inventory.approve_stocktransfer') && (
                               <>
                                 <Button
                                   size="sm"
@@ -745,7 +755,7 @@ export default function StockTransfersPage() {
                               </>
                             )}
 
-                            {transfer.status === 'approved' && (
+                            {transfer.status === 'approved' && can('inventory.ship_stocktransfer') && (
                               <Button
                                 size="sm"
                                 className="bg-purple-600 hover:bg-purple-700 text-white"

@@ -7,6 +7,7 @@ import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Button } from '@/components/ui/Button'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 
 interface CustomerTransaction {
   id: number
@@ -35,6 +36,7 @@ interface CustomerTransaction {
 export default function TransactionViewPage() {
   const params = useParams()
   const router = useRouter()
+  const can = useCan()
   const transactionId = params?.id as string
 
   const { data: transactionResponse, isLoading, error } = useQuery({
@@ -168,14 +170,18 @@ export default function TransactionViewPage() {
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>
+            {can('customers.change_customertransaction') && (
             <Button variant="outline">
               <Edit className="h-4 w-4 mr-2" />
               Edit
             </Button>
+            )}
+            {can('customers.delete_customertransaction') && (
             <Button variant="outline" className="text-red-600 hover:text-red-700">
               <Trash2 className="h-4 w-4 mr-2" />
               Delete
             </Button>
+            )}
           </div>
         </div>
 

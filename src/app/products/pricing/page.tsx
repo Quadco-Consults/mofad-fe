@@ -6,6 +6,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
@@ -95,6 +96,7 @@ export default function PricingPage() {
   })
 
   const queryClient = useQueryClient()
+  const can = useCan()
 
   const { data: productsData, isLoading, refetch } = useQuery({
     queryKey: ['products-pricing'],
@@ -388,12 +390,12 @@ export default function PricingPage() {
                   Cancel
                 </Button>
               </>
-            ) : (
+            ) : can('products.change_product') ? (
               <Button variant="outline" onClick={toggleEditMode}>
                 <Edit2 className="w-4 h-4 mr-2" />
                 Edit Prices
               </Button>
-            )}
+            ) : null}
             <Button variant="outline" onClick={() => refetch()}>
               <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
@@ -402,10 +404,12 @@ export default function PricingPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('products.add_product') && (
             <Button className="mofad-btn-primary" onClick={openCreateModal}>
               <Plus className="w-4 h-4 mr-2" />
               Add Product
             </Button>
+            )}
           </div>
         </div>
 
@@ -622,6 +626,7 @@ export default function PricingPage() {
                               >
                                 <Eye className="w-4 h-4" />
                               </Button>
+                              {can('products.change_product') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -631,6 +636,8 @@ export default function PricingPage() {
                               >
                                 <Edit className="w-4 h-4" />
                               </Button>
+                              )}
+                              {can('products.delete_product') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -640,6 +647,7 @@ export default function PricingPage() {
                               >
                                 <Trash2 className="w-4 h-4 text-red-500" />
                               </Button>
+                              )}
                             </div>
                           </td>
                         </tr>

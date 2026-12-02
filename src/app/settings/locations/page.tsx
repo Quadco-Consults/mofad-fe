@@ -12,6 +12,7 @@ import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
 import { Pagination } from '@/components/ui/Pagination'
 import { useSelection } from '@/hooks/useSelection'
+import { useCan } from '@/hooks/usePermissions'
 
 interface Location {
   id: number
@@ -70,6 +71,7 @@ const initialFormData: LocationFormData = {
 }
 
 function LocationsPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
@@ -338,6 +340,7 @@ function LocationsPage() {
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
+            {can('core.add_location') && (
             <Button className="mofad-btn-primary" onClick={() => {
               setFormData(initialFormData)
               setFormErrors({})
@@ -346,6 +349,7 @@ function LocationsPage() {
               <Plus className="h-4 w-4 mr-2" />
               Add Location
             </Button>
+            )}
           </div>
         </div>
 
@@ -536,9 +540,12 @@ function LocationsPage() {
                           <Button variant="ghost" size="sm" onClick={() => handleView(location)} title="View">
                             <Eye className="h-4 w-4" />
                           </Button>
+                          {can('core.change_location') && (
                           <Button variant="ghost" size="sm" onClick={() => handleEdit(location)} title="Edit">
                             <Edit className="h-4 w-4" />
                           </Button>
+                          )}
+                          {can('core.change_location') && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -548,6 +555,8 @@ function LocationsPage() {
                           >
                             {location.is_active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                           </Button>
+                          )}
+                          {can('core.delete_location') && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -557,6 +566,7 @@ function LocationsPage() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -577,10 +587,12 @@ function LocationsPage() {
                 ? 'No locations match your search criteria.'
                 : 'Get started by adding your first location.'}
             </p>
+            {can('core.add_location') && (
             <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Add Location
             </Button>
+            )}
           </div>
         )}
 
@@ -1016,6 +1028,7 @@ function LocationsPage() {
               </div>
               <div className="flex gap-2 justify-end mt-6">
                 <Button variant="outline" onClick={() => setShowViewModal(false)}>Close</Button>
+                {can('core.change_location') && (
                 <Button className="mofad-btn-primary" onClick={() => {
                   setShowViewModal(false)
                   handleEdit(selectedLocation)
@@ -1023,6 +1036,7 @@ function LocationsPage() {
                   <Edit className="h-4 w-4 mr-2" />
                   Edit Location
                 </Button>
+                )}
               </div>
             </div>
           </div>
@@ -1067,11 +1081,13 @@ function LocationsPage() {
         )}
 
         {/* Bulk Action Bar */}
+        {can('core.delete_location') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onBulkDelete={() => setShowBulkDeleteModal(true)}
           onClearSelection={selection.clearSelection}
         />
+        )}
 
         {/* Bulk Delete Confirmation Dialog */}
         <ConfirmDialog

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import {
   CreditCard,
@@ -49,6 +50,7 @@ export function PROPaymentSection({
   })
 
   const { addToast } = useToast()
+  const can = useCan()
   const queryClient = useQueryClient()
   const router = useRouter()
 
@@ -133,6 +135,7 @@ export function PROPaymentSection({
           </CardTitle>
           {pendingAmount > 0 && !showPaymentForm && (
             <div className="flex gap-2">
+              {can('orders.add_paymentvoucher') && (
               <Button
                 onClick={() => router.push(`/admin/payment-vouchers/create?pro=${proId}`)}
                 size="sm"
@@ -142,6 +145,8 @@ export function PROPaymentSection({
                 <Receipt className="w-4 h-4" />
                 Create Payment Voucher
               </Button>
+              )}
+              {can('orders.record_payment_pro') && (
               <Button
                 onClick={() => setShowPaymentForm(true)}
                 size="sm"
@@ -150,6 +155,7 @@ export function PROPaymentSection({
                 <Plus className="w-4 h-4" />
                 Quick Payment
               </Button>
+              )}
             </div>
           )}
         </div>

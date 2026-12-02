@@ -38,6 +38,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 // ---------------------------------------------------------------------------------------------
 // Types
@@ -326,6 +327,7 @@ export default function CarWashMonthlyDetailPage() {
   const params = useParams()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const carWashId = Number(params.id)
   const year = parseInt(params.year as string)
@@ -839,14 +841,16 @@ export default function CarWashMonthlyDetailPage() {
                   <option value="confirmed">Confirmed</option>
                   <option value="rejected">Rejected</option>
                 </select>
-                <Button
-                  onClick={() =>
-                    setServiceForm({ payment_method: 'cash', bank_reference: '', comment: '', items: [blankLine()] })
-                  }
-                  disabled={isFuture}
-                >
-                  <Plus className="mr-2 h-4 w-4" />Record Service
-                </Button>
+                {can('carwash.add_carwashservicetransaction') && (
+                  <Button
+                    onClick={() =>
+                      setServiceForm({ payment_method: 'cash', bank_reference: '', comment: '', items: [blankLine()] })
+                    }
+                    disabled={isFuture}
+                  >
+                    <Plus className="mr-2 h-4 w-4" />Record Service
+                  </Button>
+                )}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -886,24 +890,30 @@ export default function CarWashMonthlyDetailPage() {
                                 </button>
                                 {open && (
                                   <>
-                                    <button
-                                      className="p-1 text-green-600 hover:text-green-800 disabled:opacity-40"
-                                      title="Confirm"
-                                      disabled={confirmTxn.isPending}
-                                      onClick={() => confirmTxn.mutate(t.id)}
-                                    >
-                                      <Check className="h-4 w-4" />
-                                    </button>
-                                    <button className="p-1 text-amber-600 hover:text-amber-800" title="Reject"
-                                      onClick={() => setRejectTarget({ kind: 'txn', id: t.id, number: t.transaction_number })}>
-                                      <Ban className="h-4 w-4" />
-                                    </button>
-                                    <button className="p-1 text-gray-600 hover:text-gray-900" title="Edit" onClick={() => openEditTxn(t.id)}>
-                                      <Pencil className="h-4 w-4" />
-                                    </button>
+                                    {can('carwash.approve_cwst_l1') && (
+                                      <button
+                                        className="p-1 text-green-600 hover:text-green-800 disabled:opacity-40"
+                                        title="Confirm"
+                                        disabled={confirmTxn.isPending}
+                                        onClick={() => confirmTxn.mutate(t.id)}
+                                      >
+                                        <Check className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                    {can('carwash.approve_cwst_l1') && (
+                                      <button className="p-1 text-amber-600 hover:text-amber-800" title="Reject"
+                                        onClick={() => setRejectTarget({ kind: 'txn', id: t.id, number: t.transaction_number })}>
+                                        <Ban className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                    {can('carwash.change_carwashservicetransaction') && (
+                                      <button className="p-1 text-gray-600 hover:text-gray-900" title="Edit" onClick={() => openEditTxn(t.id)}>
+                                        <Pencil className="h-4 w-4" />
+                                      </button>
+                                    )}
                                   </>
                                 )}
-                                {(open || t.approval_status === 'rejected') && (
+                                {(open || t.approval_status === 'rejected') && can('carwash.delete_carwashservicetransaction') && (
                                   <button className="p-1 text-red-600 hover:text-red-800" title="Delete"
                                     onClick={() => setDeleteTarget({ kind: 'txn', id: t.id, number: t.transaction_number })}>
                                     <Trash2 className="h-4 w-4" />
@@ -937,14 +947,16 @@ export default function CarWashMonthlyDetailPage() {
           <Card>
             <CardContent className="p-4">
               <div className="mb-4 flex justify-end">
-                <Button
-                  onClick={() =>
-                    setExpenseForm({ name: '', expense_type: '', amount: '', expense_date: defaultEntryDate, notes: '' })
-                  }
-                  disabled={isFuture}
-                >
-                  <Plus className="mr-2 h-4 w-4" />Record Expense
-                </Button>
+                {can('carwash.add_carwashexpense') && (
+                  <Button
+                    onClick={() =>
+                      setExpenseForm({ name: '', expense_type: '', amount: '', expense_date: defaultEntryDate, notes: '' })
+                    }
+                    disabled={isFuture}
+                  >
+                    <Plus className="mr-2 h-4 w-4" />Record Expense
+                  </Button>
+                )}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -981,25 +993,33 @@ export default function CarWashMonthlyDetailPage() {
                           <td className="px-3 py-2">
                             {x.approval_status === 'pending' && (
                               <div className="flex justify-end gap-1">
-                                <button className="p-1 text-green-600 hover:text-green-800 disabled:opacity-40" title="Approve"
-                                  disabled={approveExpense.isPending} onClick={() => approveExpense.mutate(x.id)}>
-                                  <Check className="h-4 w-4" />
-                                </button>
-                                <button className="p-1 text-amber-600 hover:text-amber-800" title="Reject"
-                                  onClick={() => setRejectTarget({ kind: 'expense', id: x.id, number: x.expense_number })}>
-                                  <Ban className="h-4 w-4" />
-                                </button>
-                                <button className="p-1 text-gray-600 hover:text-gray-900" title="Edit"
-                                  onClick={() => setExpenseForm({
-                                    id: x.id, name: x.name, expense_type: x.expense_type || '', amount: x.amount,
-                                    expense_date: x.expense_date, notes: x.notes || '',
-                                  })}>
-                                  <Pencil className="h-4 w-4" />
-                                </button>
-                                <button className="p-1 text-red-600 hover:text-red-800" title="Delete"
-                                  onClick={() => setDeleteTarget({ kind: 'expense', id: x.id, number: x.expense_number })}>
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
+                                {can('carwash.change_carwashexpense') && (
+                                  <button className="p-1 text-green-600 hover:text-green-800 disabled:opacity-40" title="Approve"
+                                    disabled={approveExpense.isPending} onClick={() => approveExpense.mutate(x.id)}>
+                                    <Check className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {can('carwash.change_carwashexpense') && (
+                                  <button className="p-1 text-amber-600 hover:text-amber-800" title="Reject"
+                                    onClick={() => setRejectTarget({ kind: 'expense', id: x.id, number: x.expense_number })}>
+                                    <Ban className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {can('carwash.change_carwashexpense') && (
+                                  <button className="p-1 text-gray-600 hover:text-gray-900" title="Edit"
+                                    onClick={() => setExpenseForm({
+                                      id: x.id, name: x.name, expense_type: x.expense_type || '', amount: x.amount,
+                                      expense_date: x.expense_date, notes: x.notes || '',
+                                    })}>
+                                    <Pencil className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {can('carwash.delete_carwashexpense') && (
+                                  <button className="p-1 text-red-600 hover:text-red-800" title="Delete"
+                                    onClick={() => setDeleteTarget({ kind: 'expense', id: x.id, number: x.expense_number })}>
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>
@@ -1035,17 +1055,19 @@ export default function CarWashMonthlyDetailPage() {
                     {formatCurrency(Math.abs(revenue - lodgedTotal))}
                   </span>
                 </p>
-                <Button
-                  onClick={() =>
-                    setLodgementForm({
-                      amount_lodged: '', lodgement_date: defaultEntryDate, payment_method: 'bank_transfer',
-                      bank_name: '', deposit_slip_number: '', description: '',
-                    })
-                  }
-                  disabled={isFuture}
-                >
-                  <Plus className="mr-2 h-4 w-4" />Record Lodgement
-                </Button>
+                {can('accounts.add_lodgement') && (
+                  <Button
+                    onClick={() =>
+                      setLodgementForm({
+                        amount_lodged: '', lodgement_date: defaultEntryDate, payment_method: 'bank_transfer',
+                        bank_name: '', deposit_slip_number: '', description: '',
+                      })
+                    }
+                    disabled={isFuture}
+                  >
+                    <Plus className="mr-2 h-4 w-4" />Record Lodgement
+                  </Button>
+                )}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -1082,18 +1104,22 @@ export default function CarWashMonthlyDetailPage() {
                           <td className="px-3 py-2">
                             {l.approval_status === 'pending' && (
                               <div className="flex justify-end gap-1">
-                                <button className="p-1 text-gray-600 hover:text-gray-900" title="Edit"
-                                  onClick={() => setLodgementForm({
-                                    id: l.id, amount_lodged: l.amount_lodged, lodgement_date: l.lodgement_date,
-                                    payment_method: l.payment_method, bank_name: l.bank_name || '',
-                                    deposit_slip_number: l.deposit_slip_number || '', description: l.description || '',
-                                  })}>
-                                  <Pencil className="h-4 w-4" />
-                                </button>
-                                <button className="p-1 text-red-600 hover:text-red-800" title="Delete"
-                                  onClick={() => setDeleteTarget({ kind: 'lodgement', id: l.id, number: l.lodgement_number })}>
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
+                                {can('accounts.change_lodgement') && (
+                                  <button className="p-1 text-gray-600 hover:text-gray-900" title="Edit"
+                                    onClick={() => setLodgementForm({
+                                      id: l.id, amount_lodged: l.amount_lodged, lodgement_date: l.lodgement_date,
+                                      payment_method: l.payment_method, bank_name: l.bank_name || '',
+                                      deposit_slip_number: l.deposit_slip_number || '', description: l.description || '',
+                                    })}>
+                                    <Pencil className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {can('accounts.delete_lodgement') && (
+                                  <button className="p-1 text-red-600 hover:text-red-800" title="Delete"
+                                    onClick={() => setDeleteTarget({ kind: 'lodgement', id: l.id, number: l.lodgement_number })}>
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>
@@ -1212,13 +1238,15 @@ export default function CarWashMonthlyDetailPage() {
                       No closing has been started for {monthLabel}. Starting one takes the opening balance, receipts,
                       stock issued and adjustments from the warehouse records; you then enter the physical count.
                     </p>
-                    <Button
-                      onClick={() => initiateClosing.mutate()}
-                      disabled={initiateClosing.isPending || !carWash.warehouse || isFuture}
-                    >
-                      {initiateClosing.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      Start month-end closing
-                    </Button>
+                    {can('carwash.manage_carwash') && (
+                      <Button
+                        onClick={() => initiateClosing.mutate()}
+                        disabled={initiateClosing.isPending || !carWash.warehouse || isFuture}
+                      >
+                        {initiateClosing.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Start month-end closing
+                      </Button>
+                    )}
                     {!carWash.warehouse && (
                       <p className="mt-2 text-xs text-amber-700">Link a warehouse to the car wash first.</p>
                     )}
@@ -1282,7 +1310,7 @@ export default function CarWashMonthlyDetailPage() {
                         </tbody>
                       </table>
                     </div>
-                    {snapshot.status !== 'closed' && (
+                    {snapshot.status !== 'closed' && can('carwash.manage_carwash') && (
                       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
                         <Button
                           variant="outline"

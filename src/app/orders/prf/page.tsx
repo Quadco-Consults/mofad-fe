@@ -12,6 +12,7 @@ import { BulkActionBar } from '@/components/ui/BulkActionBar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
@@ -234,6 +235,7 @@ const initialFormData: PRFFormData = {
 
 export default function PRFPage() {
   const router = useRouter()
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -692,10 +694,12 @@ export default function PRFPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('orders.add_prf') && (
             <Button className="mofad-btn-primary" onClick={handleAdd}>
               <Plus className="w-4 h-4 mr-2" />
               New PRF
             </Button>
+            )}
           </div>
         </div>
 
@@ -994,10 +998,12 @@ export default function PRFPage() {
                     ? 'Try adjusting your search or filters'
                     : 'Get started by creating your first PRF'}
                 </p>
+                {can('orders.add_prf') && (
                 <Button className="mofad-btn-primary" onClick={handleAdd}>
                   <Plus className="w-4 h-4 mr-2" />
                   Create PRF
                 </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1051,9 +1057,12 @@ export default function PRFPage() {
                             </Button>
                             {prf.status === 'draft' && (
                               <>
+                                {can('orders.change_prf') && (
                                 <Button variant="ghost" size="sm" onClick={() => handleEdit(prf)}>
                                   <Edit className="w-4 h-4" />
                                 </Button>
+                                )}
+                                {can('orders.change_prf') && (
                                 <Button
                                   variant="ghost"
                                   size="sm"
@@ -1063,12 +1072,15 @@ export default function PRFPage() {
                                 >
                                   <Send className="w-4 h-4 text-blue-500" />
                                 </Button>
+                                )}
+                                {can('orders.delete_prf') && (
                                 <Button variant="ghost" size="sm" onClick={() => handleDelete(prf)}>
                                   <Trash2 className="w-4 h-4 text-red-500" />
                                 </Button>
+                                )}
                               </>
                             )}
-                            {prf.status === 'pending_approval' && (
+                            {prf.status === 'pending_approval' && can('orders.approve_prf') && (
                               <>
                                 <Button
                                   variant="ghost"
@@ -1088,7 +1100,7 @@ export default function PRFPage() {
                                 </Button>
                               </>
                             )}
-                            {canReversePRF(prf.status) && !(prf as any).is_reversed && (
+                            {canReversePRF(prf.status) && !(prf as any).is_reversed && can('orders.reverse_prf') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -1704,6 +1716,7 @@ export default function PRFPage() {
         />
 
         {/* Bulk Action Bar */}
+        {can('orders.delete_prf') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onClearSelection={selection.clearSelection}
@@ -1711,6 +1724,7 @@ export default function PRFPage() {
           isDeleting={bulkDeleteMutation.isPending}
           entityName="PRF"
         />
+        )}
 
         {/* PRF Reversal Modal */}
         {prfToReverse && (

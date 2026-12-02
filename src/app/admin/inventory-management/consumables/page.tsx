@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Pagination } from '@/components/ui/Pagination'
@@ -55,6 +56,7 @@ const STATUS_BADGES: Record<string, string> = {
 const PAGE_SIZE = 15
 
 export default function ConsumablesPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -126,10 +128,12 @@ export default function ConsumablesPage() {
             <h1 className="text-2xl font-bold text-gray-900">Consumables Management</h1>
             <p className="text-gray-600">Office supplies on hand, with every receipt and issue on the stock ledger</p>
           </div>
-          <Button className="bg-red-600 hover:bg-red-700" onClick={() => setEditing('new')}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Item
-          </Button>
+          {can('assets.add_consumable') && (
+            <Button className="bg-red-600 hover:bg-red-700" onClick={() => setEditing('new')}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Item
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -210,7 +214,7 @@ export default function ConsumablesPage() {
               emptyTitle="No consumables found"
               emptyText={filtered ? 'Try adjusting your search or filters.' : 'Add the first supply item to start tracking stock.'}
               action={
-                !filtered && (
+                !filtered && can('assets.add_consumable') && (
                   <Button onClick={() => setEditing('new')}>
                     <Plus className="h-4 w-4 mr-2" />
                     Add Item
@@ -274,6 +278,7 @@ export default function ConsumablesPage() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-1">
+                            {can('assets.add_consumablemovement') && (
                             <button
                               onClick={() => setMoving(item)}
                               className="p-2 text-gray-500 hover:text-purple-600 hover:bg-gray-100 rounded"
@@ -281,6 +286,7 @@ export default function ConsumablesPage() {
                             >
                               <ArrowDownUp className="h-4 w-4" />
                             </button>
+                            )}
                             <button
                               onClick={() => setHistory(item)}
                               className="p-2 text-gray-500 hover:text-blue-600 hover:bg-gray-100 rounded"
@@ -288,6 +294,7 @@ export default function ConsumablesPage() {
                             >
                               <History className="h-4 w-4" />
                             </button>
+                            {can('assets.change_consumable') && (
                             <button
                               onClick={() => setEditing(item)}
                               className="p-2 text-gray-500 hover:text-green-600 hover:bg-gray-100 rounded"
@@ -295,6 +302,8 @@ export default function ConsumablesPage() {
                             >
                               <Edit className="h-4 w-4" />
                             </button>
+                            )}
+                            {can('assets.delete_consumable') && (
                             <button
                               onClick={() => setDeleting(item)}
                               className="p-2 text-gray-500 hover:text-red-600 hover:bg-gray-100 rounded"
@@ -302,6 +311,7 @@ export default function ConsumablesPage() {
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>

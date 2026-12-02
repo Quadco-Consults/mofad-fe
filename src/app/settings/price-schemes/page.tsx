@@ -15,6 +15,7 @@ import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
 import { formatCurrency } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 interface PriceScheme {
   id: number
@@ -96,6 +97,7 @@ const initialFormData: PriceSchemeFormData = {
 }
 
 function PriceSchemesPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const router = useRouter()
@@ -473,6 +475,7 @@ function PriceSchemesPage() {
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
+            {can('core.add_pricescheme') && (
             <Button className="mofad-btn-primary" onClick={() => {
               setFormData(initialFormData)
               setFormErrors({})
@@ -481,6 +484,7 @@ function PriceSchemesPage() {
               <Plus className="h-4 w-4 mr-2" />
               Add Price Scheme
             </Button>
+            )}
           </div>
         </div>
 
@@ -662,9 +666,11 @@ function PriceSchemesPage() {
                           <Button variant="ghost" size="sm" onClick={() => handleViewProduct(pricing.product)} title="View Product">
                             <Eye className="h-4 w-4" />
                           </Button>
+                          {can('core.change_pricescheme', 'products.change_product') && (
                           <Button variant="ghost" size="sm" onClick={() => handleEditProduct(pricing.product)} title="Edit Pricing">
                             <Edit className="h-4 w-4" />
                           </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -697,10 +703,12 @@ function PriceSchemesPage() {
                 ? 'No schemes match your search criteria.'
                 : 'Get started by adding your first price scheme.'}
             </p>
+            {can('core.add_pricescheme') && (
             <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Add Price Scheme
             </Button>
+            )}
           </div>
         )}
 
@@ -1137,6 +1145,7 @@ function PriceSchemesPage() {
               </div>
               <div className="flex gap-2 justify-end mt-6">
                 <Button variant="outline" onClick={() => setShowViewModal(false)}>Close</Button>
+                {can('core.change_pricescheme') && (
                 <Button className="mofad-btn-primary" onClick={() => {
                   setShowViewModal(false)
                   handleEdit(selectedScheme)
@@ -1144,6 +1153,7 @@ function PriceSchemesPage() {
                   <Edit className="h-4 w-4 mr-2" />
                   Edit Scheme
                 </Button>
+                )}
               </div>
             </div>
           </div>
@@ -1187,26 +1197,8 @@ function PriceSchemesPage() {
           </div>
         )}
 
-        {/* Bulk Delete Confirmation Modal */}
-        <ConfirmDialog
-          open={showBulkDeleteModal}
-          onClose={() => setShowBulkDeleteModal(false)}
-          onConfirm={() => bulkDeleteMutation.mutate(selection.selectedIds)}
-          title="Delete Multiple Price Schemes"
-          message={`Are you sure you want to delete ${selection.selectedCount} price scheme${selection.selectedCount > 1 ? 's' : ''}? This action cannot be undone.`}
-          confirmText={`Delete ${selection.selectedCount} Scheme${selection.selectedCount > 1 ? 's' : ''}`}
-          variant="danger"
-          isLoading={bulkDeleteMutation.isPending}
-        />
-
-        {/* Bulk Action Bar */}
-        <BulkActionBar
-          selectedCount={selection.selectedCount}
-          onClearSelection={selection.clearSelection}
-          onBulkDelete={() => setShowBulkDeleteModal(true)}
-          isDeleting={bulkDeleteMutation.isPending}
-          entityName="price scheme"
-        />
+        {/* No bulk delete here: the table's checkboxes select products, not price schemes, so a
+            bulk "delete schemes" would have deleted whichever schemes shared those ids. */}
       </div>
       {editingPricing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setEditingPricing(null)}>

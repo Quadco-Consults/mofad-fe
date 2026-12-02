@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 
 interface User {
   id: number
@@ -87,6 +88,7 @@ const defaultSystemRoles = [
 ]
 
 function UsersPage() {
+  const can = useCan()
   const router = useRouter()
   const [users, setUsers] = useState<User[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -581,10 +583,12 @@ function UsersPage() {
               <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
+            {can('authentication.add_user') && (
             <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Add User
             </Button>
+            )}
           </div>
         </div>
 
@@ -804,6 +808,7 @@ function UsersPage() {
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
+                          {can('authentication.change_user') && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -813,6 +818,8 @@ function UsersPage() {
                           >
                             <Edit className="h-4 w-4" />
                           </Button>
+                          )}
+                          {can('authentication.change_user') && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -822,6 +829,8 @@ function UsersPage() {
                           >
                             {user.is_active ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
                           </Button>
+                          )}
+                          {can('authentication.change_user') && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -831,6 +840,8 @@ function UsersPage() {
                           >
                             <MapPin className="h-4 w-4" />
                           </Button>
+                          )}
+                          {can('authentication.delete_user') && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -840,6 +851,7 @@ function UsersPage() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1396,6 +1408,7 @@ function UsersPage() {
         />
 
         {/* Bulk Action Bar */}
+        {can('authentication.delete_user') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onClearSelection={selection.clearSelection}
@@ -1403,6 +1416,7 @@ function UsersPage() {
           isDeleting={isBulkDeleting}
           entityName="user"
         />
+        )}
       </div>
     </AppLayout>
   )

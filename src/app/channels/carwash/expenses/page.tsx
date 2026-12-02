@@ -11,10 +11,12 @@ import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
 import { formatCurrency } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { useCan } from '@/hooks/usePermissions'
 
 export default function CarWashExpensesPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -126,10 +128,12 @@ export default function CarWashExpensesPage() {
             <h1 className="text-2xl font-bold text-foreground">Car Wash Expenses</h1>
             <p className="text-muted-foreground">Track and approve expenses across all car wash locations</p>
           </div>
-          <Button className="mofad-btn-primary" onClick={() => setShowModal(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Record Expense
-          </Button>
+          {can('carwash.add_carwashexpense') && (
+            <Button className="mofad-btn-primary" onClick={() => setShowModal(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Record Expense
+            </Button>
+          )}
         </div>
 
         {/* Summary Cards */}
@@ -214,7 +218,7 @@ export default function CarWashExpensesPage() {
                           </span>
                         </td>
                         <td className="py-3 px-4 text-center">
-                          {exp.approval_status === 'pending' && (
+                          {exp.approval_status === 'pending' && can('carwash.change_carwashexpense') && (
                             <div className="flex items-center justify-center gap-1">
                               <Button
                                 variant="ghost"

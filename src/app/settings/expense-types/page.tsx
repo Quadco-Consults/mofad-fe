@@ -13,6 +13,7 @@ import { useToast } from '@/components/ui/Toast'
 import { formatCurrency } from '@/lib/utils'
 import { Pagination } from '@/components/ui/Pagination'
 import { useSelection } from '@/hooks/useSelection'
+import { useCan } from '@/hooks/usePermissions'
 
 interface ExpenseType {
   id: number
@@ -59,6 +60,7 @@ const initialFormData: ExpenseTypeFormData = {
 }
 
 function ExpenseTypesPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
@@ -324,6 +326,7 @@ function ExpenseTypesPage() {
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
+            {can('core.add_expensetype') && (
             <Button className="mofad-btn-primary" onClick={() => {
               setFormData(initialFormData)
               setFormErrors({})
@@ -332,6 +335,7 @@ function ExpenseTypesPage() {
               <Plus className="h-4 w-4 mr-2" />
               Add Expense Type
             </Button>
+            )}
           </div>
         </div>
 
@@ -524,9 +528,12 @@ function ExpenseTypesPage() {
                           <Button variant="ghost" size="sm" onClick={() => handleView(type)} title="View">
                             <Eye className="h-4 w-4" />
                           </Button>
+                          {can('core.change_expensetype') && (
                           <Button variant="ghost" size="sm" onClick={() => handleEdit(type)} title="Edit">
                             <Edit className="h-4 w-4" />
                           </Button>
+                          )}
+                          {can('core.change_expensetype') && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -536,6 +543,8 @@ function ExpenseTypesPage() {
                           >
                             {type.is_active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                           </Button>
+                          )}
+                          {can('core.delete_expensetype') && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -545,6 +554,7 @@ function ExpenseTypesPage() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -565,10 +575,12 @@ function ExpenseTypesPage() {
                 ? 'No types match your search criteria.'
                 : 'Get started by adding your first expense type.'}
             </p>
+            {can('core.add_expensetype') && (
             <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Add Expense Type
             </Button>
+            )}
           </div>
         )}
 
@@ -898,6 +910,7 @@ function ExpenseTypesPage() {
               </div>
               <div className="flex gap-2 justify-end mt-6">
                 <Button variant="outline" onClick={() => setShowViewModal(false)}>Close</Button>
+                {can('core.change_expensetype') && (
                 <Button className="mofad-btn-primary" onClick={() => {
                   setShowViewModal(false)
                   handleEdit(selectedType)
@@ -905,6 +918,7 @@ function ExpenseTypesPage() {
                   <Edit className="h-4 w-4 mr-2" />
                   Edit
                 </Button>
+                )}
               </div>
             </div>
           </div>
@@ -949,12 +963,14 @@ function ExpenseTypesPage() {
         )}
 
         {/* Bulk Action Bar */}
+        {can('core.delete_expensetype') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onBulkDelete={() => setShowBulkDeleteModal(true)}
           onClearSelection={selection.clearSelection}
           entityName="expense types"
         />
+        )}
 
         {/* Bulk Delete Confirmation Dialog */}
         <ConfirmDialog

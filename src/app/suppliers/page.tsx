@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
@@ -106,6 +107,7 @@ interface SupplierFormData {
 export default function SuppliersPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
   const [showDetailsModal, setShowDetailsModal] = useState(false)
@@ -271,6 +273,7 @@ export default function SuppliersPage() {
               <Download className="w-4 h-4" />
               Export
             </button>
+            {can('suppliers.add_supplier') && (
             <button
               onClick={handleAddSupplier}
               className="bg-gradient-to-r from-orange-500 to-amber-500 text-white px-4 py-2 rounded-lg hover:from-orange-600 hover:to-amber-600 transition-all flex items-center gap-2"
@@ -278,6 +281,7 @@ export default function SuppliersPage() {
               <Plus className="h-4 w-4" />
               Add Supplier
             </button>
+            )}
           </div>
         </div>
 
@@ -449,6 +453,7 @@ export default function SuppliersPage() {
                           >
                             <Eye className="w-4 h-4" />
                           </button>
+                          {can('suppliers.change_supplier') && (
                           <button
                             onClick={() => handleEditSupplier(supplier)}
                             className="p-2 text-orange-600 hover:text-orange-800 hover:bg-orange-50 rounded-lg transition-colors"
@@ -456,6 +461,7 @@ export default function SuppliersPage() {
                           >
                             <Edit className="w-4 h-4" />
                           </button>
+                          )}
                         </div>
                       </td>
                     </tr>

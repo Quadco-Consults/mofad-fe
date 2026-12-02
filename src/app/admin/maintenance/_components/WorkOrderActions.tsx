@@ -12,6 +12,7 @@ import { today } from '@/lib/api/fleet'
 import { maintenanceApi, type WorkOrder } from '@/lib/api/maintenance'
 import { formatCurrency } from '@/lib/utils'
 import { FormField, errorMessage, inputClass, num } from '../../fleet-management/_components/shared'
+import { useCan } from '@/hooks/usePermissions'
 
 function CompleteWorkOrderDialog({ workOrder, onClose }: { workOrder: WorkOrder | null; onClose: () => void }) {
   const queryClient = useQueryClient()
@@ -100,6 +101,7 @@ function CompleteWorkOrderDialog({ workOrder, onClose }: { workOrder: WorkOrder 
  * state, plus edit/delete. Closed work orders show nothing editable.
  */
 export function WorkOrderActions({ workOrder, onEdit }: { workOrder: WorkOrder; onEdit: (wo: WorkOrder) => void }) {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [completing, setCompleting] = useState<WorkOrder | null>(null)
@@ -138,36 +140,37 @@ export function WorkOrderActions({ workOrder, onEdit }: { workOrder: WorkOrder; 
   const allowed = new Set(workOrder.allowed_transitions)
   const isOpen = ['open', 'in_progress', 'on_hold'].includes(workOrder.status)
   const canDelete = workOrder.status === 'open' || workOrder.status === 'cancelled'
+  const canChange = can('maintenance.change_workorder')
 
   return (
     <div className="flex items-center gap-1">
-      {allowed.has('in_progress') && (
+      {allowed.has('in_progress') && canChange && (
         <Button variant="ghost" size="sm" title={workOrder.status === 'on_hold' ? 'Resume' : 'Start work'}
           disabled={action.isPending} onClick={() => action.mutate('start')}>
           <PlayCircle className="h-4 w-4 text-blue-600" />
         </Button>
       )}
-      {allowed.has('on_hold') && (
+      {allowed.has('on_hold') && canChange && (
         <Button variant="ghost" size="sm" title="Put on hold (awaiting parts)" disabled={action.isPending} onClick={() => action.mutate('hold')}>
           <PauseCircle className="h-4 w-4 text-orange-600" />
         </Button>
       )}
-      {allowed.has('completed') && (
+      {allowed.has('completed') && canChange && (
         <Button variant="ghost" size="sm" title="Complete" onClick={() => setCompleting(workOrder)}>
           <CheckCircle className="h-4 w-4 text-green-600" />
         </Button>
       )}
-      {isOpen && (
+      {isOpen && canChange && (
         <Button variant="ghost" size="sm" title="Edit" onClick={() => onEdit(workOrder)}>
           <Edit className="h-4 w-4" />
         </Button>
       )}
-      {allowed.has('cancelled') && (
+      {allowed.has('cancelled') && canChange && (
         <Button variant="ghost" size="sm" title="Cancel" onClick={() => setConfirm('cancel')}>
           <XCircle className="h-4 w-4 text-red-600" />
         </Button>
       )}
-      {canDelete && (
+      {canDelete && can('maintenance.delete_workorder') && (
         <Button variant="ghost" size="sm" title="Delete" onClick={() => setConfirm('delete')}>
           <Trash2 className="h-4 w-4 text-red-600" />
         </Button>

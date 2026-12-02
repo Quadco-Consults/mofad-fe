@@ -27,6 +27,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import type { CompensationPayload, CompensationTemplate } from '@/lib/apiClient'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 const inputClass =
@@ -64,6 +65,7 @@ type FormState = typeof INITIAL_FORM
 
 function CompensationPageContent() {
   const searchParams = useSearchParams()
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -266,10 +268,12 @@ function CompensationPageContent() {
               Salary structures, allowances and statutory deduction rates
             </p>
           </div>
+          {can('hr.add_compensationtemplate') && (
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4 mr-2" />
             New Structure
           </Button>
+          )}
         </div>
 
         {/* Summary */}
@@ -359,10 +363,12 @@ function CompensationPageContent() {
                 <p className="text-sm text-gray-500 mb-4">
                   Payroll skips employees without a salary structure on file.
                 </p>
+                {can('hr.add_compensationtemplate') && (
                 <Button onClick={openCreate}>
                   <Plus className="h-4 w-4 mr-2" />
                   New Structure
                 </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -417,13 +423,15 @@ function CompensationPageContent() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-1">
+                            {can('hr.change_compensationtemplate') && (
                             <button
                               onClick={() => openEdit(template)}
                               className="px-2 py-1 text-xs font-medium text-gray-600 hover:text-mofad-green hover:bg-gray-100 rounded"
                             >
                               Edit
                             </button>
-                            {template.is_active && (
+                            )}
+                            {template.is_active && can('hr.change_compensationtemplate') && (
                               <button
                                 onClick={() => deactivateMutation.mutate(template.id)}
                                 className="p-2 text-gray-500 hover:text-amber-600 hover:bg-gray-100 rounded"
@@ -432,6 +440,7 @@ function CompensationPageContent() {
                                 <Power className="h-4 w-4" />
                               </button>
                             )}
+                            {can('hr.delete_compensationtemplate') && (
                             <button
                               onClick={() => setToDelete(template)}
                               className="p-2 text-gray-500 hover:text-red-600 hover:bg-gray-100 rounded"
@@ -439,6 +448,7 @@ function CompensationPageContent() {
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>

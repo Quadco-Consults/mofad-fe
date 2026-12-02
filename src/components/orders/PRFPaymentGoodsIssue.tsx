@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { CustomerCreditSummary, type CustomerCredit } from '@/components/orders/CustomerCreditSummary'
 import {
@@ -63,6 +64,7 @@ interface PRFPaymentGoodsIssueProps {
 
 export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps) {
   const { addToast } = useToast()
+  const can = useCan()
   const queryClient = useQueryClient()
   const [showConfirmPayment, setShowConfirmPayment] = useState(false)
   const [showIssueGoods, setShowIssueGoods] = useState(false)
@@ -278,7 +280,8 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
           {/* Confirm Payment Action */}
           {!prf.payment_confirmed &&
             prf.status === 'approved' &&
-            paymentStatus.percentage_paid >= 100 && (
+            paymentStatus.percentage_paid >= 100 &&
+            can('orders.confirm_payment_prf') && (
               <div className="mt-6">
                 {!showConfirmPayment ? (
                   <Button
@@ -437,7 +440,7 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
               </div>
 
               {/* Issue Goods Action */}
-              {!showIssueGoods ? (
+              {!can('orders.issue_prf') ? null : !showIssueGoods ? (
                 <Button
                   onClick={() => setShowIssueGoods(true)}
                   className="w-full bg-blue-600 hover:bg-blue-700 text-white"

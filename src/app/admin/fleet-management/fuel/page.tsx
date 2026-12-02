@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fuel, Plus, Search, Download, TrendingUp, TrendingDown, Calendar, Edit, Trash2 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -186,6 +187,7 @@ function FuelFormDialog({ open, record, onClose }: { open: boolean; record: Fuel
 }
 
 export default function FuelManagementPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
@@ -271,10 +273,12 @@ export default function FuelManagementPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('fleet.add_fuelrecord') && (
             <Button className="bg-mofad-green hover:bg-mofad-green/90 text-white" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               Record Fuel
             </Button>
+            )}
           </div>
         </div>
 
@@ -326,7 +330,7 @@ export default function FuelManagementPage() {
               emptyIcon={Fuel}
               emptyTitle="No fuel records found"
               emptyText={filtered ? 'Try adjusting your filters or the date range.' : 'Record a fill-up to start tracking fuel spend.'}
-              action={<Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Record Fuel</Button>}
+              action={can('fleet.add_fuelrecord') && <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Record Fuel</Button>}
             />
             {!isLoading && !error && records.length > 0 && (
               <div className="overflow-x-auto">
@@ -357,12 +361,16 @@ export default function FuelManagementPage() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1">
+                            {can('fleet.change_fuelrecord') && (
                             <Button variant="ghost" size="sm" title="Edit" onClick={() => { setEditing(r); setFormOpen(true) }}>
                               <Edit className="w-4 h-4" />
                             </Button>
+                            )}
+                            {can('fleet.delete_fuelrecord') && (
                             <Button variant="ghost" size="sm" title="Delete" onClick={() => setToDelete(r)}>
                               <Trash2 className="w-4 h-4 text-red-600" />
                             </Button>
+                            )}
                           </div>
                         </td>
                       </tr>

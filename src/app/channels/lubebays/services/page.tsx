@@ -13,6 +13,7 @@ import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatNumber } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 /** products.Service as /services/ returns it. */
 interface Service {
@@ -70,6 +71,7 @@ const emptyForm = { name: '', code: '', description: '', category: 'oil_change',
 export default function LubebayServicesPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -208,10 +210,12 @@ export default function LubebayServicesPage() {
               Service catalogue with sales figures from lube bay service transactions
             </p>
           </div>
-          <Button className="mofad-btn-primary" onClick={openCreate}>
-            <Plus className="h-4 w-4 mr-2" />
-            Create Service
-          </Button>
+          {can('products.add_service') && (
+            <Button className="mofad-btn-primary" onClick={openCreate}>
+              <Plus className="h-4 w-4 mr-2" />
+              Create Service
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -363,7 +367,7 @@ export default function LubebayServicesPage() {
                           <td className="py-3 px-4 text-center">
                             <button
                               onClick={() => toggleMutation.mutate(service)}
-                              disabled={toggleMutation.isPending}
+                              disabled={toggleMutation.isPending || !can('products.change_service')}
                               className={`px-2 py-1 rounded-full text-xs font-medium ${
                                 service.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
                               }`}
@@ -374,12 +378,16 @@ export default function LubebayServicesPage() {
                           </td>
                           <td className="py-3 px-4 text-center">
                             <div className="flex gap-1 justify-center">
-                              <Button variant="ghost" size="sm" title="Edit service" onClick={() => openEdit(service)}>
-                                <Edit className="w-4 h-4" />
-                              </Button>
-                              <Button variant="ghost" size="sm" title="Delete service" onClick={() => setToDelete(service)}>
-                                <Trash2 className="w-4 h-4 text-red-500" />
-                              </Button>
+                              {can('products.change_service') && (
+                                <Button variant="ghost" size="sm" title="Edit service" onClick={() => openEdit(service)}>
+                                  <Edit className="w-4 h-4" />
+                                </Button>
+                              )}
+                              {can('products.delete_service') && (
+                                <Button variant="ghost" size="sm" title="Delete service" onClick={() => setToDelete(service)}>
+                                  <Trash2 className="w-4 h-4 text-red-500" />
+                                </Button>
+                              )}
                             </div>
                           </td>
                         </tr>

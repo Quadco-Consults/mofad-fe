@@ -10,6 +10,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Pagination } from '@/components/ui/Pagination'
 import { useSelection } from '@/hooks/useSelection'
 import api from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 
 interface Permission {
   id: number
@@ -168,6 +169,7 @@ const PermissionsSelector = ({
 )
 
 function RolesPage() {
+  const can = useCan()
   const [roles, setRoles] = useState<Role[]>([])
   const [allPermissions, setAllPermissions] = useState<ModulePermission[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -452,10 +454,12 @@ function RolesPage() {
               <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
+            {can('authorization.add_role') && (
             <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Add Role
             </Button>
+            )}
           </div>
         </div>
 
@@ -637,6 +641,7 @@ function RolesPage() {
                           </Button>
                           {!role.is_system_role && (
                             <>
+                              {can('authorization.change_role') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -645,6 +650,8 @@ function RolesPage() {
                               >
                                 <Edit className="h-4 w-4" />
                               </Button>
+                              )}
+                              {(role.is_active ? can('authorization.deactivate_role') : can('authorization.activate_role')) && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -654,6 +661,8 @@ function RolesPage() {
                               >
                                 {role.is_active ? <X className="h-4 w-4" /> : <Check className="h-4 w-4" />}
                               </Button>
+                              )}
+                              {can('authorization.delete_role') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -663,6 +672,7 @@ function RolesPage() {
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
+                              )}
                             </>
                           )}
                         </div>
@@ -827,7 +837,7 @@ function RolesPage() {
                 }}>
                   Close
                 </Button>
-                {!selectedRole.is_system_role && (
+                {!selectedRole.is_system_role && can('authorization.change_role') && (
                   <Button
                     className="mofad-btn-primary"
                     onClick={() => {
@@ -912,11 +922,13 @@ function RolesPage() {
         )}
 
         {/* Bulk Action Bar */}
+        {can('authorization.delete_role') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onBulkDelete={() => setShowBulkDeleteModal(true)}
           onClearSelection={selection.clearSelection}
         />
+        )}
 
         {/* Bulk Delete Confirmation Dialog */}
         <ConfirmDialog

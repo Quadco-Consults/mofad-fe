@@ -1,3 +1,4 @@
+import { useCan } from '@/hooks/usePermissions'
 import { Search, Filter, Eye, CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import { InventoryItem, getStatusBadge, getCategoryColor, getStockLevelIndicator, formatCurrency, getCategoryIcon } from './warehouse-utils'
 
@@ -24,6 +25,7 @@ export function InventoryTable({
   onApproveRestock,
   onDeclineRestock,
 }: InventoryTableProps) {
+  const can = useCan()
   if (isLoading) {
     return (
       <div className="bg-white rounded-lg shadow-sm p-12 text-center">
@@ -152,7 +154,7 @@ export function InventoryTable({
                         >
                           <Eye className="h-4 w-4" />
                         </button>
-                        {item.status === 'low-stock' && (
+                        {item.status === 'low-stock' && can('inventory.change_warehouseinventory') && (
                           <>
                             <button
                               onClick={() => onApproveRestock(item)}

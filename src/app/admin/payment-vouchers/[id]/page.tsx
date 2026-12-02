@@ -27,6 +27,7 @@ import {
   Printer,
   X,
 } from 'lucide-react'
+import { useCan } from '@/hooks/usePermissions'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000/api/v1'
 
@@ -84,6 +85,7 @@ export default function PaymentVoucherDetailPage() {
   const params = useParams()
   const voucherId = params?.id as string
   const queryClient = useQueryClient()
+  const can = useCan()
 
   const [showRejectModal, setShowRejectModal] = useState(false)
   const [showConfirmPaymentModal, setShowConfirmPaymentModal] = useState(false)
@@ -404,7 +406,7 @@ export default function PaymentVoucherDetailPage() {
             <Card>
               <CardContent className="p-4">
                 <div className="flex flex-wrap gap-3">
-              {voucher.status === 'draft' && (
+              {voucher.status === 'draft' && can('orders.change_paymentvoucher') && (
                 <>
                   <Button onClick={() => submitMutation.mutate()} disabled={submitMutation.isPending}>
                     <Send className="w-4 h-4 mr-2" />
@@ -419,7 +421,7 @@ export default function PaymentVoucherDetailPage() {
                 </>
               )}
 
-              {voucher.status === 'finance_review' && (
+              {voucher.status === 'finance_review' && can('orders.review_finance_paymentvoucher') && (
                 <>
                   <Button
                     onClick={() => financeReviewMutation.mutate()}
@@ -435,7 +437,7 @@ export default function PaymentVoucherDetailPage() {
                 </>
               )}
 
-              {voucher.status === 'cfo_approval' && (
+              {voucher.status === 'cfo_approval' && can('orders.approve_cfo_paymentvoucher') && (
                 <>
                   <Button onClick={() => cfoApproveMutation.mutate()} disabled={cfoApproveMutation.isPending}>
                     <CheckCircle className="w-4 h-4 mr-2" />
@@ -448,7 +450,7 @@ export default function PaymentVoucherDetailPage() {
                 </>
               )}
 
-              {voucher.status === 'md_approval' && (
+              {voucher.status === 'md_approval' && can('orders.approve_md_paymentvoucher') && (
                 <>
                   <Button onClick={() => mdApproveMutation.mutate()} disabled={mdApproveMutation.isPending}>
                     <CheckCircle className="w-4 h-4 mr-2" />
@@ -461,14 +463,14 @@ export default function PaymentVoucherDetailPage() {
                 </>
               )}
 
-              {voucher.status === 'approved' && (
+              {voucher.status === 'approved' && can('orders.pay_paymentvoucher') && (
                 <Button onClick={() => setShowConfirmPaymentModal(true)}>
                   <Receipt className="w-4 h-4 mr-2" />
                   Confirm Payment
                 </Button>
               )}
 
-              {['draft', 'finance_review', 'cfo_approval', 'md_approval'].includes(voucher.status) && (
+              {['draft', 'finance_review', 'cfo_approval', 'md_approval'].includes(voucher.status) && can('orders.change_paymentvoucher') && (
                 <Button variant="outline" onClick={() => cancelMutation.mutate()} disabled={cancelMutation.isPending}>
                   <Ban className="w-4 h-4 mr-2" />
                   {cancelMutation.isPending ? 'Cancelling...' : 'Cancel Voucher'}

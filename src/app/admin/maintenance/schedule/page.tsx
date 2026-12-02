@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Calendar, Plus, Search, Download, Clock, CheckCircle, AlertTriangle, ClipboardPlus, Edit, Trash2 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -39,6 +40,7 @@ function dueText(s: MaintenanceSchedule): string {
 }
 
 export default function MaintenanceSchedulePage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
@@ -136,10 +138,12 @@ export default function MaintenanceSchedulePage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('maintenance.add_maintenanceschedule') && (
             <Button className="bg-mofad-green hover:bg-mofad-green/90 text-white" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               Schedule Maintenance
             </Button>
+            )}
           </div>
         </div>
 
@@ -189,7 +193,7 @@ export default function MaintenanceSchedulePage() {
               emptyIcon={Calendar}
               emptyTitle="Nothing scheduled"
               emptyText={searchTerm || dueFilter !== 'all' || assetFilter !== 'all' ? 'Try adjusting your filters.' : 'Create a maintenance plan to build the schedule.'}
-              action={<Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Schedule Maintenance</Button>}
+              action={can('maintenance.add_maintenanceschedule') && <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Schedule Maintenance</Button>}
             />
             {!isLoading && !error && schedules.length > 0 && (
               <div className="overflow-x-auto">
@@ -243,18 +247,22 @@ export default function MaintenanceSchedulePage() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-1">
-                              {s.is_active && !s.open_work_order && (
+                              {s.is_active && !s.open_work_order && can('maintenance.change_maintenanceschedule') && (
                                 <Button variant="ghost" size="sm" title="Create work order" disabled={raiseMutation.isPending}
                                   onClick={() => raiseMutation.mutate(s.id)}>
                                   <ClipboardPlus className="w-4 h-4 text-mofad-green" />
                                 </Button>
                               )}
+                              {can('maintenance.change_maintenanceschedule') && (
                               <Button variant="ghost" size="sm" title="Edit plan" onClick={() => { setEditing(s); setFormOpen(true) }}>
                                 <Edit className="w-4 h-4" />
                               </Button>
+                              )}
+                              {can('maintenance.delete_maintenanceschedule') && (
                               <Button variant="ghost" size="sm" title="Delete plan" onClick={() => setToDelete(s)}>
                                 <Trash2 className="w-4 h-4 text-red-600" />
                               </Button>
+                              )}
                             </div>
                           </td>
                         </tr>

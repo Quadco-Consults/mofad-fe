@@ -31,6 +31,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import {
   returnsApi,
@@ -393,6 +394,7 @@ type ActionKind = 'approve' | 'reject' | 'receive' | 'refund' | 'close' | 'delet
 
 export default function ReturnsPage() {
   const queryClient = useQueryClient()
+  const can = useCan()
   const { addToast } = useToast()
 
   const [searchTerm, setSearchTerm] = useState('')
@@ -535,10 +537,12 @@ export default function ReturnsPage() {
             <h1 className="text-2xl font-bold text-gray-900">Customer Returns</h1>
             <p className="text-gray-600">Returns against issued PRFs: approve, receive back into stock and refund</p>
           </div>
+          {can('returns.add_customerreturn') && (
           <Button onClick={() => setShowCreate(true)}>
             <Plus className="w-4 h-4 mr-2" />
             New Return
           </Button>
+          )}
         </div>
 
         {/* Summary */}
@@ -692,7 +696,7 @@ export default function ReturnsPage() {
                             <button onClick={() => openAction('view', item)} className="text-blue-600 hover:text-blue-800" title="View details">
                               <Eye className="w-4 h-4" />
                             </button>
-                            {item.status === 'requested' && (
+                            {item.status === 'requested' && can('returns.change_customerreturn') && (
                               <>
                                 <button onClick={() => openAction('approve', item)} className="text-green-600 hover:text-green-800" title="Approve return">
                                   <CheckCircle className="w-4 h-4" />
@@ -702,22 +706,22 @@ export default function ReturnsPage() {
                                 </button>
                               </>
                             )}
-                            {item.status === 'approved' && (
+                            {item.status === 'approved' && can('returns.change_customerreturn') && (
                               <button onClick={() => openAction('receive', item)} className="text-orange-600 hover:text-orange-800" title="Receive goods">
                                 <Package className="w-4 h-4" />
                               </button>
                             )}
-                            {item.status === 'received' && (
+                            {item.status === 'received' && can('returns.change_customerreturn') && (
                               <button onClick={() => openAction('refund', item)} className="text-green-600 hover:text-green-800" title="Refund customer">
                                 <Wallet className="w-4 h-4" />
                               </button>
                             )}
-                            {(item.status === 'received' || item.status === 'refunded') && (
+                            {(item.status === 'received' || item.status === 'refunded') && can('returns.change_customerreturn') && (
                               <button onClick={() => openAction('close', item)} className="text-gray-600 hover:text-gray-800" title="Close return">
                                 <Archive className="w-4 h-4" />
                               </button>
                             )}
-                            {(item.status === 'requested' || item.status === 'rejected') && (
+                            {(item.status === 'requested' || item.status === 'rejected') && can('returns.delete_customerreturn') && (
                               <button onClick={() => openAction('delete', item)} className="text-gray-500 hover:text-red-600" title="Delete return">
                                 <Trash2 className="w-4 h-4" />
                               </button>

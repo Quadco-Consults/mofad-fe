@@ -26,6 +26,7 @@ import apiClient from '@/lib/apiClient'
 import { Payment } from '@/types/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { useCan } from '@/hooks/usePermissions'
 
 type PaymentFormData = {
   payment_type: 'incoming' | 'outgoing'
@@ -46,6 +47,7 @@ type PaymentFormData = {
 function AccountTransactionsPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [typeFilter, setTypeFilter] = useState<string>('all')
@@ -311,10 +313,12 @@ function AccountTransactionsPage() {
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>
-            <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              New Payment
-            </Button>
+            {can('accounts.add_payment') && (
+              <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                New Payment
+              </Button>
+            )}
           </div>
         </div>
 
@@ -502,28 +506,34 @@ function AccountTransactionsPage() {
                           </Button>
                           {payment.status === 'pending' && (
                             <>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => clearMutation.mutate(payment.id)}
-                                title="Clear Payment"
-                              >
-                                <CheckCircle className="h-4 w-4 text-green-600" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => bounceMutation.mutate(payment.id)}
-                                title="Mark as Bounced"
-                              >
-                                <AlertCircle className="h-4 w-4 text-orange-600" />
-                              </Button>
-                              <Button variant="ghost" size="sm" onClick={() => handleEdit(payment)}>
-                                <Edit className="h-4 w-4" />
-                              </Button>
+                              {can('accounts.clear_payment') && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => clearMutation.mutate(payment.id)}
+                                  title="Clear Payment"
+                                >
+                                  <CheckCircle className="h-4 w-4 text-green-600" />
+                                </Button>
+                              )}
+                              {can('accounts.bounce_payment') && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => bounceMutation.mutate(payment.id)}
+                                  title="Mark as Bounced"
+                                >
+                                  <AlertCircle className="h-4 w-4 text-orange-600" />
+                                </Button>
+                              )}
+                              {can('accounts.change_payment') && (
+                                <Button variant="ghost" size="sm" onClick={() => handleEdit(payment)}>
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                              )}
                             </>
                           )}
-                          {payment.status !== 'cleared' && payment.status !== 'cancelled' && (
+                          {payment.status !== 'cleared' && payment.status !== 'cancelled' && can('accounts.cancel_payment') && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -533,14 +543,16 @@ function AccountTransactionsPage() {
                               <XCircle className="h-4 w-4 text-gray-600" />
                             </Button>
                           )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDelete(payment)}
-                            className="text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          {can('accounts.delete_payment') && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDelete(payment)}
+                              className="text-red-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -937,7 +949,7 @@ function AccountTransactionsPage() {
                 <Button variant="outline" onClick={() => setShowViewModal(false)}>
                   Close
                 </Button>
-                {selectedPayment.status === 'pending' && (
+                {selectedPayment.status === 'pending' && can('accounts.clear_payment') && (
                   <Button
                     className="bg-green-600 hover:bg-green-700 text-white"
                     onClick={() => {

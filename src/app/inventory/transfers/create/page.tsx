@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import {
@@ -65,6 +66,7 @@ export default function CreateStockTransferPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
   const isSubmittingRef = useRef(false)
   const [productSearch, setProductSearch] = useState('')
   const [showProductDropdown, setShowProductDropdown] = useState(false)
@@ -636,6 +638,7 @@ export default function CreateStockTransferPage() {
                 </div>
 
                 <div className="space-y-2 pt-4">
+                  {can('inventory.add_stocktransfer') && (
                   <Button
                     type="button"
                     onClick={handleSubmit}
@@ -654,6 +657,7 @@ export default function CreateStockTransferPage() {
                       </>
                     )}
                   </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 
 interface SystemSettingsData {
   id: number
@@ -54,6 +55,7 @@ interface SystemSettingsData {
 }
 
 function SystemSettingsPage() {
+  const can = useCan()
   const { addToast } = useToast()
   const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState('general')
@@ -169,6 +171,7 @@ function SystemSettingsPage() {
             <h1 className="text-2xl font-bold text-gray-900">System Settings</h1>
             <p className="text-gray-600">Configure system-wide settings and preferences</p>
           </div>
+          {can('core.change_systemsettings') && (
           <Button
             className="mofad-btn-primary"
             onClick={handleSave}
@@ -181,6 +184,7 @@ function SystemSettingsPage() {
             )}
             Save Changes
           </Button>
+          )}
         </div>
 
         <div className="flex">
@@ -428,6 +432,7 @@ function SystemSettingsPage() {
                         />
                         <label htmlFor="smtp_tls" className="ml-2 text-sm text-gray-700">Use TLS</label>
                       </div>
+                      {can('core.change_systemsettings') && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -441,6 +446,7 @@ function SystemSettingsPage() {
                         )}
                         Test Email
                       </Button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -721,6 +727,7 @@ function SystemSettingsPage() {
                 <Button variant="outline" size="sm" onClick={handleDiscard}>
                   Discard
                 </Button>
+                {can('core.change_systemsettings') && (
                 <Button
                   size="sm"
                   className="mofad-btn-primary"
@@ -732,6 +739,7 @@ function SystemSettingsPage() {
                   ) : null}
                   Save Changes
                 </Button>
+                )}
               </div>
             </div>
           </div>

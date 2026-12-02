@@ -7,6 +7,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
 import { BulkActionBar } from '@/components/ui/BulkActionBar'
 import { useSelection } from '@/hooks/useSelection'
+import { useCan } from '@/hooks/usePermissions'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
 import { Product, ProductFormData } from '@/types/api'
@@ -29,6 +30,7 @@ export default function ProductsPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   // State management
   const [productTypeTab, setProductTypeTab] = useState<'all' | 'lubricants' | 'filters'>('all')
@@ -474,14 +476,18 @@ export default function ProductsPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('products.change_product') && (
             <Button variant="outline" onClick={() => router.push('/products/bulk-upload')}>
               <Upload className="w-4 h-4 mr-2" />
               Upload Prices
             </Button>
+            )}
+            {can('products.add_product') && (
             <Button className="mofad-btn-primary" onClick={handleAdd}>
               <Plus className="w-4 h-4 mr-2" />
               Add Product
             </Button>
+            )}
           </div>
         </div>
 
@@ -607,6 +613,7 @@ export default function ProductsPage() {
         />
 
         {/* Bulk Action Bar */}
+        {can('products.delete_product') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onClearSelection={selection.clearSelection}
@@ -614,6 +621,7 @@ export default function ProductsPage() {
           isDeleting={bulkDeleteMutation.isPending}
           entityName="product"
         />
+        )}
       </div>
     </AppLayout>
   )

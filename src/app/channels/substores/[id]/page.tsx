@@ -33,6 +33,7 @@ import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime, formatNumber } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 const TYPE_LABELS: Record<string, string> = {
   station: 'Fuel Station',
@@ -80,6 +81,7 @@ export default function SubstoreDashboard() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
   const substoreId = params?.id as string
 
   const [activeTab, setActiveTab] = useState<'overview' | 'sales' | 'stock' | 'services'>('overview')
@@ -530,11 +532,13 @@ export default function SubstoreDashboard() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button className="mofad-btn-primary" onClick={() => setShowSaleModal(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              Record Sale
-            </Button>
-            {bays.length > 0 && (
+            {can('substores.add_substoretransaction') && (
+              <Button className="mofad-btn-primary" onClick={() => setShowSaleModal(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                Record Sale
+              </Button>
+            )}
+            {bays.length > 0 && can('lubebays.add_lubebayservicetransaction') && (
               <Button variant="outline" onClick={() => setShowServiceModal(true)}>
                 <Wrench className="w-4 h-4 mr-2" />
                 Record Service

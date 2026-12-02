@@ -24,6 +24,7 @@ import ServiceFormDialog from './ServiceFormDialog'
 import PricingDialog from './PricingDialog'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 
 interface Service {
   id: number
@@ -38,6 +39,7 @@ interface Service {
 }
 
 export default function CarWashServicesTab() {
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
@@ -170,10 +172,12 @@ export default function CarWashServicesTab() {
           </div>
         </div>
 
+        {can('products.add_service') && (
         <Button onClick={() => setIsCreateDialogOpen(true)} className="whitespace-nowrap">
           <Plus className="h-4 w-4 mr-2" />
           Add Car Wash Service
         </Button>
+        )}
       </div>
 
       {/* Active Filters Display */}
@@ -234,7 +238,7 @@ export default function CarWashServicesTab() {
                         ? 'Try adjusting your filters'
                         : 'Get started by adding your first car wash service'}
                     </p>
-                    {!searchTerm && !statusFilter && (
+                    {!searchTerm && !statusFilter && can('products.add_service') && (
                       <Button onClick={() => setIsCreateDialogOpen(true)} className="mt-2">
                         <Plus className="h-4 w-4 mr-2" />
                         Add Car Wash Service
@@ -267,6 +271,8 @@ export default function CarWashServicesTab() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
+                      {can('products.change_service') && (
+                      <>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -300,6 +306,8 @@ export default function CarWashServicesTab() {
                           }`}
                         />
                       </Button>
+                      </>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

@@ -21,11 +21,13 @@ import {
   X
 } from 'lucide-react'
 import Link from 'next/link'
+import { useCan } from '@/hooks/usePermissions'
 
 export default function LubebayMonthlyInventoryPage() {
   const params = useParams()
   const router = useRouter()
   const queryClient = useQueryClient()
+  const can = useCan()
   const lubebayId = params.id as string
 
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear())
@@ -154,13 +156,15 @@ export default function LubebayMonthlyInventoryPage() {
           </div>
 
           {/* Initiate New Closing Button */}
-          <button
-            onClick={() => setShowInitiateModal(true)}
-            className="inline-flex items-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Initiate Month-End Closing
-          </button>
+          {can('lubebays.manage_lubebay') && (
+            <button
+              onClick={() => setShowInitiateModal(true)}
+              className="inline-flex items-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Initiate Month-End Closing
+            </button>
+          )}
         </div>
       </div>
 
@@ -177,13 +181,15 @@ export default function LubebayMonthlyInventoryPage() {
           <p className="text-gray-600 mb-6">
             Start by initiating your first month-end closing
           </p>
-          <button
-            onClick={() => setShowInitiateModal(true)}
-            className="inline-flex items-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Initiate Closing
-          </button>
+          {can('lubebays.manage_lubebay') && (
+            <button
+              onClick={() => setShowInitiateModal(true)}
+              className="inline-flex items-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Initiate Closing
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

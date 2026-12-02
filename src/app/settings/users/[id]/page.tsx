@@ -6,6 +6,7 @@ import { ArrowLeft, Edit, UserCheck, UserX, MapPin, Mail, Phone, Building, Calen
 import { Button } from '@/components/ui/Button'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 
 interface User {
   id: number
@@ -60,6 +61,7 @@ interface EntityAccessForm {
 }
 
 function UserDetailsPage() {
+  const can = useCan()
   const params = useParams()
   const router = useRouter()
   const userId = params.id as string
@@ -289,10 +291,12 @@ function UserDetailsPage() {
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
+            {can('authentication.change_user') && (
             <Button className="mofad-btn-primary" onClick={handleOpenEntityAccess}>
               <MapPin className="h-4 w-4 mr-2" />
               Manage Entity Access
             </Button>
+            )}
           </div>
         </div>
 

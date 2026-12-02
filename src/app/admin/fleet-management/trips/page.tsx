@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MapPin, Plus, Search, Download, Calendar, TrendingUp, Edit, Trash2, Route, DollarSign } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -183,6 +184,7 @@ function TripFormDialog({ open, trip, onClose }: { open: boolean; trip: TripLog 
 }
 
 export default function TripLogsPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
@@ -265,10 +267,12 @@ export default function TripLogsPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('fleet.add_triplog') && (
             <Button className="bg-mofad-green hover:bg-mofad-green/90 text-white" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               Log Trip
             </Button>
+            )}
           </div>
         </div>
 
@@ -315,7 +319,7 @@ export default function TripLogsPage() {
               emptyIcon={Route}
               emptyTitle="No trips found"
               emptyText={filtered ? 'Try adjusting your filters.' : 'Log a trip to start tracking distance.'}
-              action={<Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Log Trip</Button>}
+              action={can('fleet.add_triplog') && <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Log Trip</Button>}
             />
             {!isLoading && !error && trips.length > 0 && (
               <div className="overflow-x-auto">
@@ -344,12 +348,16 @@ export default function TripLogsPage() {
                         <td className="px-4 py-3 text-sm text-gray-700">{t.purpose || '-'}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1">
+                            {can('fleet.change_triplog') && (
                             <Button variant="ghost" size="sm" title="Edit" onClick={() => { setEditing(t); setFormOpen(true) }}>
                               <Edit className="w-4 h-4" />
                             </Button>
+                            )}
+                            {can('fleet.delete_triplog') && (
                             <Button variant="ghost" size="sm" title="Delete" onClick={() => setToDelete(t)}>
                               <Trash2 className="w-4 h-4 text-red-600" />
                             </Button>
+                            )}
                           </div>
                         </td>
                       </tr>

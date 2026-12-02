@@ -47,6 +47,7 @@ import { budgetApi, errorMessage, type Budget, type BudgetListItem } from '@/lib
 
 import { BudgetDetailDialog } from './_components/BudgetDetailDialog'
 import { BudgetFormDialog } from './_components/BudgetFormDialog'
+import { useCan } from '@/hooks/usePermissions'
 import { BUDGET_STATUS_BADGES, PerformanceBadge, UsageBar } from './_components/badges'
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#6B7280', '#14B8A6']
@@ -69,6 +70,7 @@ const money = (value: unknown) => Number(value) || 0
 
 export default function BudgetPage() {
   const queryClient = useQueryClient()
+  const can = useCan()
   const { addToast } = useToast()
 
   const [year, setYear] = useState(new Date().getFullYear())
@@ -176,10 +178,12 @@ export default function BudgetPage() {
                 <option key={y} value={y}>FY {y}</option>
               ))}
             </select>
+            {can('budget.add_budget') && (
             <Button className="mofad-btn-primary" onClick={() => setFormBudget('new')} disabled={!options}>
               <Plus className="w-4 h-4 mr-2" />
               Create Budget
             </Button>
+            )}
           </div>
         </div>
 
@@ -322,7 +326,7 @@ export default function BudgetPage() {
                     <p className="text-gray-500 mb-4">
                       {filtered ? 'Try adjusting your search or filters.' : 'Create a budget to start tracking spend against plan.'}
                     </p>
-                    {!filtered && options && (
+                    {!filtered && options && can('budget.add_budget') && (
                       <Button onClick={() => setFormBudget('new')}>
                         <Plus className="w-4 h-4 mr-2" /> Create Budget
                       </Button>
@@ -385,6 +389,7 @@ export default function BudgetPage() {
                                   </button>
                                   {b.status === 'draft' && (
                                     <>
+                                      {can('budget.change_budget') && (
                                       <button
                                         onClick={() => openEditor.mutate(b.id)}
                                         className="p-2 text-gray-500 hover:text-green-600 hover:bg-gray-100 rounded"
@@ -393,6 +398,8 @@ export default function BudgetPage() {
                                       >
                                         <Edit className="w-4 h-4" />
                                       </button>
+                                      )}
+                                      {can('budget.delete_budget') && (
                                       <button
                                         onClick={() => setDeleting(b)}
                                         className="p-2 text-gray-500 hover:text-red-600 hover:bg-gray-100 rounded"
@@ -400,6 +407,7 @@ export default function BudgetPage() {
                                       >
                                         <Trash2 className="w-4 h-4" />
                                       </button>
+                                      )}
                                     </>
                                   )}
                                 </div>

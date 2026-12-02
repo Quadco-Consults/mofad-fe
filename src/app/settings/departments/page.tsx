@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 
 interface Department {
   id: number
@@ -34,6 +35,7 @@ const initialNewDepartmentForm: NewDepartmentForm = {
 }
 
 function DepartmentsPage() {
+  const can = useCan()
   const [departments, setDepartments] = useState<Department[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -232,6 +234,7 @@ function DepartmentsPage() {
             <h1 className="text-2xl font-bold text-gray-900">Departments</h1>
             <p className="text-gray-600 mt-1">Manage organizational departments and structure</p>
           </div>
+          {can('authentication.add_department') && (
           <Button
             onClick={() => setShowCreateModal(true)}
             className="bg-orange-600 hover:bg-orange-700 text-white"
@@ -239,6 +242,7 @@ function DepartmentsPage() {
             <Plus className="h-4 w-4 mr-2" />
             Add Department
           </Button>
+          )}
         </div>
 
         {/* Stats */}
@@ -317,7 +321,7 @@ function DepartmentsPage() {
         )}
 
         {/* Bulk Actions */}
-        {selection.selectedCount > 0 && (
+        {selection.selectedCount > 0 && can('authentication.delete_department') && (
           <BulkActionBar
             selectedCount={selection.selectedCount}
             onClearSelection={selection.clearSelection}
@@ -326,6 +330,7 @@ function DepartmentsPage() {
             entityName="departments"
             customActions={
               <>
+                {can('authentication.change_department') && (
                 <Button
                   size="sm"
                   onClick={handleBulkActivate}
@@ -334,6 +339,8 @@ function DepartmentsPage() {
                 >
                   Activate
                 </Button>
+                )}
+                {can('authentication.change_department') && (
                 <Button
                   size="sm"
                   onClick={handleBulkDeactivate}
@@ -342,6 +349,7 @@ function DepartmentsPage() {
                 >
                   Deactivate
                 </Button>
+                )}
               </>
             }
           />
@@ -451,6 +459,7 @@ function DepartmentsPage() {
                           >
                             View
                           </Button>
+                          {can('authentication.change_department') && (
                           <Button
                             variant="outline"
                             size="sm"
@@ -462,7 +471,8 @@ function DepartmentsPage() {
                           >
                             <Edit className="h-4 w-4" />
                           </Button>
-                          {department.is_active ? (
+                          )}
+                          {can('authentication.change_department') && (department.is_active ? (
                             <Button
                               variant="outline"
                               size="sm"
@@ -484,7 +494,8 @@ function DepartmentsPage() {
                             >
                               Activate
                             </Button>
-                          )}
+                          ))}
+                          {can('authentication.delete_department') && (
                           <Button
                             variant="outline"
                             size="sm"
@@ -495,6 +506,7 @@ function DepartmentsPage() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
+                          )}
                         </div>
                       </td>
                     </tr>

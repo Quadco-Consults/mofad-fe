@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -45,6 +46,7 @@ import {
 const PAGE_SIZE = 10
 
 export default function FleetManagementPage() {
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [typeFilter, setTypeFilter] = useState('all')
@@ -89,10 +91,12 @@ export default function FleetManagementPage() {
             <p className="text-gray-600">Monitor and manage company vehicle fleet operations</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4 mr-2" />
-              Add Vehicle
-            </Button>
+            {can('fleet.add_vehicle') && (
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4 mr-2" />
+                Add Vehicle
+              </Button>
+            )}
             <Link href="/admin/fleet-management/reports">
               <Button variant="outline">
                 <BarChart3 className="h-4 w-4 mr-2" />
@@ -188,7 +192,7 @@ export default function FleetManagementPage() {
                 emptyIcon={Truck}
                 emptyTitle="No vehicles found"
                 emptyText={searchTerm || statusFilter !== 'all' || typeFilter !== 'all' ? 'Try adjusting your filters.' : 'Add your first vehicle to get started.'}
-                action={<Button onClick={openCreate}><Plus className="h-4 w-4 mr-2" />Add Vehicle</Button>}
+                action={can('fleet.add_vehicle') && <Button onClick={openCreate}><Plus className="h-4 w-4 mr-2" />Add Vehicle</Button>}
               />
               {!vehiclesQuery.isLoading && !vehiclesQuery.error && vehicles.length > 0 && (
                 <div className="overflow-x-auto">
@@ -219,10 +223,12 @@ export default function FleetManagementPage() {
                             <Pill className={VEHICLE_STATUS_BADGE[v.status] || VEHICLE_STATUS_BADGE.inactive}>{v.status_display}</Pill>
                           </td>
                           <td className="py-3 px-4">
+                            {can('fleet.change_vehicle') && (
                             <Button variant="ghost" size="sm" aria-label={`Edit ${v.registration_number}`}
                               onClick={() => { setEditing(v); setFormOpen(true) }}>
                               <Edit className="h-4 w-4" />
                             </Button>
+                            )}
                           </td>
                         </tr>
                       ))}

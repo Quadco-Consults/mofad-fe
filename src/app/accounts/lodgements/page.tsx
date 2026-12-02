@@ -26,6 +26,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 interface PRF {
   id: number
@@ -98,6 +99,7 @@ interface LodgementFormData {
 function LodgementsPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   // Tab state
   const [activeTab, setActiveTab] = useState<'prfs' | 'lodgements'>('prfs')
@@ -508,7 +510,7 @@ function LodgementsPage() {
                                   >
                                     <Eye className="h-4 w-4" />
                                   </button>
-                                  {canCreateLodgement && (
+                                  {canCreateLodgement && can('accounts.add_lodgement') && (
                                     <Button
                                       size="sm"
                                       className="mofad-btn-primary"
@@ -664,7 +666,7 @@ function LodgementsPage() {
                                 >
                                   <Eye className="h-4 w-4" />
                                 </button>
-                                {(lodgement.approval_status === 'pending' || lodgement.approval_status === 'awaiting_approval') && (
+                                {(lodgement.approval_status === 'pending' || lodgement.approval_status === 'awaiting_approval') && can('accounts.approve_lodgement') && (
                                   <>
                                     <button
                                       onClick={() => handleApproveLodgement(lodgement)}
@@ -958,7 +960,7 @@ function LodgementsPage() {
                 )}
 
                 <div className="flex justify-end gap-2 pt-4">
-                  {selectedPRF.payment_status !== 'paid' && (
+                  {selectedPRF.payment_status !== 'paid' && can('accounts.add_lodgement') && (
                     <Button
                       className="mofad-btn-primary"
                       onClick={() => {
@@ -1071,7 +1073,7 @@ function LodgementsPage() {
                 )}
 
                 <div className="flex justify-between items-center gap-2 pt-4 border-t">
-                  {selectedLodgement.approval_status === 'pending' || selectedLodgement.approval_status === 'awaiting_approval' ? (
+                  {(selectedLodgement.approval_status === 'pending' || selectedLodgement.approval_status === 'awaiting_approval') && can('accounts.approve_lodgement') ? (
                     <div className="flex gap-2">
                       <Button
                         className="bg-green-600 hover:bg-green-700 text-white"

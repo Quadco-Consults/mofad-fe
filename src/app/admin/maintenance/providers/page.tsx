@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Users, Plus, Search, Download, Phone, Mail, MapPin, Star, Edit, Trash2 } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -140,6 +141,7 @@ function ProviderFormDialog({ open, provider, onClose }: { open: boolean; provid
 }
 
 export default function ServiceProvidersPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
@@ -220,10 +222,12 @@ export default function ServiceProvidersPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('maintenance.add_serviceprovider') && (
             <Button className="bg-mofad-green hover:bg-mofad-green/90 text-white" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               Add Provider
             </Button>
+            )}
           </div>
         </div>
 
@@ -271,7 +275,7 @@ export default function ServiceProvidersPage() {
               emptyIcon={Users}
               emptyTitle="No service providers found"
               emptyText={searchTerm || categoryFilter !== 'all' || statusFilter !== 'all' ? 'Try adjusting your filters.' : 'Add the workshops and contractors you use.'}
-              action={<Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Provider</Button>}
+              action={can('maintenance.add_serviceprovider') && <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />Add Provider</Button>}
             />
             {!isLoading && !error && providers.length > 0 && (
               <div className="overflow-x-auto">
@@ -319,12 +323,16 @@ export default function ServiceProvidersPage() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1">
+                            {can('maintenance.change_serviceprovider') && (
                             <Button variant="ghost" size="sm" title="Edit" onClick={() => { setEditing(p); setFormOpen(true) }}>
                               <Edit className="w-4 h-4" />
                             </Button>
+                            )}
+                            {can('maintenance.delete_serviceprovider') && (
                             <Button variant="ghost" size="sm" title="Remove" onClick={() => setToDelete(p)}>
                               <Trash2 className="w-4 h-4 text-red-600" />
                             </Button>
+                            )}
                           </div>
                         </td>
                       </tr>

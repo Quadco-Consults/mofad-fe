@@ -16,6 +16,7 @@ import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
 import { formatCurrency } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { useCan } from '@/hooks/usePermissions'
 
 interface CarWash {
   id: string | number
@@ -37,6 +38,7 @@ export default function CarWashPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
@@ -224,10 +226,12 @@ export default function CarWashPage() {
             <h1 className="text-2xl font-bold text-foreground">Car Wash Network</h1>
             <p className="text-muted-foreground">Manage MOFAD car wash locations</p>
           </div>
-          <Button className="mofad-btn-primary" onClick={handleCreateClick}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Car Wash
-          </Button>
+          {can('carwash.add_carwash') && (
+            <Button className="mofad-btn-primary" onClick={handleCreateClick}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Car Wash
+            </Button>
+          )}
         </div>
 
         {/* Stats Cards */}
@@ -331,7 +335,7 @@ export default function CarWashPage() {
                     ? 'Try adjusting your search or filters'
                     : 'Get started by adding your first car wash location'}
                 </p>
-                {!searchTerm && statusFilter === 'all' && (
+                {!searchTerm && statusFilter === 'all' && can('carwash.add_carwash') && (
                   <Button className="mofad-btn-primary" onClick={handleCreateClick}>
                     <Plus className="w-4 h-4 mr-2" />
                     Add Car Wash
@@ -407,24 +411,28 @@ export default function CarWashPage() {
                             >
                               <Eye className="w-4 h-4" />
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 w-8 p-0"
-                              title="Edit"
-                              onClick={() => handleEditClick(cw)}
-                            >
-                              <Edit className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 w-8 p-0"
-                              title="Delete"
-                              onClick={() => handleDeleteClick(cw)}
-                            >
-                              <Trash2 className="w-4 h-4 text-red-500" />
-                            </Button>
+                            {can('carwash.change_carwash') && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Edit"
+                                onClick={() => handleEditClick(cw)}
+                              >
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                            )}
+                            {can('carwash.delete_carwash') && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Delete"
+                                onClick={() => handleDeleteClick(cw)}
+                              >
+                                <Trash2 className="w-4 h-4 text-red-500" />
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>

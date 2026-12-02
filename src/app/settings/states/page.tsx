@@ -12,6 +12,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
+import { useCan } from '@/hooks/usePermissions'
 
 interface State {
   id: number
@@ -53,6 +54,7 @@ const initialFormData: StateFormData = {
 }
 
 function StatesPage() {
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
@@ -314,6 +316,7 @@ function StatesPage() {
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
+            {can('core.add_state') && (
             <Button className="mofad-btn-primary" onClick={() => {
               setFormData(initialFormData)
               setFormErrors({})
@@ -322,6 +325,7 @@ function StatesPage() {
               <Plus className="h-4 w-4 mr-2" />
               Add State
             </Button>
+            )}
           </div>
         </div>
 
@@ -476,9 +480,12 @@ function StatesPage() {
                     <Button variant="ghost" size="sm" onClick={() => handleView(state)} title="View">
                       <Eye className="h-4 w-4" />
                     </Button>
+                    {can('core.change_state') && (
                     <Button variant="ghost" size="sm" onClick={() => handleEdit(state)} title="Edit">
                       <Edit className="h-4 w-4" />
                     </Button>
+                    )}
+                    {can('core.change_state') && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -488,6 +495,8 @@ function StatesPage() {
                     >
                       {state.is_active ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
                     </Button>
+                    )}
+                    {can('core.delete_state') && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -497,6 +506,7 @@ function StatesPage() {
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
+                    )}
                   </div>
                 </div>
 
@@ -552,10 +562,12 @@ function StatesPage() {
                 ? 'No states match your search criteria.'
                 : 'Get started by adding your first state.'}
             </p>
+            {can('core.add_state') && (
             <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Add State
             </Button>
+            )}
           </div>
         )}
 
@@ -795,6 +807,7 @@ function StatesPage() {
               </div>
               <div className="flex gap-2 justify-end mt-6">
                 <Button variant="outline" onClick={() => setShowViewModal(false)}>Close</Button>
+                {can('core.change_state') && (
                 <Button className="mofad-btn-primary" onClick={() => {
                   setShowViewModal(false)
                   handleEdit(selectedState)
@@ -802,6 +815,7 @@ function StatesPage() {
                   <Edit className="h-4 w-4 mr-2" />
                   Edit State
                 </Button>
+                )}
               </div>
             </div>
           </div>
@@ -845,6 +859,7 @@ function StatesPage() {
         />
 
         {/* Bulk Action Bar */}
+        {can('core.delete_state') && (
         <BulkActionBar
           selectedCount={selection.selectedCount}
           onClearSelection={selection.clearSelection}
@@ -852,6 +867,7 @@ function StatesPage() {
           isDeleting={bulkDeleteMutation.isPending}
           entityName="state"
         />
+        )}
       </div>
     </AppLayout>
   )

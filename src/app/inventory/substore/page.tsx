@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import { Warehouse, WarehouseInventory, Product } from '@/types/api'
@@ -113,6 +114,7 @@ export default function SubstoreInventoryPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const router = useRouter()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -236,10 +238,12 @@ export default function SubstoreInventoryPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('inventory.add_stocktransfer') && (
             <Button className="mofad-btn-primary">
               <ArrowRightLeft className="w-4 h-4 mr-2" />
               Request Transfer
             </Button>
+            )}
           </div>
         </div>
 
@@ -518,10 +522,12 @@ export default function SubstoreInventoryPage() {
                         <Building2 className="w-4 h-4 mr-2" />
                         View Store
                       </Button>
+                      {can('inventory.add_stocktransfer') && (
                       <Button variant="outline" size="sm" className="flex-1" onClick={() => handleTransfer(item)}>
                         <ArrowRightLeft className="w-4 h-4 mr-2" />
                         Transfer
                       </Button>
+                      )}
                     </div>
                   </div>
                 </CardContent>
@@ -649,6 +655,7 @@ export default function SubstoreInventoryPage() {
                 <Button variant="outline" onClick={() => setShowViewModal(false)}>
                   Close
                 </Button>
+                {can('inventory.add_stocktransfer') && (
                 <Button className="mofad-btn-primary" onClick={() => {
                   setShowViewModal(false)
                   handleTransfer(selectedInventory)
@@ -656,6 +663,7 @@ export default function SubstoreInventoryPage() {
                   <ArrowRightLeft className="w-4 h-4 mr-2" />
                   Request Transfer
                 </Button>
+                )}
               </div>
             </div>
           </div>

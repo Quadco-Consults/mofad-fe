@@ -28,6 +28,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient, { MONTH_NAMES } from '@/lib/apiClient'
 import type { Payroll, PayrollLine, PayrollLineAdjustment } from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 
 const STATUS_BADGES: Record<string, string> = {
@@ -53,6 +54,7 @@ const ADJUSTABLE_FIELDS = [
 
 export default function PayrollDetailPage() {
   const params = useParams()
+  const can = useCan()
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
@@ -244,22 +246,28 @@ export default function PayrollDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             {payroll.status === 'draft' && (
               <>
+                {can('hr.approve_payroll') && (
                 <Button variant="outline" onClick={() => setShowReject(true)}>
                   <XCircle className="h-4 w-4 mr-2" />
                   Cancel Batch
                 </Button>
+                )}
+                {can('hr.change_payroll') && (
                 <Button variant="outline" loading={submitMutation.isPending} onClick={() => submitMutation.mutate()}>
                   <Send className="h-4 w-4 mr-2" />
                   Submit for Approval
                 </Button>
+                )}
+                {can('hr.approve_payroll') && (
                 <Button loading={approveMutation.isPending} onClick={() => approveMutation.mutate()}>
                   <CheckCircle className="h-4 w-4 mr-2" />
                   Approve
                 </Button>
+                )}
               </>
             )}
 
-            {payroll.status === 'pending_approval' && (
+            {payroll.status === 'pending_approval' && can('hr.approve_payroll') && (
               <>
                 <Button variant="outline" onClick={() => setShowReject(true)}>
                   <XCircle className="h-4 w-4 mr-2" />
@@ -274,7 +282,7 @@ export default function PayrollDetailPage() {
 
             {payroll.status === 'approved' && (
               <>
-                {anyMissingPayslip && (
+                {anyMissingPayslip && can('hr.add_payslip') && (
                   <Button
                     variant="outline"
                     loading={payslipMutation.isPending}
@@ -284,14 +292,16 @@ export default function PayrollDetailPage() {
                     Generate Payslips
                   </Button>
                 )}
+                {can('hr.pay_payroll') && (
                 <Button loading={paidMutation.isPending} onClick={() => paidMutation.mutate()}>
                   <Banknote className="h-4 w-4 mr-2" />
                   Mark as Paid
                 </Button>
+                )}
               </>
             )}
 
-            {payroll.status === 'paid' && anyMissingPayslip && (
+            {payroll.status === 'paid' && anyMissingPayslip && can('hr.add_payslip') && (
               <Button
                 variant="outline"
                 loading={payslipMutation.isPending}
@@ -465,7 +475,7 @@ export default function PayrollDetailPage() {
                                 Slip
                               </span>
                             )}
-                            {isEditable && (
+                            {isEditable && can('hr.change_payrollline') && (
                               <button
                                 onClick={() => openAdjust(line)}
                                 className="px-2 py-1 text-xs font-medium text-gray-600 hover:text-mofad-green hover:bg-gray-100 rounded"

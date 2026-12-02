@@ -29,6 +29,7 @@ import apiClient, {
 } from '@/lib/apiClient'
 import type { Employee, EmployeeStats } from '@/lib/apiClient'
 import { formatDate } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 const STATUS_BADGES: Record<string, string> = {
   active: 'bg-green-100 text-green-800',
@@ -40,6 +41,7 @@ const STATUS_BADGES: Record<string, string> = {
 
 export default function EmployeesPage() {
   const router = useRouter()
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -100,10 +102,12 @@ export default function EmployeesPage() {
             <h1 className="text-2xl font-bold text-gray-900">Employees</h1>
             <p className="text-gray-600">Employee records, positions and employment status</p>
           </div>
+          {can('hr.add_employee') && (
           <Button onClick={() => router.push('/hr/employees/create')}>
             <Plus className="h-4 w-4 mr-2" />
             Add Employee
           </Button>
+          )}
         </div>
 
         {/* Summary */}
@@ -215,10 +219,12 @@ export default function EmployeesPage() {
                     ? 'Try adjusting your filters.'
                     : 'Add your first employee to get started.'}
                 </p>
+                {can('hr.add_employee') && (
                 <Button onClick={() => router.push('/hr/employees/create')}>
                   <Plus className="h-4 w-4 mr-2" />
                   Add Employee
                 </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -285,6 +291,7 @@ export default function EmployeesPage() {
                             >
                               <Eye className="h-4 w-4" />
                             </Link>
+                            {can('hr.delete_employee') && (
                             <button
                               onClick={() => setEmployeeToDelete(employee)}
                               className="p-2 text-gray-500 hover:text-red-600 hover:bg-gray-100 rounded"
@@ -292,6 +299,7 @@ export default function EmployeesPage() {
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>

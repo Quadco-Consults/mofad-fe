@@ -36,6 +36,7 @@ import {
   CreditCard,
   Banknote,
 } from 'lucide-react'
+import { useCan } from '@/hooks/usePermissions'
 
 interface LubebayServiceTransaction {
   id: number
@@ -87,6 +88,7 @@ function TransactionDetailModal({
 }: TransactionDetailModalProps) {
   const [showRejectForm, setShowRejectForm] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
+  const can = useCan()
 
   if (!isOpen || !transaction) return null
 
@@ -289,7 +291,7 @@ function TransactionDetailModal({
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
-          {canConfirmReject && !showRejectForm && (
+          {canConfirmReject && !showRejectForm && can('lubebays.approve_lst_l1') && (
             <>
               <Button
                 variant="outline"
@@ -320,6 +322,7 @@ function TransactionDetailModal({
 export default function LubebayServiceTransactionsPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -557,10 +560,12 @@ export default function LubebayServiceTransactionsPage() {
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>
-            <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              Record Sale
-            </Button>
+            {can('lubebays.add_lubebayservicetransaction') && (
+              <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Record Sale
+              </Button>
+            )}
           </div>
         </div>
 
@@ -720,10 +725,12 @@ export default function LubebayServiceTransactionsPage() {
                     ? 'Try adjusting your search or filters'
                     : 'No service transactions have been recorded yet'}
                 </p>
-                <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  Record Sale
-                </Button>
+                {can('lubebays.add_lubebayservicetransaction') && (
+                  <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    Record Sale
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -822,7 +829,7 @@ export default function LubebayServiceTransactionsPage() {
                               <Eye className="w-4 h-4" />
                             </Button>
                             {(transaction.approval_status.toLowerCase() === 'pending' ||
-                              transaction.approval_status.toLowerCase() === 'rejected') && (
+                              transaction.approval_status.toLowerCase() === 'rejected') && can('lubebays.delete_lubebayservicetransaction') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -895,13 +902,15 @@ export default function LubebayServiceTransactionsPage() {
         />
 
         {/* Bulk Action Bar */}
-        <BulkActionBar
-          selectedCount={selection.selectedCount}
-          onClearSelection={selection.clearSelection}
-          onBulkDelete={handleBulkDelete}
-          isDeleting={bulkDeleteMutation.isPending}
-          entityName="transaction"
-        />
+        {can('lubebays.delete_lubebayservicetransaction') && (
+          <BulkActionBar
+            selectedCount={selection.selectedCount}
+            onClearSelection={selection.clearSelection}
+            onBulkDelete={handleBulkDelete}
+            isDeleting={bulkDeleteMutation.isPending}
+            entityName="transaction"
+          />
+        )}
       </div>
     </AppLayout>
   )

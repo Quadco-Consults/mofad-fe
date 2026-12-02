@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { OrderDocumentModal } from './OrderDocumentModal'
 import { ReceiveProModal } from '@/components/orders/ReceiveProModal'
@@ -51,6 +52,7 @@ interface StoreKeeperItem {
 
 const StorekeeperPage = () => {
   const router = useRouter()
+  const can = useCan()
   const [activeTab, setActiveTab] = useState<'issue' | 'receive'>('issue')
   const [searchTerm, setSearchTerm] = useState('')
   const [timeFilter, setTimeFilter] = useState('Last 30 days')
@@ -183,6 +185,7 @@ const StorekeeperPage = () => {
 
   const getActionButton = (checkout: string, item: StoreKeeperItem) => {
     if (checkout === 'Issue Goods') {
+      if (!can('orders.issue_prf')) return null
       return (
         <button
           onClick={() => setIssuePrfId(item.id)}
@@ -193,6 +196,7 @@ const StorekeeperPage = () => {
       )
     }
     if (checkout === 'Receive Goods') {
+      if (!can('orders.receive_pro')) return null
       return (
         <button
           onClick={() => handleReceiveGoods(item)}

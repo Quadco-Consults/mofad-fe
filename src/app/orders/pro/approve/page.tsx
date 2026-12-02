@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import {
   Search,
@@ -81,6 +82,7 @@ const getStatusBadge = (status: string) => {
 
 export default function ApprovePROPage() {
   const router = useRouter()
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -388,7 +390,7 @@ export default function ApprovePROPage() {
                           </td>
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2">
-                              {pro.status === 'pending_review' && (
+                              {pro.status === 'pending_review' && can('orders.review_pro') && (
                                 <>
                                   <Button
                                     variant="default"
@@ -409,7 +411,7 @@ export default function ApprovePROPage() {
                                   </Button>
                                 </>
                               )}
-                              {pro.status === 'pending_approval' && (
+                              {pro.status === 'pending_approval' && can('orders.approve_pro') && (
                                 <>
                                   <Button
                                     variant="default"

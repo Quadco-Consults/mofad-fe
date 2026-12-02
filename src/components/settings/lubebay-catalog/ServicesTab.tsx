@@ -24,6 +24,7 @@ import ServiceFormDialog from './ServiceFormDialog'
 import PricingDialog from './PricingDialog'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 
 interface Service {
   id: number
@@ -52,6 +53,7 @@ const CATEGORY_CHOICES = [
 ]
 
 export default function ServicesTab() {
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -210,10 +212,12 @@ export default function ServicesTab() {
           </div>
         </div>
 
+        {can('products.add_service') && (
         <Button onClick={() => setIsCreateDialogOpen(true)} className="whitespace-nowrap">
           <Plus className="h-4 w-4 mr-2" />
           Add Service
         </Button>
+        )}
       </div>
 
       {/* Active Filters Display */}
@@ -281,7 +285,7 @@ export default function ServicesTab() {
                         ? 'Try adjusting your filters'
                         : 'Get started by adding your first service'}
                     </p>
-                    {!searchTerm && !categoryFilter && !statusFilter && (
+                    {!searchTerm && !categoryFilter && !statusFilter && can('products.add_service') && (
                       <Button onClick={() => setIsCreateDialogOpen(true)} className="mt-2">
                         <Plus className="h-4 w-4 mr-2" />
                         Add First Service
@@ -319,6 +323,8 @@ export default function ServicesTab() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
+                      {can('products.change_service') && (
+                      <>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -352,6 +358,8 @@ export default function ServicesTab() {
                           }`}
                         />
                       </Button>
+                      </>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

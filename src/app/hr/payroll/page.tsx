@@ -27,6 +27,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient, { MONTH_NAMES } from '@/lib/apiClient'
 import type { Payroll, PayrollStats } from '@/lib/apiClient'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 const STATUS_BADGES: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-800',
@@ -46,6 +47,7 @@ const STATUS_OPTIONS = [
 
 export default function PayrollPage() {
   const router = useRouter()
+  const can = useCan()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -110,10 +112,12 @@ export default function PayrollPage() {
               Run monthly payroll, approve batches and issue payslips
             </p>
           </div>
+          {can('hr.add_payroll') && (
           <Button onClick={() => router.push('/hr/payroll/create')}>
             <Plus className="h-4 w-4 mr-2" />
             Run Payroll
           </Button>
+          )}
         </div>
 
         {/* Summary */}
@@ -226,10 +230,12 @@ export default function PayrollPage() {
                     ? 'Try adjusting your filters.'
                     : 'Run your first payroll to get started.'}
                 </p>
+                {can('hr.add_payroll') && (
                 <Button onClick={() => router.push('/hr/payroll/create')}>
                   <Plus className="h-4 w-4 mr-2" />
                   Run Payroll
                 </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -294,7 +300,7 @@ export default function PayrollPage() {
                             </Link>
                             {/* Only unapproved batches can be removed; the API
                                 enforces this too. */}
-                            {(payroll.status === 'draft' || payroll.status === 'cancelled') && (
+                            {(payroll.status === 'draft' || payroll.status === 'cancelled') && can('hr.delete_payroll') && (
                               <button
                                 onClick={() => setToDelete(payroll)}
                                 className="p-2 text-gray-500 hover:text-red-600 hover:bg-gray-100 rounded"

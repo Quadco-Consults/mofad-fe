@@ -6,6 +6,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import { Upload, FileText, Download, AlertCircle, CheckCircle, XCircle, Info } from 'lucide-react'
 
 interface UploadResult {
@@ -43,6 +44,7 @@ export default function BulkUploadPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null)
   const [showDetails, setShowDetails] = useState(false)
+  const can = useCan()
 
   const uploadMutation = useMutation({
     mutationFn: (file: File) => apiClient.bulkUploadProductPrices(file),
@@ -208,6 +210,7 @@ FILTER-AIR-001,Air Filter XYZ123,filter,castrol,,500.00,750.00,900.00`
               )}
 
               {/* Upload Button */}
+              {can('products.change_product') && (
               <Button
                 onClick={handleUpload}
                 disabled={!selectedFile || uploadMutation.isPending}
@@ -225,6 +228,7 @@ FILTER-AIR-001,Air Filter XYZ123,filter,castrol,,500.00,750.00,900.00`
                   </>
                 )}
               </Button>
+              )}
 
               {/* Error Message */}
               {uploadMutation.isError && (

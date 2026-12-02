@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 import {
   Search,
   Plus,
@@ -54,6 +55,7 @@ interface CustomerType {
 export default function CustomersPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [showAddModal, setShowAddModal] = useState(false)
@@ -173,6 +175,7 @@ export default function CustomersPage() {
               <Download className="w-4 h-4" />
               Export
             </button>
+            {can('customers.add_customer') && (
             <button
               onClick={handleAddCustomer}
               className="px-6 py-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white rounded-lg font-medium transition-all duration-200 shadow-lg flex items-center gap-2"
@@ -180,6 +183,7 @@ export default function CustomersPage() {
               <Plus className="w-4 h-4" />
               Add Customer
             </button>
+            )}
           </div>
         </div>
 

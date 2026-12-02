@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { StatHint, StatValue } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 import { budgetApi, errorMessage, type Budget } from '@/lib/api/budget'
 
 import { BUDGET_STATUS_BADGES, PerformanceBadge, UsageBar } from './badges'
@@ -32,6 +33,7 @@ export function BudgetDetailDialog({
   onEdit: (budget: Budget) => void
 }) {
   const { addToast } = useToast()
+  const can = useCan()
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['budget-vs-actual', id],
     queryFn: () => budgetApi.budgetVsActual(id),
@@ -157,7 +159,7 @@ export function BudgetDetailDialog({
               </div>
 
               <div className="flex flex-wrap justify-end gap-2">
-                {budget.status === 'draft' && (
+                {budget.status === 'draft' && can('budget.change_budget') && (
                   <>
                     <Button variant="outline" onClick={() => edit.mutate()} loading={edit.isPending}>
                       <Edit className="h-4 w-4 mr-2" /> Edit
@@ -167,7 +169,7 @@ export function BudgetDetailDialog({
                     </Button>
                   </>
                 )}
-                {budget.status === 'approved' && (
+                {budget.status === 'approved' && can('budget.change_budget') && (
                   <>
                     <Button variant="outline" onClick={() => mutation.mutate('reopen')} disabled={mutation.isPending}>
                       Reopen as draft

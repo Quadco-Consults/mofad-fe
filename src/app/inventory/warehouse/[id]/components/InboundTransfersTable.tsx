@@ -1,3 +1,4 @@
+import { useCan } from '@/hooks/usePermissions'
 import { Loader2, Package, Truck } from 'lucide-react'
 import { formatDate } from './warehouse-utils'
 
@@ -12,6 +13,7 @@ export function InboundTransfersTable({
   isLoading,
   onReceiveClick,
 }: InboundTransfersTableProps) {
+  const can = useCan()
   if (isLoading) {
     return (
       <div className="bg-white rounded-lg shadow-sm p-12 text-center">
@@ -103,7 +105,7 @@ export function InboundTransfersTable({
                     </span>
                   </td>
                   <td className="px-6 py-4 text-center">
-                    {transfer.status === 'in_transit' && (
+                    {transfer.status === 'in_transit' && can('inventory.receive_stocktransfer') && (
                       <button
                         onClick={() => onReceiveClick(transfer)}
                         className="px-3 py-1 bg-green-500 text-white text-sm rounded hover:bg-green-600 transition-colors"

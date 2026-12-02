@@ -32,6 +32,7 @@ import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
+import { useCan } from '@/hooks/usePermissions'
 
 interface CarWash {
   id: number
@@ -139,6 +140,7 @@ export default function CarWashDetailPage() {
   const params = useParams()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
   const carWashId = Number(params.id)
 
   const now = new Date()
@@ -408,9 +410,11 @@ export default function CarWashDetailPage() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Services offered</CardTitle>
-              <Button size="sm" onClick={() => setServiceForm({ name: '', default_price: '', description: '' })}>
-                <Plus className="mr-1 h-4 w-4" />Add service
-              </Button>
+              {can('carwash.add_carwashservice') && (
+                <Button size="sm" onClick={() => setServiceForm({ name: '', default_price: '', description: '' })}>
+                  <Plus className="mr-1 h-4 w-4" />Add service
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {servicesQuery.isLoading ? (
@@ -429,22 +433,26 @@ export default function CarWashDetailPage() {
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="text-sm font-medium">{formatCurrency(num(s.default_price))}</span>
-                        <button
-                          className="p-1 text-gray-500 hover:text-gray-900"
-                          title="Edit"
-                          onClick={() => setServiceForm({
-                            id: s.id, name: s.name, default_price: s.default_price, description: s.description || '',
-                          })}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          className="rounded border px-2 py-0.5 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-40"
-                          disabled={toggleService.isPending}
-                          onClick={() => toggleService.mutate(s)}
-                        >
-                          {s.is_active ? 'Deactivate' : 'Activate'}
-                        </button>
+                        {can('carwash.change_carwashservice') && (
+                          <button
+                            className="p-1 text-gray-500 hover:text-gray-900"
+                            title="Edit"
+                            onClick={() => setServiceForm({
+                              id: s.id, name: s.name, default_price: s.default_price, description: s.description || '',
+                            })}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        )}
+                        {can('carwash.change_carwashservice') && (
+                          <button
+                            className="rounded border px-2 py-0.5 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-40"
+                            disabled={toggleService.isPending}
+                            onClick={() => toggleService.mutate(s)}
+                          >
+                            {s.is_active ? 'Deactivate' : 'Activate'}
+                          </button>
+                        )}
                       </div>
                     </li>
                   ))}
@@ -465,7 +473,7 @@ export default function CarWashDetailPage() {
                 </span>
               )}
             </CardTitle>
-            {!linkingWarehouse && (
+            {!linkingWarehouse && can('carwash.change_carwash') && (
               <Button size="sm" variant="outline" onClick={() => setLinkingWarehouse(true)}>
                 {carWash.warehouse ? 'Change warehouse' : 'Link warehouse'}
               </Button>

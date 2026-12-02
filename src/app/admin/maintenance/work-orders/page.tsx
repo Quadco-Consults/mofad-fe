@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ClipboardList, Plus, Search, Download, Clock, CheckCircle, AlertTriangle, PauseCircle } from 'lucide-react'
 
 import { AppLayout } from '@/components/layout/AppLayout'
+import { useCan } from '@/hooks/usePermissions'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
@@ -35,6 +36,7 @@ import { WorkOrderFormDialog } from '../_components/WorkOrderFormDialog'
 const PAGE_SIZE = 20
 
 export default function WorkOrdersPage() {
+  const can = useCan()
   const { addToast } = useToast()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -112,10 +114,12 @@ export default function WorkOrdersPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {can('maintenance.add_workorder') && (
             <Button className="bg-mofad-green hover:bg-mofad-green/90 text-white" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               New Work Order
             </Button>
+            )}
           </div>
         </div>
 
@@ -178,7 +182,7 @@ export default function WorkOrdersPage() {
               emptyIcon={ClipboardList}
               emptyTitle="No work orders found"
               emptyText={filtered ? 'Try adjusting your filters.' : 'Create a work order to start tracking maintenance.'}
-              action={<Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />New Work Order</Button>}
+              action={can('maintenance.add_workorder') && <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" />New Work Order</Button>}
             />
             {!isLoading && !error && orders.length > 0 && (
               <div className="overflow-x-auto">

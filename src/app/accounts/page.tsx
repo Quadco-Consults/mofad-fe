@@ -39,6 +39,7 @@ import {
   Ban,
   Banknote,
 } from 'lucide-react'
+import { useCan } from '@/hooks/usePermissions'
 
 const getStatusIcon = (status: string) => {
   switch (status) {
@@ -134,6 +135,7 @@ const initialFormData: ExpenseFormData = {
 export default function ExpensesPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -414,10 +416,12 @@ export default function ExpensesPage() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
-            <Button className="mofad-btn-primary" onClick={handleAdd}>
-              <Plus className="w-4 h-4 mr-2" />
-              New Expense
-            </Button>
+            {can('accounts.add_expense') && (
+              <Button className="mofad-btn-primary" onClick={handleAdd}>
+                <Plus className="w-4 h-4 mr-2" />
+                New Expense
+              </Button>
+            )}
           </div>
         </div>
 
@@ -560,10 +564,12 @@ export default function ExpensesPage() {
                     ? 'Try adjusting your search or filters'
                     : 'Get started by recording your first expense'}
                 </p>
-                <Button className="mofad-btn-primary" onClick={handleAdd}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  New Expense
-                </Button>
+                {can('accounts.add_expense') && (
+                  <Button className="mofad-btn-primary" onClick={handleAdd}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    New Expense
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -632,31 +638,39 @@ export default function ExpensesPage() {
                             </Button>
                             {expense.status === 'pending' && (
                               <>
-                                <Button variant="ghost" size="sm" onClick={() => handleEdit(expense)}>
-                                  <Edit className="w-4 h-4" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleApproval(expense, 'approve')}
-                                  title="Approve"
-                                >
-                                  <Check className="w-4 h-4 text-green-500" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleApproval(expense, 'reject')}
-                                  title="Reject"
-                                >
-                                  <Ban className="w-4 h-4 text-red-500" />
-                                </Button>
-                                <Button variant="ghost" size="sm" onClick={() => handleDelete(expense)}>
-                                  <Trash2 className="w-4 h-4 text-red-500" />
-                                </Button>
+                                {can('accounts.change_expense') && (
+                                  <Button variant="ghost" size="sm" onClick={() => handleEdit(expense)}>
+                                    <Edit className="w-4 h-4" />
+                                  </Button>
+                                )}
+                                {can('accounts.approve_expense') && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleApproval(expense, 'approve')}
+                                    title="Approve"
+                                  >
+                                    <Check className="w-4 h-4 text-green-500" />
+                                  </Button>
+                                )}
+                                {can('accounts.reject_expense') && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleApproval(expense, 'reject')}
+                                    title="Reject"
+                                  >
+                                    <Ban className="w-4 h-4 text-red-500" />
+                                  </Button>
+                                )}
+                                {can('accounts.delete_expense') && (
+                                  <Button variant="ghost" size="sm" onClick={() => handleDelete(expense)}>
+                                    <Trash2 className="w-4 h-4 text-red-500" />
+                                  </Button>
+                                )}
                               </>
                             )}
-                            {expense.status === 'approved' && (
+                            {expense.status === 'approved' && can('accounts.pay_expense') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -692,13 +706,15 @@ export default function ExpensesPage() {
         )}
 
         {/* Bulk Action Bar */}
-        <BulkActionBar
-          selectedCount={selection.selectedCount}
-          onClearSelection={selection.clearSelection}
-          onBulkDelete={() => setShowBulkDeleteModal(true)}
-          isDeleting={bulkDeleteMutation.isPending}
-          entityName="expenses"
-        />
+        {can('accounts.delete_expense') && (
+          <BulkActionBar
+            selectedCount={selection.selectedCount}
+            onClearSelection={selection.clearSelection}
+            onBulkDelete={() => setShowBulkDeleteModal(true)}
+            isDeleting={bulkDeleteMutation.isPending}
+            entityName="expenses"
+          />
+        )}
 
         {/* Bulk Delete Confirmation Dialog */}
         <ConfirmDialog
@@ -1096,7 +1112,7 @@ export default function ExpensesPage() {
               </div>
               <div className="flex justify-end gap-2 p-6 border-t">
                 <Button variant="outline" onClick={() => setShowViewModal(false)}>Close</Button>
-                {selectedExpense.status === 'pending' && (
+                {selectedExpense.status === 'pending' && can('accounts.change_expense') && (
                   <Button className="mofad-btn-primary" onClick={() => {
                     setShowViewModal(false)
                     handleEdit(selectedExpense)

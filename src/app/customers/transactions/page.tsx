@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
 
 interface CustomerLodgement {
   id: number
@@ -37,6 +38,7 @@ interface CustomerLodgement {
 
 function CustomerTransactionsPage() {
   const router = useRouter()
+  const can = useCan()
   const { data: lodgementResponse, isLoading, error } = useQuery({
     queryKey: ['customer-lodgements'],
     queryFn: () => apiClient.get('/lodgements/', { params: { lodgement_type: 'customer' } })
@@ -190,10 +192,12 @@ function CustomerTransactionsPage() {
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>
+            {can('accounts.add_lodgement') && (
             <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
               Add Lodgement
             </Button>
+            )}
           </div>
         </div>
 
@@ -374,7 +378,7 @@ function CustomerTransactionsPage() {
                         <div className="text-xs text-gray-500">{lodgement.bank_name}</div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        {lodgement.approval_status === 'pending' || lodgement.approval_status === 'awaiting_approval' ? (
+                        {(lodgement.approval_status === 'pending' || lodgement.approval_status === 'awaiting_approval') && can('accounts.approve_lodgement') ? (
                           <div className="flex space-x-1">
                             <Button
                               variant="outline"

@@ -16,6 +16,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { useToast } from '@/components/ui/Toast'
+import { useCan } from '@/hooks/usePermissions'
 
 interface Lubebay {
   id: string | number
@@ -43,6 +44,7 @@ export default function LubebaysPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
+  const can = useCan()
 
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
@@ -360,10 +362,12 @@ export default function LubebaysPage() {
             <h1 className="text-2xl font-bold text-foreground">Lubebay Network</h1>
             <p className="text-muted-foreground">Manage MOFAD lubebay service centers</p>
           </div>
-          <Button className="mofad-btn-primary" onClick={handleCreateClick}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Lubebay
-          </Button>
+          {can('lubebays.add_lubebay') && (
+            <Button className="mofad-btn-primary" onClick={handleCreateClick}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Lubebay
+            </Button>
+          )}
         </div>
 
       {/* Stats Cards */}
@@ -483,10 +487,12 @@ export default function LubebaysPage() {
                   ? 'Try adjusting your search or filters'
                   : 'Get started by adding your first lubebay'}
               </p>
-              <Button className="mofad-btn-primary" onClick={handleCreateClick}>
-                <Plus className="w-4 h-4 mr-2" />
-                Add Lubebay
-              </Button>
+              {can('lubebays.add_lubebay') && (
+                <Button className="mofad-btn-primary" onClick={handleCreateClick}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add Lubebay
+                </Button>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -587,24 +593,28 @@ export default function LubebaysPage() {
                           >
                             <Eye className="w-4 h-4" />
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 w-8 p-0"
-                            title="Manage Lubebay"
-                            onClick={() => handleEditClick(lubebay)}
-                          >
-                            <Edit className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 w-8 p-0"
-                            title="Delete Lubebay"
-                            onClick={() => handleDeleteClick(lubebay)}
-                          >
-                            <Trash2 className="w-4 h-4 text-red-500" />
-                          </Button>
+                          {can('lubebays.change_lubebay') && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0"
+                              title="Manage Lubebay"
+                              onClick={() => handleEditClick(lubebay)}
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                          )}
+                          {can('lubebays.delete_lubebay') && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 w-8 p-0"
+                              title="Delete Lubebay"
+                              onClick={() => handleDeleteClick(lubebay)}
+                            >
+                              <Trash2 className="w-4 h-4 text-red-500" />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -631,13 +641,15 @@ export default function LubebaysPage() {
         )}
 
         {/* Bulk Action Bar */}
-        <BulkActionBar
-          selectedCount={selection.selectedCount}
-          onClearSelection={selection.clearSelection}
-          onBulkDelete={() => setShowBulkDeleteModal(true)}
-          isDeleting={bulkDeleteMutation.isPending}
-          entityName="lubebays"
-        />
+        {can('lubebays.delete_lubebay') && (
+          <BulkActionBar
+            selectedCount={selection.selectedCount}
+            onClearSelection={selection.clearSelection}
+            onBulkDelete={() => setShowBulkDeleteModal(true)}
+            isDeleting={bulkDeleteMutation.isPending}
+            entityName="lubebays"
+          />
+        )}
 
         {/* Bulk Delete Confirmation Dialog */}
         <ConfirmDialog
