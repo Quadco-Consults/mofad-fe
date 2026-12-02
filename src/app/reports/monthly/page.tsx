@@ -16,6 +16,7 @@ import {
   Users,
   Fuel,
   Truck,
+  Building2,
   Settings,
   AlertCircle,
   CheckCircle,
@@ -295,6 +296,16 @@ function MonthlyPLPage() {
                       icon: <Settings className="h-4 w-4 text-red-500" />,
                     },
                     {
+                      label: 'Rent & Service Charge',
+                      value: (expenses as any)?.rent ?? 0,
+                      icon: <Building2 className="h-4 w-4 text-gray-600" />,
+                    },
+                    {
+                      label: 'Trip Expenses',
+                      value: (expenses as any)?.trip_expenses ?? 0,
+                      icon: <Truck className="h-4 w-4 text-gray-500" />,
+                    },
+                    {
                       label: 'General Expenses',
                       value: expenses?.general ?? 0,
                       icon: <FileText className="h-4 w-4 text-blue-500" />,
@@ -376,6 +387,86 @@ function MonthlyPLPage() {
                 </div>
               </div>
             )}
+
+            {/* Profit by location: each site pays its own expenses and staff; head office is paid from the rest */}
+            {Array.isArray((data as any)?.sites) && (data as any).sites.length > 0 && (() => {
+              const sites: any[] = (data as any).sites
+              const office = (data as any).head_office ?? { salaries: 0, other_expenses: 0, total: 0 }
+              const sitesNet = sites.reduce((sum, s) => sum + (s.net ?? 0), 0)
+              const directContribution =
+                ((data as any).divisions ?? []).find((d: any) => d.key === 'direct_sales')?.contribution ?? 0
+              const available = sitesNet + directContribution
+              return (
+                <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                  <div className="px-6 py-4 border-b border-gray-200">
+                    <h2 className="text-lg font-semibold text-gray-900">Profit by Location — {data?.month}</h2>
+                    <p className="text-xs text-gray-500">
+                      Each lube bay and car wash pays its own expenses and staff salaries from its sales. What is left,
+                      with direct sales, pays head office.
+                    </p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="bg-gray-50 text-gray-600">
+                        <tr>
+                          <th className="px-4 py-3 text-left font-semibold">Location</th>
+                          <th className="px-4 py-3 text-right font-semibold">Sales</th>
+                          <th className="px-4 py-3 text-right font-semibold">Cost of Sales</th>
+                          <th className="px-4 py-3 text-right font-semibold">Gross Profit</th>
+                          <th className="px-4 py-3 text-right font-semibold">Expenses</th>
+                          <th className="px-4 py-3 text-right font-semibold">Staff Salaries</th>
+                          <th className="px-4 py-3 text-right font-semibold">Net</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {sites.map((site) => (
+                          <tr key={`${site.kind}-${site.id}`}>
+                            <td className="px-4 py-3 font-medium text-gray-900">
+                              {site.name}
+                              <span className="ml-2 text-xs text-gray-500">{site.kind === 'lubebay' ? 'Lube bay' : 'Car wash'}</span>
+                            </td>
+                            <td className="px-4 py-3 text-right">{formatCurrency(site.revenue)}</td>
+                            <td className="px-4 py-3 text-right text-gray-600">{formatCurrency(site.cost_of_sales)}</td>
+                            <td className="px-4 py-3 text-right font-semibold">{formatCurrency(site.gross_profit)}</td>
+                            <td className="px-4 py-3 text-right text-gray-600">{formatCurrency(site.expenses)}</td>
+                            <td className="px-4 py-3 text-right text-gray-600">{formatCurrency(site.salaries)}</td>
+                            <td className={`px-4 py-3 text-right font-semibold ${site.net >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                              {formatCurrency(site.net)}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="bg-gray-50">
+                          <td className="px-4 py-3 font-medium text-gray-900" colSpan={6}>
+                            Direct sales contribution
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold">{formatCurrency(directContribution)}</td>
+                        </tr>
+                        <tr className="bg-gray-50">
+                          <td className="px-4 py-3 font-semibold text-gray-900" colSpan={6}>
+                            Available for head office
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold">{formatCurrency(available)}</td>
+                        </tr>
+                        <tr>
+                          <td className="px-4 py-3 text-gray-700" colSpan={6}>Less head office staff salaries</td>
+                          <td className="px-4 py-3 text-right text-red-700">({formatCurrency(office.salaries)})</td>
+                        </tr>
+                        <tr>
+                          <td className="px-4 py-3 text-gray-700" colSpan={6}>Less head office expenses</td>
+                          <td className="px-4 py-3 text-right text-red-700">({formatCurrency(office.other_expenses)})</td>
+                        </tr>
+                        <tr className="bg-gray-50">
+                          <td className="px-4 py-3 font-bold text-gray-900" colSpan={6}>Net profit</td>
+                          <td className={`px-4 py-3 text-right font-bold ${available - office.total >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                            {formatCurrency(available - office.total)}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )
+            })()}
 
             {/* P&L Summary Table */}
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">

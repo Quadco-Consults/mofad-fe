@@ -78,6 +78,10 @@ export interface ProfitLoss {
     other: number
     /** Approved lube-bay expenses (LubebayExpense register). */
     lubebay: number
+    car_wash?: number
+    fleet_fuel?: number
+    fleet_trips?: number
+    maintenance?: number
     total: number
   }
   operating_income: number

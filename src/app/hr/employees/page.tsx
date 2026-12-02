@@ -238,7 +238,7 @@ export default function EmployeesPage() {
                         Position
                       </th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Department
+                        Location
                       </th>
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Type
@@ -266,7 +266,13 @@ export default function EmployeesPage() {
                           </Link>
                         </td>
                         <td className="px-4 py-3 text-sm text-gray-700">{employee.position}</td>
-                        <td className="px-4 py-3 text-sm text-gray-700">{employee.department || '-'}</td>
+                        <td className="px-4 py-3 text-sm text-gray-700">
+                          {employee.work_location === 'lubebay'
+                            ? employee.lubebay_name || 'Lube bay'
+                            : employee.work_location === 'carwash'
+                              ? employee.carwash_name || 'Car wash'
+                              : 'Head office'}
+                        </td>
                         <td className="px-4 py-3 text-sm text-gray-700">
                           {employee.employment_type_display}
                         </td>

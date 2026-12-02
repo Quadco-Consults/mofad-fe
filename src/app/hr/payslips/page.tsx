@@ -195,9 +195,9 @@ export default function PayslipsPage() {
             <div className="flex items-center justify-between p-6 border-b border-gray-200 print:hidden">
               <h2 className="text-lg font-semibold text-gray-900">Payslip</h2>
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => window.print()}>
+                <Button variant="outline" size="sm" onClick={() => openSlip && apiClient.openPayslipPdf(openSlip.id, openSlip.payslip_number)}>
                   <Printer className="h-4 w-4 mr-2" />
-                  Print
+                  Download PDF
                 </Button>
                 <button
                   onClick={() => setOpenSlip(null)}

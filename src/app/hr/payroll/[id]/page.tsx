@@ -106,7 +106,7 @@ export default function PayrollDetailPage() {
     mutationFn: () => apiClient.rejectPayroll(payrollId, rejectReason),
     onSuccess: () => {
       invalidate()
-      notify('Rejected', 'The batch was cancelled.')
+      notify('Sent back', 'HR can correct the batch and resubmit it.')
       setShowReject(false)
       setRejectReason('')
     },
@@ -244,34 +244,19 @@ export default function PayrollDetailPage() {
           {/* Actions follow the batch lifecycle, so only the legal next steps
               are ever offered. */}
           <div className="flex flex-wrap items-center gap-2">
-            {payroll.status === 'draft' && (
-              <>
-                {can('hr.approve_payroll') && (
-                <Button variant="outline" onClick={() => setShowReject(true)}>
-                  <XCircle className="h-4 w-4 mr-2" />
-                  Cancel Batch
-                </Button>
-                )}
-                {can('hr.change_payroll') && (
-                <Button variant="outline" loading={submitMutation.isPending} onClick={() => submitMutation.mutate()}>
-                  <Send className="h-4 w-4 mr-2" />
-                  Submit for Approval
-                </Button>
-                )}
-                {can('hr.approve_payroll') && (
-                <Button loading={approveMutation.isPending} onClick={() => approveMutation.mutate()}>
-                  <CheckCircle className="h-4 w-4 mr-2" />
-                  Approve
-                </Button>
-                )}
-              </>
+            {/* A draft is HR's to finish and submit; the approver acts once it is submitted. */}
+            {payroll.status === 'draft' && can('hr.change_payroll') && (
+              <Button variant="outline" loading={submitMutation.isPending} onClick={() => submitMutation.mutate()}>
+                <Send className="h-4 w-4 mr-2" />
+                Submit for Approval
+              </Button>
             )}
 
             {payroll.status === 'pending_approval' && can('hr.approve_payroll') && (
               <>
                 <Button variant="outline" onClick={() => setShowReject(true)}>
                   <XCircle className="h-4 w-4 mr-2" />
-                  Reject
+                  Send Back to HR
                 </Button>
                 <Button loading={approveMutation.isPending} onClick={() => approveMutation.mutate()}>
                   <CheckCircle className="h-4 w-4 mr-2" />
@@ -593,10 +578,11 @@ export default function PayrollDetailPage() {
           <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 space-y-4">
             <div>
               <h2 className="text-lg font-semibold text-gray-900">
-                {payroll.status === 'draft' ? 'Cancel Batch' : 'Reject Payroll'}
+                Send Back to HR
               </h2>
               <p className="text-sm text-gray-600">
-                This cancels {payroll.payroll_number}. The reason is appended to the batch notes.
+                {payroll.payroll_number} goes back to HR as a draft to correct and resubmit. Your reason is
+                added to the batch notes.
               </p>
             </div>
             <div>

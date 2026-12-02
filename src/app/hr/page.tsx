@@ -33,7 +33,7 @@ const MODULES = [
   },
   {
     title: 'Compensation',
-    description: 'Salary structures, allowances and statutory deduction rates',
+    description: "Each staff member's monthly earnings and deductions",
     href: '/hr/compensation',
     icon: Briefcase,
     accent: 'from-purple-500 to-purple-600',
@@ -134,9 +134,9 @@ export default function HRDashboardPage() {
               />
               <Metric
                 title="Total Net Paid"
-                value={<StatValue value={Number(payrollStats?.total_net ?? 0)} />}
+                value={<StatValue value={Number(payrollStats?.paid_net ?? 0)} />}
                 hint
-                subtitle="Across all batches"
+                subtitle={`Across ${payrollStats?.paid ?? 0} paid ${(payrollStats?.paid ?? 0) === 1 ? 'batch' : 'batches'}`}
                 icon={DollarSign}
                 accent="from-amber-500 to-amber-600"
               />

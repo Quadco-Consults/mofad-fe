@@ -15,6 +15,7 @@ import apiClient, {
   EMPLOYMENT_TYPE_OPTIONS,
 } from '@/lib/apiClient'
 import type { EmployeePayload, EmploymentStatus, EmploymentType } from '@/lib/apiClient'
+import WorkLocationFields, { WorkLocationValue, workLocationError, workLocationPayload } from '@/components/hr/WorkLocationFields'
 
 interface FormState {
   user: string
@@ -89,6 +90,7 @@ export default function CreateEmployeePage() {
 
   const [form, setForm] = useState<FormState>(INITIAL_FORM)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [location, setLocation] = useState<WorkLocationValue>({ work_location: 'head_office', lubebay: '', carwash: '' })
 
   // Users who do not already have an employee profile. The link is a OneToOne,
   // so offering an already-linked user would only produce a server error.
@@ -121,6 +123,8 @@ export default function CreateEmployeePage() {
     if (!form.user) next.user = 'Select the user account for this employee.'
     if (!form.position.trim()) next.position = 'Position is required.'
     if (!form.hire_date) next.hire_date = 'Hire date is required.'
+    const locationError = workLocationError(location)
+    if (locationError) next.work_location = locationError
     if (form.confirmation_date && form.hire_date && form.confirmation_date < form.hire_date) {
       next.confirmation_date = 'Confirmation date cannot be earlier than the hire date.'
     }
@@ -170,6 +174,7 @@ export default function CreateEmployeePage() {
       employment_status: form.employment_status,
       confirmation_date: form.confirmation_date || null,
       manager: form.manager ? Number(form.manager) : null,
+      ...workLocationPayload(location),
     }
     const optional: (keyof FormState)[] = [
       'personal_email',
@@ -272,6 +277,19 @@ export default function CreateEmployeePage() {
                     className={inputClass}
                   />
                 </Field>
+
+                <WorkLocationFields
+                  value={location}
+                  onChange={(next) => {
+                    setLocation(next)
+                    setErrors((prev) => {
+                      const { work_location, ...rest } = prev
+                      return rest
+                    })
+                  }}
+                  error={errors.work_location}
+                  inputClass={inputClass}
+                />
 
                 <Field label="Employment Type" error={errors.employment_type}>
                   <select

@@ -43,6 +43,16 @@ const EARNING_FIELDS = [
   { key: 'other_allowances', label: 'Other Allowances' },
 ] as const
 
+// Monthly deductions, entered for each staff member (owner, 2026-12-02). Payroll uses them as entered.
+const DEDUCTION_FIELDS = [
+  { key: 'paye_tax', label: 'PAYE Tax' },
+  { key: 'pension_amount', label: 'Pension (employee)' },
+  { key: 'nhf_amount', label: 'NHF' },
+  { key: 'nhis_amount', label: 'NHIS' },
+  { key: 'loan_repayment', label: 'Loan / Advance Repayment' },
+  { key: 'other_deductions', label: 'Other Deductions' },
+] as const
+
 const INITIAL_FORM = {
   employee: '',
   effective_from: '',
@@ -54,10 +64,12 @@ const INITIAL_FORM = {
   lunch_allowance: '',
   utility_allowance: '',
   other_allowances: '',
-  pension_rate: '8',
-  nhis_amount: '0',
-  nhf_rate: '2.5',
-  tax_relief: '200000',
+  paye_tax: '',
+  pension_amount: '',
+  nhf_amount: '',
+  nhis_amount: '',
+  loan_repayment: '',
+  other_deductions: '',
   notes: '',
 }
 
@@ -114,6 +126,12 @@ function CompensationPageContent() {
     [form]
   )
 
+  const previewDeductions = useMemo(
+    () =>
+      DEDUCTION_FIELDS.reduce((sum, field) => sum + (parseFloat(form[field.key] as string) || 0), 0),
+    [form]
+  )
+
   const openCreate = () => {
     setEditing(null)
     setForm({ ...INITIAL_FORM, employee: employeeFilter })
@@ -134,10 +152,12 @@ function CompensationPageContent() {
       lunch_allowance: template.lunch_allowance,
       utility_allowance: template.utility_allowance,
       other_allowances: template.other_allowances,
-      pension_rate: template.pension_rate,
-      nhis_amount: template.nhis_amount,
-      nhf_rate: template.nhf_rate,
-      tax_relief: template.tax_relief,
+      paye_tax: String(template.paye_tax ?? ''),
+      pension_amount: String(template.pension_amount ?? ''),
+      nhf_amount: String(template.nhf_amount ?? ''),
+      nhis_amount: String(template.nhis_amount ?? ''),
+      loan_repayment: String(template.loan_repayment ?? ''),
+      other_deductions: String(template.other_deductions ?? ''),
       notes: template.notes ?? '',
     })
     setErrors({})
@@ -238,10 +258,12 @@ function CompensationPageContent() {
       lunch_allowance: numeric(form.lunch_allowance),
       utility_allowance: numeric(form.utility_allowance),
       other_allowances: numeric(form.other_allowances),
-      pension_rate: numeric(form.pension_rate),
+      paye_tax: numeric(form.paye_tax),
+      pension_amount: numeric(form.pension_amount),
+      nhf_amount: numeric(form.nhf_amount),
       nhis_amount: numeric(form.nhis_amount),
-      nhf_rate: numeric(form.nhf_rate),
-      tax_relief: numeric(form.tax_relief),
+      loan_repayment: numeric(form.loan_repayment),
+      other_deductions: numeric(form.other_deductions),
       is_active: true,
       notes: form.notes,
     })
@@ -265,7 +287,7 @@ function CompensationPageContent() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Compensation</h1>
             <p className="text-gray-600">
-              Salary structures, allowances and statutory deduction rates
+              Each staff member's monthly earnings and deductions
             </p>
           </div>
           {can('hr.add_compensationtemplate') && (
@@ -380,6 +402,8 @@ function CompensationPageContent() {
                       <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Basic</th>
                       <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Allowances</th>
                       <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Gross</th>
+                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Deductions</th>
+                      <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Net</th>
                       <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Status</th>
                       <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
                     </tr>
@@ -409,6 +433,12 @@ function CompensationPageContent() {
                         </td>
                         <td className="px-4 py-3 text-sm text-right font-medium text-gray-900">
                           {formatCurrency(Number(template.gross_monthly_salary))}
+                        </td>
+                        <td className="px-4 py-3 text-right text-sm text-red-700">
+                          {formatCurrency(Number(template.total_deductions ?? 0))}
+                        </td>
+                        <td className="px-4 py-3 text-right text-sm font-semibold text-green-700">
+                          {formatCurrency(Number(template.net_monthly_salary ?? template.gross_monthly_salary))}
                         </td>
                         <td className="px-4 py-3 text-center">
                           <span
@@ -591,67 +621,37 @@ function CompensationPageContent() {
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-gray-900 mb-3">
-                  Statutory Deductions
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Pension Rate (%)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={form.pension_rate}
-                      onChange={(e) => setField('pension_rate')(e.target.value)}
-                      className={inputClass}
-                    />
-                    <p className="mt-1 text-xs text-gray-500">Of basic salary</p>
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">Monthly Deductions</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {DEDUCTION_FIELDS.map((field) => (
+                    <div key={field.key}>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">{field.label}</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={form[field.key] as string}
+                        onChange={(e) => setField(field.key)(e.target.value)}
+                        placeholder="0.00"
+                        className={inputClass}
+                      />
+                      {errors[field.key] && <p className="mt-1 text-xs text-red-600">{errors[field.key]}</p>}
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-lg bg-red-50 flex items-center justify-between">
+                    <span className="text-sm font-medium text-gray-700">Total Deductions</span>
+                    <span className="text-lg font-bold text-red-700">{formatCurrency(previewDeductions)}</span>
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      NHF Rate (%)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={form.nhf_rate}
-                      onChange={(e) => setField('nhf_rate')(e.target.value)}
-                      className={inputClass}
-                    />
-                    <p className="mt-1 text-xs text-gray-500">Of basic salary</p>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      NHIS Amount
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={form.nhis_amount}
-                      onChange={(e) => setField('nhis_amount')(e.target.value)}
-                      className={inputClass}
-                    />
-                    <p className="mt-1 text-xs text-gray-500">Fixed monthly</p>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Annual Tax Relief
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={form.tax_relief}
-                      onChange={(e) => setField('tax_relief')(e.target.value)}
-                      className={inputClass}
-                    />
-                    <p className="mt-1 text-xs text-gray-500">Applied before PAYE</p>
+                  <div className="p-3 rounded-lg bg-green-50 flex items-center justify-between">
+                    <span className="text-sm font-medium text-gray-700">Net Monthly Pay</span>
+                    <span className="text-lg font-bold text-green-700">{formatCurrency(previewGross - previewDeductions)}</span>
                   </div>
                 </div>
+                <p className="mt-2 text-xs text-gray-500">
+                  Payroll uses these amounts each month. A single month can still be adjusted on the payroll before it is submitted.
+                </p>
               </div>
 
               <div>

@@ -30,6 +30,7 @@ import {
   MapPin,
   User,
   Phone,
+  Tag,
 } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -348,6 +349,18 @@ function TransactionFormModal({
   const { addToast } = useToast()
   const isSale = type === 'lubricant_sales'
 
+  // Prices come from this bay's price list (its own price where it has one, else the standard
+  // price). Staff pick the item; they don't type the price - the server prices it the same way.
+  const { data: priceList } = useQuery({
+    queryKey: ['lubebay-price-list', String(lubebayId)],
+    queryFn: () => apiClient.get(`/lubebays/${lubebayId}/price-list/`),
+  })
+  const listedPrice = (ref: string): number | null => {
+    const rows: any[] = ((priceList as any)?.[isSale ? 'products' : 'services']) ?? []
+    const row = rows.find((r) => String(r.id) === ref)
+    return row ? num(row.price) : null
+  }
+
   const [lines, setLines] = useState<LineForm[]>(() =>
     editing && editing.items.length
       ? editing.items.map((item) => ({
@@ -399,8 +412,10 @@ function TransactionFormModal({
     setLines((prev) => prev.map((l, i) => (i === index ? { ...l, ...patch } : l)))
 
   const pickRef = (index: number, ref: string) => {
-    let price = 0
-    if (isSale) {
+    let price = listedPrice(ref) ?? 0
+    if (listedPrice(ref) !== null) {
+      // from the bay's price list
+    } else if (isSale) {
       const row = stock.find((s) => String(s.product) === ref)
       price = num(row?.product_retail_selling_price)
     } else {
@@ -416,8 +431,12 @@ function TransactionFormModal({
       addToast({ type: 'error', title: 'Incomplete', message: `Choose a ${isSale ? 'product' : 'service'} on every line.` })
       return
     }
-    if (lines.some((l) => num(l.quantity) < 1 || num(l.unit_price) < 0)) {
-      addToast({ type: 'error', title: 'Invalid line', message: 'Quantities must be at least 1 and prices cannot be negative.' })
+    if (lines.some((l) => num(l.quantity) < 1)) {
+      addToast({ type: 'error', title: 'Invalid line', message: 'Quantities must be at least 1.' })
+      return
+    }
+    if (lines.some((l) => num(l.unit_price) <= 0)) {
+      addToast({ type: 'error', title: 'No price set', message: 'An item has no price. Set its price in the catalogue before selling it.' })
       return
     }
     mutation.mutate()
@@ -472,15 +491,10 @@ function TransactionFormModal({
                 />
               </div>
               <div className="col-span-8 md:col-span-2">
-                <label className="block text-xs font-medium text-gray-600 mb-1">Unit price *</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  className={inputClass}
-                  value={line.unit_price}
-                  onChange={(e) => updateLine(index, { unit_price: parseFloat(e.target.value) || 0 })}
-                />
+                <label className="block text-xs font-medium text-gray-600 mb-1">Unit price</label>
+                <div className="px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-md text-gray-700" title="From the bay's price list">
+                  {line.ref ? (num(line.unit_price) > 0 ? formatCurrency(num(line.unit_price)) : <span className="text-red-600">No price set</span>) : '—'}
+                </div>
               </div>
               <div className="col-span-10 md:col-span-2 text-sm text-gray-700 pb-2">
                 {formatCurrency(num(line.quantity) * num(line.unit_price))}
@@ -1389,6 +1403,11 @@ export default function LubebayMonthlyDetailPage() {
               <Landmark className="w-4 h-4 mr-2" /> Record lodgement
             </Button>
           )}
+          <Link href={`/channels/lubebays/${lubebayId}/prices`}>
+            <Button variant="outline">
+              <Tag className="w-4 h-4 mr-2" /> Prices
+            </Button>
+          </Link>
         </div>
 
         {/* KPIs */}

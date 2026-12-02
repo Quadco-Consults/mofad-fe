@@ -179,8 +179,9 @@ function RequisitionForm() {
   })
 
   const handleSave = (submit: boolean) => {
-    if (!form.title.trim() || !form.department || !form.purpose.trim()) {
-      addToast({ type: 'warning', title: 'Missing details', message: 'Title, department and purpose are required.' })
+    // Department is optional: left blank, the server uses the requester's own department.
+    if (!form.title.trim() || !form.purpose.trim()) {
+      addToast({ type: 'warning', title: 'Missing details', message: 'Title and purpose are required.' })
       return
     }
     if (items.length === 0) {
@@ -257,14 +258,16 @@ function RequisitionForm() {
                     />
                   </Field>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Field label="Department" required>
+                    <Field label="Department">
                       <select className={inputClass} value={form.department} onChange={(e) => setField('department', e.target.value)}>
-                        <option value="">Select department</option>
+                        <option value="">My department</option>
                         {options.departments.map((d) => (
                           <option key={d.id} value={d.id}>{d.name}</option>
                         ))}
                       </select>
                     </Field>
+                    {/* Raising on someone else's behalf is for staff who manage requisitions. */}
+                    {can('assets.view_requisition') && (
                     <Field label="For employee" hint="Leave blank if the request is for yourself">
                       <select className={inputClass} value={form.employee} onChange={(e) => setField('employee', e.target.value)}>
                         <option value="">Myself</option>
@@ -275,6 +278,7 @@ function RequisitionForm() {
                         ))}
                       </select>
                     </Field>
+                    )}
                     <Field label="Priority" required>
                       <select className={inputClass} value={form.priority} onChange={(e) => setField('priority', e.target.value)}>
                         {options.priorities.map((p) => (
@@ -487,7 +491,7 @@ function RequisitionForm() {
                     <div className="flex justify-between">
                       <span className="text-gray-600">Department</span>
                       <span className="font-medium">
-                        {options.departments.find((d) => String(d.id) === form.department)?.name || 'Not selected'}
+                        {options.departments.find((d) => String(d.id) === form.department)?.name || 'My department'}
                       </span>
                     </div>
                     <div className="flex justify-between">
@@ -507,7 +511,7 @@ function RequisitionForm() {
                     <p className="text-2xl font-bold text-green-600">{formatCurrency(total)}</p>
                   </div>
                   <hr />
-                  {(editId === null ? can('assets.add_requisition') : can('assets.change_requisition')) && (
+                  {(
                   <div className="space-y-2">
                     <Button
                       onClick={() => handleSave(false)}

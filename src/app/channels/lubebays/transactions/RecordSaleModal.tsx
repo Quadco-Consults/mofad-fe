@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, Package, Plus, Trash2, Wrench, X } from 'lucide-react'
@@ -70,6 +70,35 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
     queryFn: () => apiClient.get(`/lubebays/${lubebay}/inventory/`),
     enabled: isOpen && !!lubebay,
   })
+
+  // This bay's prices: its own where it has one (location pricing), else the standard price.
+  const { data: priceList } = useQuery({
+    queryKey: ['lubebay-price-list', lubebay],
+    queryFn: () => apiClient.get(`/lubebays/${lubebay}/price-list/`),
+    enabled: isOpen && !!lubebay,
+  })
+  const bayServicePrice = (service: any): number => {
+    const row = ((priceList as any)?.services ?? []).find((r: any) => r.id === service?.id)
+    return row ? Number(row.price) || 0 : Number(service?.base_price) || 0
+  }
+  const bayProductPrice = (stockRow: any): number => {
+    const row = ((priceList as any)?.products ?? []).find((r: any) => r.id === stockRow?.product)
+    return row ? Number(row.price) || 0 : bayPrice(stockRow)
+  }
+
+  useEffect(() => {
+    if (!priceList) return
+    setServices((lines) => lines.map((line) => {
+      if (!line.id) return line
+      const service = serviceOptions.find((s: any) => String(s.id) === line.id)
+      return service ? { ...line, unit_price: String(bayServicePrice(service)) } : line
+    }))
+    setProducts((lines) => lines.map((line) => {
+      const row = stockFor(line.id)
+      return row ? { ...line, unit_price: String(bayProductPrice(row)) } : line
+    }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priceList])
 
   const lubebays = asList(lubebaysList)
   const serviceOptions = asList(servicesList)
@@ -186,12 +215,12 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
                   <select className={`${inputClass} flex-1 min-w-0`} value={line.id}
                     onChange={(e) => {
                       const service = serviceOptions.find((s: any) => String(s.id) === e.target.value)
-                      update(setServices, index, { id: e.target.value, unit_price: service ? String(Number(service.base_price) || 0) : '' })
+                      update(setServices, index, { id: e.target.value, unit_price: service ? String(bayServicePrice(service)) : '' })
                     }}>
                     <option value="">Select service</option>
                     {serviceOptions.map((service: any) => (
                       <option key={service.id} value={service.id}>
-                        {service.name} - {formatCurrency(Number(service.base_price) || 0)}
+                        {service.name} - {formatCurrency(bayServicePrice(service))}
                       </option>
                     ))}
                   </select>
@@ -233,7 +262,7 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
                         <select className={`${inputClass} flex-1 min-w-0`} value={line.id}
                           onChange={(e) => {
                             const row = stockFor(e.target.value)
-                            update(setProducts, index, { id: e.target.value, unit_price: row ? String(bayPrice(row) || 0) : '' })
+                            update(setProducts, index, { id: e.target.value, unit_price: row ? String(bayProductPrice(row)) : '' })
                           }}>
                           <option value="">Select product</option>
                           {stock.map((row: any) => (

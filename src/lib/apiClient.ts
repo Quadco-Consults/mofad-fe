@@ -192,6 +192,12 @@ export interface Employee {
   user_phone: string | null
   department: string | null
   position: string
+  work_location?: 'head_office' | 'lubebay' | 'carwash'
+  work_location_display?: string
+  lubebay?: number | null
+  lubebay_name?: string | null
+  carwash?: number | null
+  carwash_name?: string | null
   employment_type: EmploymentType
   employment_type_display: string
   employment_status: EmploymentStatus
@@ -235,6 +241,9 @@ export interface EmployeePayload {
   confirmation_date?: string | null
   termination_date?: string | null
   manager?: number | null
+  work_location?: 'head_office' | 'lubebay' | 'carwash'
+  lubebay?: number | null
+  carwash?: number | null
   personal_email?: string
   emergency_contact_name?: string
   emergency_contact_phone?: string
@@ -278,10 +287,17 @@ export interface CompensationTemplate {
   other_allowances: string
   total_allowances: string
   gross_monthly_salary: string
-  pension_rate: string
+  pension_rate?: string
   nhis_amount: string
-  nhf_rate: string
-  tax_relief: string
+  nhf_rate?: string
+  tax_relief?: string
+  paye_tax?: string
+  pension_amount?: string
+  nhf_amount?: string
+  loan_repayment?: string
+  other_deductions?: string
+  total_deductions?: string
+  net_monthly_salary?: string
   is_active: boolean
   notes?: string
   created_datetime: string
@@ -305,6 +321,11 @@ export interface CompensationPayload {
   nhis_amount?: string | number
   nhf_rate?: string | number
   tax_relief?: string | number
+  paye_tax?: string | number
+  pension_amount?: string | number
+  nhf_amount?: string | number
+  loan_repayment?: string | number
+  other_deductions?: string | number
   is_active?: boolean
   notes?: string
 }
@@ -395,6 +416,8 @@ export interface PayrollStats {
   total_gross: string | number
   total_deductions: string | number
   total_net: string | number
+  paid_gross?: string | number
+  paid_net?: string | number
   latest_payroll: Payroll | null
 }
 
@@ -3603,6 +3626,27 @@ class ApiClient {
       body: formData,
       headers: {} // Let browser set content-type for FormData
     })
+  }
+
+  /** The signed-in staff member's own payslips. */
+  async getMyPayslips(): Promise<any[]> {
+    return this.get('/payslips/mine/')
+  }
+
+  /** Download a payslip PDF (the owner's own, or any for HR). */
+  async openPayslipPdf(id: number | string, filename = 'payslip'): Promise<void> {
+    const headers: Record<string, string> = {}
+    if (this.authToken) headers['Authorization'] = `Bearer ${this.authToken}`
+    const response = await fetch(`${this.baseURL}/payslips/${id}/pdf/`, { method: 'GET', headers })
+    if (!response.ok) throw new Error(response.status === 404 ? 'Payslip not found.' : 'Failed to download the payslip')
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${filename}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
   }
 
   async downloadStockTemplate(warehouseId: number | string): Promise<Blob> {

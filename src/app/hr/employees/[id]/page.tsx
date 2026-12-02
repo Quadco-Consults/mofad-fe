@@ -32,6 +32,7 @@ import apiClient, {
 import type { Employee } from '@/lib/apiClient'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { useCan } from '@/hooks/usePermissions'
+import WorkLocationFields, { WorkLocationValue, workLocationError, workLocationPayload } from '@/components/hr/WorkLocationFields'
 
 const STATUS_BADGES: Record<string, string> = {
   active: 'bg-green-100 text-green-800',
@@ -74,6 +75,8 @@ export default function EmployeeDetailPage() {
 
   const [tab, setTab] = useState<Tab>('profile')
   const [isEditing, setIsEditing] = useState(false)
+  const [location, setLocation] = useState<WorkLocationValue>({ work_location: 'head_office', lubebay: '', carwash: '' })
+  const [locationError, setLocationError] = useState<string | undefined>()
   const [editForm, setEditForm] = useState<Record<string, any>>({})
   const [showTerminate, setShowTerminate] = useState(false)
   const [terminateForm, setTerminateForm] = useState({
@@ -150,12 +153,23 @@ export default function EmployeeDetailPage() {
       bank_account_name: employee.bank_account_name ?? '',
       notes: employee.notes ?? '',
     })
+    setLocation({
+      work_location: (employee.work_location ?? 'head_office') as WorkLocationValue['work_location'],
+      lubebay: employee.lubebay ? String(employee.lubebay) : '',
+      carwash: employee.carwash ? String(employee.carwash) : '',
+    })
+    setLocationError(undefined)
     setIsEditing(true)
   }
 
   const saveEdits = () => {
     // An empty date input must go back as null, not "", or the API rejects it.
-    const payload = { ...editForm }
+    const problem = workLocationError(location)
+    if (problem) {
+      setLocationError(problem)
+      return
+    }
+    const payload: Record<string, any> = { ...editForm, ...workLocationPayload(location) }
     if (!payload.confirmation_date) payload.confirmation_date = null
     updateMutation.mutate(payload)
   }
@@ -276,6 +290,15 @@ export default function EmployeeDetailPage() {
                       className={inputClass}
                     />
                   </div>
+                  <WorkLocationFields
+                    value={location}
+                    onChange={(next) => {
+                      setLocation(next)
+                      setLocationError(undefined)
+                    }}
+                    error={locationError}
+                    inputClass={inputClass}
+                  />
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Employment Type
@@ -477,6 +500,17 @@ export default function EmployeeDetailPage() {
                   <h2 className="font-semibold text-gray-900 mb-3">Employment</h2>
                   <div className="divide-y divide-gray-100">
                     <DetailRow icon={Building2} label="Department" value={employee.department} />
+                    <DetailRow
+                      icon={Building2}
+                      label="Work Location"
+                      value={
+                        employee.work_location === 'lubebay'
+                          ? `Lube bay - ${employee.lubebay_name ?? ''}`
+                          : employee.work_location === 'carwash'
+                            ? `Car wash - ${employee.carwash_name ?? ''}`
+                            : 'Head office'
+                      }
+                    />
                     <DetailRow
                       icon={Briefcase}
                       label="Employment Type"

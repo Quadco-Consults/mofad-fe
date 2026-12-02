@@ -1363,11 +1363,15 @@ function IncomeStatementReport() {
             <div>
               <h3 className="font-bold text-orange-700 mb-1">OPERATING EXPENSES</h3>
               <Row label="Salaries" value={data.operating_expenses?.salaries} />
-              <Row label="Rent" value={data.operating_expenses?.rent} />
+              <Row label="Rent & service charge" value={data.operating_expenses?.rent} />
               <Row label="Utilities" value={data.operating_expenses?.utilities} />
               <Row label="Marketing" value={data.operating_expenses?.marketing} />
               <Row label="Other" value={data.operating_expenses?.other} />
               <Row label="Lube bay expenses" value={data.operating_expenses?.lubebay} />
+              <Row label="Car wash expenses" value={data.operating_expenses?.car_wash ?? 0} />
+              <Row label="Fleet fuel" value={data.operating_expenses?.fleet_fuel ?? 0} />
+              <Row label="Trip expenses" value={data.operating_expenses?.fleet_trips ?? 0} />
+              <Row label="Maintenance" value={data.operating_expenses?.maintenance ?? 0} />
               <Row label="Total operating expenses" value={data.operating_expenses?.total} bold />
             </div>
             <div>

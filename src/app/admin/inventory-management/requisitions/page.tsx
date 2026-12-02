@@ -21,6 +21,7 @@ import {
 
 import { AppLayout } from '@/components/layout/AppLayout'
 import { useCan } from '@/hooks/usePermissions'
+import { useAuthStore } from '@/store/authStore'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Pagination } from '@/components/ui/Pagination'
@@ -58,6 +59,10 @@ const CREATE_PATH = '/admin/inventory-management/requisitions/create'
 
 export default function RequisitionsPage() {
   const can = useCan()
+  // Every staff member raises and manages their own requisitions; deciding them needs permission.
+  const me = useAuthStore((state) => state.user)
+  const mine = (req: any) => !!me && req?.requested_by === me.id
+  const canEdit = (req: any) => mine(req) || can('assets.change_requisition')
   const router = useRouter()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
@@ -124,7 +129,7 @@ export default function RequisitionsPage() {
             <h1 className="text-2xl font-bold text-gray-900">Item Requisitions</h1>
             <p className="text-gray-600">Staff requests for assets and consumables, with approval and stock issue</p>
           </div>
-          {can('assets.add_requisition') && (
+          {(
             <Button className="bg-red-600 hover:bg-red-700" onClick={() => router.push(CREATE_PATH)}>
               <Plus className="h-4 w-4 mr-2" />
               New Requisition
@@ -161,7 +166,7 @@ export default function RequisitionsPage() {
             tone="text-red-600"
           />
           <KpiCard
-            label="Open Value"
+            label="Total Value"
             value={summary?.total_value}
             format="currency"
             icon={Package}
@@ -216,7 +221,7 @@ export default function RequisitionsPage() {
               emptyTitle="No requisitions found"
               emptyText={filtered ? 'Try adjusting your search or filters.' : 'Raise the first requisition.'}
               action={
-                !filtered && can('assets.add_requisition') && (
+                !filtered && (
                   <Button onClick={() => router.push(CREATE_PATH)}>
                     <Plus className="h-4 w-4 mr-2" />
                     New Requisition
@@ -296,7 +301,7 @@ export default function RequisitionsPage() {
                             >
                               <Eye className="h-4 w-4" />
                             </button>
-                            {req.status === 'draft' && can('assets.change_requisition') && (
+                            {req.status === 'draft' && canEdit(req) && (
                               <button
                                 onClick={() => router.push(`${CREATE_PATH}?id=${req.id}`)}
                                 className="p-2 text-gray-500 hover:text-green-600 hover:bg-gray-100 rounded"
@@ -305,7 +310,7 @@ export default function RequisitionsPage() {
                                 <Edit className="h-4 w-4" />
                               </button>
                             )}
-                            {(req.status === 'draft' || req.status === 'cancelled') && can('assets.delete_requisition') && (
+                            {(req.status === 'draft' || req.status === 'cancelled') && (mine(req) || can('assets.delete_requisition')) && (
                               <button
                                 onClick={() => setDeleting(req)}
                                 className="p-2 text-gray-500 hover:text-red-600 hover:bg-gray-100 rounded"
@@ -381,6 +386,10 @@ function RequisitionDialog({
   onEdit: (id: number) => void
 }) {
   const can = useCan()
+  // Every staff member raises and manages their own requisitions; deciding them needs permission.
+  const me = useAuthStore((state) => state.user)
+  const mine = (req: any) => !!me && req?.requested_by === me.id
+  const canEdit = (req: any) => mine(req) || can('assets.change_requisition')
   const { addToast } = useToast()
   const [notes, setNotes] = useState('')
   const [confirmFulfil, setConfirmFulfil] = useState(false)
@@ -542,7 +551,7 @@ function RequisitionDialog({
               )}
 
               <div className="flex flex-wrap justify-end gap-2">
-                {req.status === 'draft' && can('assets.change_requisition') && (
+                {req.status === 'draft' && canEdit(req) && (
                   <>
                     <Button variant="outline" onClick={() => onEdit(req.id)} disabled={busy}>
                       <Edit className="h-4 w-4 mr-2" /> Edit
@@ -555,11 +564,14 @@ function RequisitionDialog({
                     </Button>
                   </>
                 )}
-                {req.status === 'submitted' && can('assets.change_requisition') && (
+                {req.status === 'submitted' && canEdit(req) && (
+                  <Button variant="outline" onClick={() => run('cancel')} disabled={busy}>
+                    Cancel request
+                  </Button>
+                )}
+                {/* Someone other than the requester decides it. */}
+                {req.status === 'submitted' && can('assets.approve_requisition') && !mine(req) && (
                   <>
-                    <Button variant="outline" onClick={() => run('cancel')} disabled={busy}>
-                      Cancel request
-                    </Button>
                     <Button variant="destructive" onClick={() => run('reject')} disabled={busy}>
                       Reject
                     </Button>
@@ -568,7 +580,7 @@ function RequisitionDialog({
                     </Button>
                   </>
                 )}
-                {req.status === 'approved' && can('assets.change_requisition') && (
+                {req.status === 'approved' && can('assets.fulfil_requisition') && (
                   <Button
                     className="bg-emerald-600 hover:bg-emerald-700"
                     onClick={() => setConfirmFulfil(true)}

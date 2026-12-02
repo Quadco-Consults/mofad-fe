@@ -131,7 +131,7 @@ export default function PayrollPage() {
             },
             {
               label: 'Awaiting Approval',
-              value: String((stats?.draft ?? 0) + (stats?.pending_approval ?? 0)),
+              value: String(stats?.pending_approval ?? 0),
               icon: Clock,
               color: 'text-amber-600',
             },
@@ -143,7 +143,7 @@ export default function PayrollPage() {
             },
             {
               label: 'Total Net Paid',
-              value: <StatValue value={Number(stats?.total_net ?? 0)} />,
+              value: <StatValue value={Number(stats?.paid_net ?? 0)} />,
               hint: true,
               icon: DollarSign,
               color: 'text-blue-600',

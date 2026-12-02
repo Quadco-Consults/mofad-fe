@@ -186,6 +186,20 @@ const navigationSections: NavSection[] = [
         // Everyone may write memos; without orders.view_memo they see only their own.
       },
       {
+        label: 'My Payslips',
+        href: '/my-payslips',
+        icon: Receipt,
+        color: 'from-gray-500 to-gray-600',
+        // Every staff member sees their own payslips.
+      },
+      {
+        label: 'Requisitions',
+        href: '/admin/inventory-management/requisitions',
+        icon: ClipboardPenLine,
+        color: 'from-gray-500 to-gray-600',
+        // Every staff member raises requisitions and sees their own.
+      },
+      {
         // Company-wide figures: the "View reports and company dashboards" permission.
         label: 'Reports',
         permissions: ['core.view_reports'],
