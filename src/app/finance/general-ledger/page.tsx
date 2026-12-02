@@ -36,6 +36,8 @@ import apiClient from '@/lib/apiClient'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { useCan } from '@/hooks/usePermissions'
+import { usePrompt } from '@/components/ui/ConfirmProvider'
+import { booksApi } from '@/lib/api/books'
 import { financeApi, listResults, listCount, listPages, PERIOD_OPTIONS } from '@/lib/api/finance'
 
 // ---------------------------------------------------------------------------
@@ -572,6 +574,7 @@ function JournalTab() {
   const [expanded, setExpanded] = useState<number | null>(null)
   const [toPost, setToPost] = useState<JournalListRow | null>(null)
   const [toDelete, setToDelete] = useState<JournalListRow | null>(null)
+  const askFor = usePrompt()
   const pageSize = 20
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -619,6 +622,26 @@ function JournalTab() {
       setToDelete(null)
     },
   })
+
+  // Posted entries are never edited or deleted; they are reversed with an opposite entry.
+  const reverseMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => booksApi.reverseEntry(id, reason),
+    onSuccess: () => {
+      invalidate()
+      addToast({ type: 'success', title: 'Reversed', message: 'A reversing entry was posted.' })
+    },
+    onError: (err: any) => addToast({ type: 'error', title: 'Could not reverse', message: err?.message || 'Please try again.' }),
+  })
+  const askReverse = async (entry: JournalListRow) => {
+    const reason = await askFor({
+      title: 'Reverse journal entry',
+      message: `Post an opposite entry that cancels ${(entry as any).entry_number}? The original stays on record.`,
+      placeholder: 'Reason',
+      required: true,
+      confirmText: 'Reverse',
+    })
+    if (reason) reverseMutation.mutate({ id: entry.id, reason })
+  }
 
   const apply = (setter: (v: string) => void) => (v: string) => {
     setter(v)
@@ -730,6 +753,11 @@ function JournalTab() {
                                 </Button>
                                 )}
                               </>
+                            )}
+                            {e.status === 'posted' && can('accounts.post_journalentry') && (
+                              <Button size="sm" variant="outline" onClick={() => askReverse(e)} disabled={reverseMutation.isPending}>
+                                Reverse
+                              </Button>
                             )}
                           </div>
                         </td>

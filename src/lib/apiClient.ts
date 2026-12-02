@@ -3633,6 +3633,22 @@ class ApiClient {
     return this.get('/payslips/mine/')
   }
 
+  /** Download a PDF from the API (with the user's sign-in) and save it. */
+  async downloadPdf(path: string, filename: string): Promise<void> {
+    const headers: Record<string, string> = {}
+    if (this.authToken) headers['Authorization'] = `Bearer ${this.authToken}`
+    const response = await fetch(`${this.baseURL}${path}`, { method: 'GET', headers })
+    if (!response.ok) throw new Error(response.status === 404 ? 'Not found.' : 'Failed to download the PDF')
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${filename}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+  }
+
   /** Download a payslip PDF (the owner's own, or any for HR). */
   async openPayslipPdf(id: number | string, filename = 'payslip'): Promise<void> {
     const headers: Record<string, string> = {}

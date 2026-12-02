@@ -25,6 +25,7 @@ import {
   Calculator,
   BookOpen,
   Receipt,
+  Landmark,
   CreditCard,
   Sparkles,
   Activity,
@@ -228,6 +229,10 @@ const navigationSections: NavSection[] = [
         children: [
           { label: 'Financial Dashboard', href: '/finance', icon: Calculator, permissions: ['core.view_finance'] },
           { label: 'General Ledger', href: '/finance/general-ledger', icon: BookOpen, permissions: ['core.view_finance'] },
+          { label: 'Financial Statements', href: '/finance/statements', icon: FileText, permissions: ['accounts.view_account'] },
+          { label: 'Customer Invoices', href: '/finance/invoices', icon: Receipt, permissions: ['accounts.view_invoice'] },
+          { label: 'Customer Statements', href: '/finance/customer-statement', icon: FileText, permissions: ['accounts.view_invoice'] },
+          { label: 'Books & Bank Accounts', href: '/finance/books', icon: Landmark, permissions: ['accounts.view_financesettings', 'accounts.view_bankaccount'] },
           { label: 'Accounts Receivable', href: '/finance/receivables', icon: Receipt, permissions: ['core.view_finance'] },
           { label: 'Accounts Payable', href: '/finance/payables', icon: CreditCard, permissions: ['core.view_finance'] },
           { label: 'Cash Flow Analysis', href: '/finance/cash-flow', icon: TrendingUp, permissions: ['core.view_finance'] },
