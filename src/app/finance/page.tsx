@@ -254,7 +254,8 @@ export default function FinancePage() {
             error={plError}
           />
           <MetricCard
-            title="Expenses"
+            // Cost of sales (stock cost of products sold) plus operating expenses.
+            title="Costs & Expenses"
             value={curExpenses}
             change={curExpenses != null && prevExpenses != null ? pctChange(curExpenses, prevExpenses) : null}
             higherIsBetter={false}

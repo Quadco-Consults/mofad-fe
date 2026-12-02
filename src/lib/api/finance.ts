@@ -67,7 +67,7 @@ export function listPages(data: any, pageSize: number): number {
 export interface ProfitLoss {
   period: { start: string; end: string }
   /** Sales only - customer payments are cash collection (see the cash-flow report), not revenue. */
-  revenue: { substore_sales: number; lubebay_services: number; total: number }
+  revenue: { substore_sales: number; lubebay_services: number; total: number; direct_sales?: number; lubebay_products?: number; car_wash?: number }
   cost_of_goods_sold: number
   gross_profit: number
   operating_expenses: {

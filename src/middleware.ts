@@ -8,6 +8,10 @@ const PUBLIC_ROUTES = [
   '/auth/register',
   '/auth/forgot-password',
   '/auth/reset-password',
+  // Reached before the user holds a session: a forced first-login password change and the
+  // MFA code step both happen between "password accepted" and "signed in".
+  '/auth/change-password',
+  '/auth/mfa-verify',
   '/landing',
   '/home',
   '/about',

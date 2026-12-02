@@ -216,13 +216,13 @@ function MonthlyPLPage() {
                       label: 'Direct Sales',
                       value: revenue?.direct_sales ?? 0,
                       icon: <ShoppingCart className="h-4 w-4 text-blue-500" />,
-                      sub: `${summary?.direct_sales_count ?? 0} orders`,
+                      sub: `${summary?.direct_sales_count ?? 0} customer PRFs`,
                     },
                     {
                       label: 'Lubebay Products',
                       value: revenue?.lubebay_products ?? 0,
                       icon: <Wrench className="h-4 w-4 text-orange-500" />,
-                      sub: 'Lubricant sales',
+                      sub: 'Lubricants & filters',
                     },
                     {
                       label: 'Lubebay Services',
@@ -234,7 +234,7 @@ function MonthlyPLPage() {
                       label: 'Car Wash',
                       value: revenue?.car_wash ?? 0,
                       icon: <Car className="h-4 w-4 text-cyan-500" />,
-                      sub: 'Car wash revenue',
+                      sub: `${(summary as any)?.car_wash_transaction_count ?? 0} transactions`,
                     },
                   ].map((item) => (
                     <div key={item.label} className="px-6 py-4 flex items-center gap-4">
@@ -310,6 +310,11 @@ function MonthlyPLPage() {
                       value: expenses?.lubebay ?? 0,
                       icon: <AlertCircle className="h-4 w-4 text-orange-500" />,
                     },
+                    {
+                      label: 'Car Wash Expenses',
+                      value: (expenses as any)?.car_wash ?? 0,
+                      icon: <Car className="h-4 w-4 text-cyan-500" />,
+                    },
                   ].map((item) => (
                     <div key={item.label} className="px-6 py-3 flex items-center gap-4">
                       <div className="p-2 bg-gray-50 rounded-lg">{item.icon}</div>
@@ -332,6 +337,46 @@ function MonthlyPLPage() {
               </div>
             </div>
 
+            {/* Sales and profit by business division */}
+            {Array.isArray((data as any)?.divisions) && (
+              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                <div className="px-6 py-4 border-b border-gray-200">
+                  <h2 className="text-lg font-semibold text-gray-900">Sales by Division — {data?.month}</h2>
+                  <p className="text-xs text-gray-500">Cost of sales is the stock cost of products sold; services carry none.</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50 text-gray-600">
+                      <tr>
+                        <th className="px-4 py-3 text-left font-semibold">Division</th>
+                        <th className="px-4 py-3 text-right font-semibold">Transactions</th>
+                        <th className="px-4 py-3 text-right font-semibold">Sales</th>
+                        <th className="px-4 py-3 text-right font-semibold">Cost of Sales</th>
+                        <th className="px-4 py-3 text-right font-semibold">Gross Profit</th>
+                        <th className="px-4 py-3 text-right font-semibold">Division Expenses</th>
+                        <th className="px-4 py-3 text-right font-semibold">Contribution</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(data as any).divisions.map((d: any) => (
+                        <tr key={d.key}>
+                          <td className="px-4 py-3 font-medium text-gray-900">{d.label}</td>
+                          <td className="px-4 py-3 text-right">{d.transactions}</td>
+                          <td className="px-4 py-3 text-right">{formatCurrency(d.revenue)}</td>
+                          <td className="px-4 py-3 text-right text-gray-600">{formatCurrency(d.cost_of_sales)}</td>
+                          <td className="px-4 py-3 text-right font-semibold">{formatCurrency(d.gross_profit)}</td>
+                          <td className="px-4 py-3 text-right text-gray-600">{formatCurrency(d.direct_expenses)}</td>
+                          <td className={`px-4 py-3 text-right font-semibold ${d.contribution >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                            {formatCurrency(d.contribution)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             {/* P&L Summary Table */}
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-200">
@@ -341,6 +386,14 @@ function MonthlyPLPage() {
                 <div className="px-6 py-3 flex justify-between items-center bg-green-50">
                   <span className="font-medium text-gray-700">Total Revenue</span>
                   <span className="font-bold text-green-700 text-lg">{formatCurrency(revenue?.total ?? 0)}</span>
+                </div>
+                <div className="px-6 py-3 flex justify-between items-center">
+                  <span className="font-medium text-gray-700">Cost of Sales</span>
+                  <span className="font-semibold text-gray-700">({formatCurrency((summary as any)?.cost_of_sales ?? 0)})</span>
+                </div>
+                <div className="px-6 py-3 flex justify-between items-center bg-gray-50">
+                  <span className="font-medium text-gray-900">Gross Profit</span>
+                  <span className="font-bold text-gray-900 text-lg">{formatCurrency((summary as any)?.gross_profit ?? 0)}</span>
                 </div>
                 <div className="px-6 py-3 flex justify-between items-center bg-red-50">
                   <span className="font-medium text-gray-700">Total Expenses</span>

@@ -668,7 +668,7 @@ class ApiClient {
 
         // User is authenticated but doesn't have permission
         throw {
-          message: errorData.detail || errorData.message || 'You do not have permission to access this resource.',
+          message: errorData.detail || errorData.error || errorData.message || 'You do not have permission to access this resource.',
           status: 403,
           errors: errorData.errors || {}
         } as ApiError
@@ -678,7 +678,7 @@ class ApiClient {
         const errorData = await response.json().catch(() => ({}))
 
         throw {
-          message: errorData.detail || errorData.message || 'An error occurred',
+          message: errorData.detail || errorData.error || errorData.message || 'An error occurred',
           status: response.status,
           errors: errorData.errors || {}
         } as ApiError
@@ -1477,6 +1477,12 @@ class ApiClient {
 
   async getUserById(id: number | string): Promise<any> {
     return this.request(`/auth/users/${id}/`)
+  }
+
+  /** Active users who hold a permission (e.g. 'orders.approve_pro'), for reviewer/approver pickers. */
+  async getPermissionHolders(permission: string): Promise<{ id: number; full_name: string; email: string }[]> {
+    const response: any = await this.get('/auth/users/holders/', { permission })
+    return Array.isArray(response) ? response : (response?.results || response?.data || [])
   }
 
   async createUser(userData: {

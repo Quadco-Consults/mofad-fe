@@ -416,20 +416,20 @@ function SalesReportsPage() {
           </div>
         </div>
 
-        {/* Sales by Substore */}
+        {/* Sales by Outlet */}
         <div className="mofad-card">
-          <h3 className="text-lg font-semibold text-gray-900 mb-6">Sales by Substore</h3>
+          <h3 className="text-lg font-semibold text-gray-900 mb-6">Sales by Outlet</h3>
           {substoreBreakdown.length === 0 ? (
             <div className="text-center py-8 text-gray-500">
               <Package className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-              <p>No substore data available for this period</p>
+              <p>No outlet sales for this period</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-gray-200">
-                    <th className="text-left py-3 px-4 font-medium text-gray-700">Substore</th>
+                    <th className="text-left py-3 px-4 font-medium text-gray-700">Outlet</th>
                     <th className="text-left py-3 px-4 font-medium text-gray-700">Total Sales</th>
                     <th className="text-left py-3 px-4 font-medium text-gray-700">Transactions</th>
                     <th className="text-left py-3 px-4 font-medium text-gray-700">% of Total</th>

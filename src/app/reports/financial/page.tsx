@@ -191,6 +191,7 @@ function FinancialReportsPage() {
                         <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">STATION</th>
                         <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">LUBEBAY</th>
                         <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">DIRECT SALES</th>
+                        <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700">CAR WASH</th>
                         <th className="px-4 py-3 text-right text-sm font-semibold text-gray-700 bg-gray-100">TOTAL</th>
                       </tr>
                     </thead>
@@ -201,6 +202,7 @@ function FinancialReportsPage() {
                           <td className="px-4 py-3 text-sm text-right text-gray-900">{formatCurrency(location.station_margin)}</td>
                           <td className="px-4 py-3 text-sm text-right text-gray-900">{formatCurrency(location.lubebay_margin)}</td>
                           <td className="px-4 py-3 text-sm text-right text-gray-900">{formatCurrency(location.direct_sales_margin)}</td>
+                          <td className="px-4 py-3 text-sm text-right text-gray-900">{formatCurrency(location.car_wash_margin || 0)}</td>
                           <td className="px-4 py-3 text-sm text-right font-bold text-gray-900 bg-gray-50">{formatCurrency(location.total_margin)}</td>
                         </tr>
                       ))}
@@ -209,6 +211,7 @@ function FinancialReportsPage() {
                         <td className="px-4 py-3 text-sm text-right text-gray-900">{formatCurrency((dashboardData as any).gross_margin_totals?.station || 0)}</td>
                         <td className="px-4 py-3 text-sm text-right text-gray-900">{formatCurrency((dashboardData as any).gross_margin_totals?.lubebay || 0)}</td>
                         <td className="px-4 py-3 text-sm text-right text-gray-900">{formatCurrency((dashboardData as any).gross_margin_totals?.direct_sales || 0)}</td>
+                        <td className="px-4 py-3 text-sm text-right text-gray-900">{formatCurrency((dashboardData as any).gross_margin_totals?.car_wash || 0)}</td>
                         <td className="px-4 py-3 text-sm text-right text-green-600 bg-green-50">{formatCurrency((dashboardData as any).gross_margin_for_month || 0)}</td>
                       </tr>
                     </tbody>

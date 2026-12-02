@@ -145,7 +145,8 @@ export default function PRFPaymentGoodsIssue({ prf }: PRFPaymentGoodsIssueProps)
     confirmed: prf.payment_confirmed,
     total_required: prf.estimated_total,
     total_paid: prf.total_lodged || 0,
-    outstanding: prf.outstanding_balance || prf.estimated_total,
+    // ?? not ||: a fully paid PRF has 0 outstanding, which || would replace with the order total.
+    outstanding: prf.outstanding_balance ?? prf.estimated_total,
     percentage_paid: ((prf.total_lodged || 0) / prf.estimated_total) * 100,
   }
 

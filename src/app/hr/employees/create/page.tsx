@@ -92,7 +92,7 @@ export default function CreateEmployeePage() {
 
   // Users who do not already have an employee profile. The link is a OneToOne,
   // so offering an already-linked user would only produce a server error.
-  const { data: usersData, isLoading: loadingUsers } = useQuery({
+  const { data: usersData, isLoading: loadingUsers, isError: usersError } = useQuery({
     queryKey: ['users', 'all'],
     queryFn: () => apiClient.get('/users/', { size: 500 }),
   })
@@ -211,7 +211,15 @@ export default function CreateEmployeePage() {
           </div>
         </div>
 
-        {!loadingUsers && availableUsers.length === 0 && (
+        {usersError && (
+          <div className="flex items-start gap-3 p-4 rounded-lg border border-red-200 bg-red-50">
+            <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <p className="text-sm text-red-800">
+              Couldn't load user accounts. Your role needs permission to view users - ask an administrator.
+            </p>
+          </div>
+        )}
+        {!loadingUsers && !usersError && availableUsers.length === 0 && (
           <div className="flex items-start gap-3 p-4 rounded-lg border border-amber-200 bg-amber-50">
             <AlertCircle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
             <div>

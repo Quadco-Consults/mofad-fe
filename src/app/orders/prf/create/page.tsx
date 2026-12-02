@@ -272,13 +272,16 @@ export default function CreateCustomerOrderPage() {
     price_schemes: item.product_price_schemes || [],
   }))
 
-  // Fetch users for reviewer and approver selection
-  const { data: usersData } = useQuery({
-    queryKey: ['users-for-prf'],
-    queryFn: () => apiClient.getUsers({ is_active: true, page_size: 1000 }),
+  // Reviewer and approver choices: only people whose role allows each step. (The full user
+  // list needs the view-users permission, which a sales rep doesn't have.)
+  const { data: reviewerOptions = [] } = useQuery({
+    queryKey: ['permission-holders', 'orders.review_prf'],
+    queryFn: () => apiClient.getPermissionHolders('orders.review_prf'),
   })
-
-  const users = usersData?.results || (Array.isArray(usersData) ? usersData : [])
+  const { data: approverOptions = [] } = useQuery({
+    queryKey: ['permission-holders', 'orders.approve_prf'],
+    queryFn: () => apiClient.getPermissionHolders('orders.approve_prf'),
+  })
 
   // Fetch warehouses
   const { data: warehousesData } = useQuery({
@@ -314,7 +317,6 @@ export default function CreateCustomerOrderPage() {
 
   // Debug logging
   console.log('Warehouses data:', { warehousesData, warehouses, count: warehouses?.length })
-  console.log('Users data:', { usersData, users, count: users?.length })
   console.log('Current user:', currentUser)
 
   // No client-side filtering needed - API handles search
@@ -382,6 +384,8 @@ export default function CreateCustomerOrderPage() {
         estimated_total: data.items.reduce((sum, item) => sum + item.total, 0),
         client_type: data.client_type,
         client_id: parseInt(data.customer_id) || undefined,
+        // The warehouse the goods are issued from (without it the storekeeper can't issue them).
+        delivery_location: parseInt(warehouseForOrder) || undefined,
         reviewer: data.reviewer || undefined,
         approver: data.approver || undefined,
         items: data.items.map(item => ({
@@ -1283,7 +1287,7 @@ export default function CreateCustomerOrderPage() {
                               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                             >
                               <option value="">Select Reviewer</option>
-                              {users.map((user: any) => (
+                              {reviewerOptions.map((user: any) => (
                                 <option key={user.id} value={user.id}>
                                   {user.full_name || user.email}
                                 </option>
@@ -1300,7 +1304,7 @@ export default function CreateCustomerOrderPage() {
                               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                             >
                               <option value="">Select Approver</option>
-                              {users.map((user: any) => (
+                              {approverOptions.map((user: any) => (
                                 <option key={user.id} value={user.id}>
                                   {user.full_name || user.email}
                                 </option>

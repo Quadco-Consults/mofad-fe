@@ -173,6 +173,8 @@ function LubebayLodgementsPage() {
         ...data,
         lodgement_type: 'lubebay' as const,
         expected_amount: selectedSummary?.total_amount || 0,
+        // Link the day's sales so approving the lodgement marks them lodged.
+        lubebay_transaction_ids: selectedSummary?.transactions || [],
       }
       return apiClient.createLodgement(payload)
     },

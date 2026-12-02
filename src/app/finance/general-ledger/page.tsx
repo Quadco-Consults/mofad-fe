@@ -1350,8 +1350,10 @@ function IncomeStatementReport() {
             )}
             <div>
               <h3 className="font-bold text-blue-700 mb-1">REVENUE</h3>
-              <Row label="Sales orders (direct sales)" value={data.revenue?.substore_sales} />
-              <Row label="Lubebay services" value={data.revenue?.lubebay_services} />
+              <Row label="Direct sales (customer PRFs)" value={data.revenue?.direct_sales ?? data.revenue?.substore_sales} />
+              <Row label="Lube bay lubricants & filters" value={data.revenue?.lubebay_products ?? 0} />
+              <Row label="Lube bay services" value={data.revenue?.lubebay_services} />
+              <Row label="Car wash" value={data.revenue?.car_wash ?? 0} />
               <Row label="Total revenue" value={data.revenue?.total} bold />
             </div>
             <div>

@@ -141,13 +141,15 @@ function CreatePROPageContent() {
 
   const warehouses = (Array.isArray(warehousesData) ? warehousesData : (warehousesData as any)?.results) || []
 
-  // Fetch users for reviewer and approver selection
-  const { data: usersData } = useQuery({
-    queryKey: ['users-for-pro'],
-    queryFn: () => apiClient.getUsers({ is_active: true }),
+  // Reviewer and approver choices: only people whose role allows each step.
+  const { data: reviewerOptions = [] } = useQuery({
+    queryKey: ['permission-holders', 'orders.review_pro'],
+    queryFn: () => apiClient.getPermissionHolders('orders.review_pro'),
   })
-
-  const users = usersData?.results || (Array.isArray(usersData) ? usersData : [])
+  const { data: approverOptions = [] } = useQuery({
+    queryKey: ['permission-holders', 'orders.approve_pro'],
+    queryFn: () => apiClient.getPermissionHolders('orders.approve_pro'),
+  })
 
   // Debounce supplier search so we don't hit the API on every keystroke
   const [debouncedSupplierSearch, setDebouncedSupplierSearch] = useState('')
@@ -688,7 +690,7 @@ function CreatePROPageContent() {
                               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                             >
                               <option value="">Select Reviewer</option>
-                              {users.map((user: any) => (
+                              {reviewerOptions.map((user: any) => (
                                 <option key={user.id} value={user.id}>
                                   {user.full_name || user.email}
                                 </option>
@@ -705,7 +707,7 @@ function CreatePROPageContent() {
                               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
                             >
                               <option value="">Select Approver</option>
-                              {users.map((user: any) => (
+                              {approverOptions.map((user: any) => (
                                 <option key={user.id} value={user.id}>
                                   {user.full_name || user.email}
                                 </option>

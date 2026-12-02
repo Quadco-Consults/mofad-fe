@@ -349,8 +349,10 @@ function buildProfitLoss(d: any): BuiltReport {
   const revenue = d.revenue || {}
   const opex = d.operating_expenses || {}
   const statement = [
-    { line: 'Sales orders (direct sales)', amount: revenue.substore_sales },
+    { line: 'Direct sales (customer PRFs)', amount: revenue.direct_sales ?? revenue.substore_sales },
+    { line: 'Lube bay lubricants & filters', amount: revenue.lubebay_products },
     { line: 'Lube bay services', amount: revenue.lubebay_services },
+    { line: 'Car wash', amount: revenue.car_wash },
     { line: 'Total revenue', amount: revenue.total },
     { line: 'Cost of goods sold', amount: d.cost_of_goods_sold },
     { line: 'Gross profit', amount: d.gross_profit },

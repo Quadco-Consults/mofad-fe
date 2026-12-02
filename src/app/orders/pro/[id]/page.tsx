@@ -220,6 +220,18 @@ export default function PRODetailPage() {
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [showAssignReviewerDialog, setShowAssignReviewerDialog] = useState(false)
   const [selectedReviewer, setSelectedReviewer] = useState<number | null>(null)
+  const [selectedApprover, setSelectedApprover] = useState<number | null>(null)
+  // Only people who can do each step are offered.
+  const { data: reviewerOptions = [] } = useQuery({
+    queryKey: ['permission-holders', 'orders.review_pro'],
+    queryFn: () => apiClient.getPermissionHolders('orders.review_pro'),
+    enabled: showAssignReviewerDialog,
+  })
+  const { data: approverOptions = [] } = useQuery({
+    queryKey: ['permission-holders', 'orders.approve_pro'],
+    queryFn: () => apiClient.getPermissionHolders('orders.approve_pro'),
+    enabled: showAssignReviewerDialog,
+  })
   const [activeTab, setActiveTab] = useState<'details' | 'pdf'>('details')
   const [rejectionReason, setRejectionReason] = useState('')
 
@@ -276,10 +288,11 @@ export default function PRODetailPage() {
 
   // Assign reviewer mutation
   const assignReviewerMutation = useMutation({
-    mutationFn: (reviewerId: number) => apiClient.updatePro(proId, { reviewer: reviewerId }),
+    mutationFn: ({ reviewer, approver }: { reviewer: number; approver: number }) =>
+      apiClient.updatePro(proId, { reviewer, approver }),
     onSuccess: () => {
       addToast({
-        title: 'Reviewer assigned successfully',
+        title: 'Reviewer and approver assigned',
         type: 'success'
       })
       queryClient.invalidateQueries({ queryKey: ['pro-detail', proId] })
@@ -287,10 +300,11 @@ export default function PRODetailPage() {
       refetch()
       setShowAssignReviewerDialog(false)
       setSelectedReviewer(null)
+      setSelectedApprover(null)
     },
     onError: (error: any) => {
       addToast({
-        title: `Failed to assign reviewer: ${error.message || 'An error occurred'}`,
+        title: `Failed to assign reviewer and approver: ${error.message || 'An error occurred'}`,
         type: 'error'
       })
     }
@@ -738,17 +752,23 @@ export default function PRODetailPage() {
             {/* Workflow Actions */}
             {pro.status === 'draft' && (
               <>
-                {!pro.reviewer && (
+                {(!pro.reviewer || !pro.approver) && (
                   <div className="flex items-center gap-2 px-4 py-2 bg-yellow-50 border border-yellow-200 rounded-md">
                     <AlertTriangle className="w-4 h-4 text-yellow-600" />
-                    <span className="text-sm text-yellow-700">No reviewer assigned.</span>
+                    <span className="text-sm text-yellow-700">
+                      {!pro.reviewer ? 'No reviewer or approver assigned.' : 'No approver assigned.'}
+                    </span>
                     {can('orders.change_pro') && (
                     <Button
-                      onClick={() => setShowAssignReviewerDialog(true)}
+                      onClick={() => {
+                        setSelectedReviewer(pro.reviewer || null)
+                        setSelectedApprover(pro.approver || null)
+                        setShowAssignReviewerDialog(true)
+                      }}
                       variant="outline"
                       className="ml-auto text-xs"
                     >
-                      Assign Reviewer
+                      Assign Reviewer & Approver
                     </Button>
                     )}
                   </div>
@@ -757,7 +777,7 @@ export default function PRODetailPage() {
                 <Button
                   onClick={() => setShowSubmitDialog(true)}
                   className="bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2"
-                  disabled={submitMutation.isPending || !pro.reviewer}
+                  disabled={submitMutation.isPending || !pro.reviewer || !pro.approver}
                   title={!pro.reviewer ? 'Please assign a reviewer first' : ''}
                 >
                   {submitMutation.isPending ? (
@@ -789,6 +809,25 @@ export default function PRODetailPage() {
               </>
             )}
 
+            {pro.status === 'pending_review' && !pro.approver && (
+              <div className="flex items-center gap-2 px-4 py-2 bg-yellow-50 border border-yellow-200 rounded-md">
+                <AlertTriangle className="w-4 h-4 text-yellow-600" />
+                <span className="text-sm text-yellow-700">No approver assigned - it can't be forwarded yet.</span>
+                {can('orders.change_pro') && (
+                  <Button
+                    onClick={() => {
+                      setSelectedReviewer(pro.reviewer || null)
+                      setSelectedApprover(null)
+                      setShowAssignReviewerDialog(true)
+                    }}
+                    variant="outline"
+                    className="ml-auto text-xs"
+                  >
+                    Assign Approver
+                  </Button>
+                )}
+              </div>
+            )}
             {pro.status === 'pending_review' && currentUser && pro.reviewer === currentUser.id && can('orders.review_pro') && (
               <>
                 <Button
@@ -1558,19 +1597,35 @@ export default function PRODetailPage() {
             >
               <X className="h-5 w-5" />
             </button>
-            <h3 className="text-lg font-semibold mb-4 pr-8">Assign Reviewer</h3>
+            <h3 className="text-lg font-semibold mb-4 pr-8">Assign Reviewer & Approver</h3>
             <p className="text-sm text-gray-600 mb-4">
-              Select a user to review this PRO before it goes for approval.
+              The reviewer checks this PRO first; the approver gives final approval. Only people
+              whose role allows each step are listed.
             </p>
             <div className="mb-4">
               <label className="block text-sm font-medium mb-2">Reviewer</label>
               <select
                 className="w-full px-4 py-2 border border-gray-300 rounded-md"
                 value={selectedReviewer || ''}
-                onChange={(e) => setSelectedReviewer(parseInt(e.target.value))}
+                onChange={(e) => setSelectedReviewer(e.target.value ? parseInt(e.target.value) : null)}
               >
                 <option value="">Select a reviewer...</option>
-                {users.map((user: any) => (
+                {reviewerOptions.map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.full_name || user.email}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="mb-4">
+              <label className="block text-sm font-medium mb-2">Approver</label>
+              <select
+                className="w-full px-4 py-2 border border-gray-300 rounded-md"
+                value={selectedApprover || ''}
+                onChange={(e) => setSelectedApprover(e.target.value ? parseInt(e.target.value) : null)}
+              >
+                <option value="">Select an approver...</option>
+                {approverOptions.map((user) => (
                   <option key={user.id} value={user.id}>
                     {user.full_name || user.email}
                   </option>
@@ -1588,11 +1643,12 @@ export default function PRODetailPage() {
                 Cancel
               </Button>
               <Button
-                onClick={() => selectedReviewer && assignReviewerMutation.mutate(selectedReviewer)}
-                disabled={!selectedReviewer || assignReviewerMutation.isPending}
+                onClick={() => selectedReviewer && selectedApprover &&
+                  assignReviewerMutation.mutate({ reviewer: selectedReviewer, approver: selectedApprover })}
+                disabled={!selectedReviewer || !selectedApprover || assignReviewerMutation.isPending}
                 className="bg-blue-600 hover:bg-blue-700 text-white"
               >
-                {assignReviewerMutation.isPending ? 'Assigning...' : 'Assign Reviewer'}
+                {assignReviewerMutation.isPending ? 'Assigning...' : 'Assign'}
               </Button>
             </div>
           </div>

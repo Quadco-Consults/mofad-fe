@@ -115,6 +115,9 @@ export default function CreateMemoPage() {
     mutationFn: async ({ data, submit }: { data: MemoFormData; submit: boolean }) => {
       const created: any = await apiClient.post('/memos/', data)
       const memoId = created?.id || created?.data?.id
+      if (submit && !memoId) {
+        return { memoId, submit: false, submitError: 'the new memo could not be found to submit' }
+      }
       if (submit && memoId) {
         try {
           await apiClient.post(`/memos/${memoId}/submit/`)

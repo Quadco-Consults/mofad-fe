@@ -30,7 +30,8 @@ const asList = (data: any): any[] => (Array.isArray(data) ? data : data?.results
 
 /** Selling price at the bay: the product's LubeBay price scheme, else its retail price. */
 const bayPrice = (row: any): number => {
-  const scheme = (row.price_schemes || []).find((s: any) => s.is_active !== false && /lubebay$/i.test(s.name || ''))
+  // The bay inventory API sends them as product_price_schemes.
+  const scheme = (row.product_price_schemes || row.price_schemes || []).find((s: any) => s.is_active !== false && /lubebay$/i.test(s.name || ''))
   return Number(scheme?.price) || Number(row.product_retail_selling_price) || 0
 }
 
@@ -100,6 +101,9 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
   // A product line asking for more than the bay holds would be refused at confirmation
   const overStock = filled(products).some((line) => Number(line.quantity) > Number(stockFor(line.id)?.quantity_on_hand || 0))
   const nothingEntered = filled(services).length + filled(products).length === 0
+  // Prices come from the catalogue (service price; product's LubeBay or retail price) and can't be
+  // typed in. A line whose item has no price set blocks the sale until the price is set.
+  const unpriced = [...filled(services), ...filled(products)].some((line) => !(Number(line.unit_price) > 0))
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -134,6 +138,14 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
   if (!isOpen) return null
 
   const inputClass = 'w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-sm'
+  // Fixed-width fields on a line (quantity) - without w-full, so the item picker keeps its room.
+  const fieldClass = 'px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary text-sm shrink-0'
+  const priceCell = (price: string) => (
+    <div className={`w-32 shrink-0 px-2 py-2 text-sm text-right rounded-md border ${Number(price) > 0 ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-red-50 border-red-200 text-red-600'}`}
+      title="Price from the catalogue">
+      {Number(price) > 0 ? formatCurrency(Number(price)) : (price === '' ? '-' : 'No price set')}
+    </div>
+  )
 
   return createPortal(
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999] p-4">
@@ -171,10 +183,10 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
             <div className="space-y-2">
               {services.map((line, index) => (
                 <div key={index} className="flex gap-2 items-center">
-                  <select className={`${inputClass} flex-1`} value={line.id}
+                  <select className={`${inputClass} flex-1 min-w-0`} value={line.id}
                     onChange={(e) => {
                       const service = serviceOptions.find((s: any) => String(s.id) === e.target.value)
-                      update(setServices, index, { id: e.target.value, unit_price: service ? String(Number(service.base_price) || '') : '' })
+                      update(setServices, index, { id: e.target.value, unit_price: service ? String(Number(service.base_price) || 0) : '' })
                     }}>
                     <option value="">Select service</option>
                     {serviceOptions.map((service: any) => (
@@ -183,10 +195,9 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
                       </option>
                     ))}
                   </select>
-                  <input type="number" min="1" step="1" aria-label="Quantity" className={`${inputClass} w-20`} value={line.quantity}
+                  <input type="number" min="1" step="1" aria-label="Quantity" className={`${fieldClass} w-20`} value={line.quantity}
                     onChange={(e) => update(setServices, index, { quantity: e.target.value })} />
-                  <input type="number" min="0" step="0.01" aria-label="Price" placeholder="Price" className={`${inputClass} w-28`} value={line.unit_price}
-                    onChange={(e) => update(setServices, index, { unit_price: e.target.value })} />
+                  {priceCell(line.unit_price)}
                   <Button type="button" variant="ghost" size="sm" aria-label="Remove service"
                     onClick={() => setServices((l) => l.filter((_, i) => i !== index))}>
                     <Trash2 className="w-4 h-4 text-red-500" />
@@ -219,10 +230,10 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
                   return (
                     <div key={index}>
                       <div className="flex gap-2 items-center">
-                        <select className={`${inputClass} flex-1`} value={line.id}
+                        <select className={`${inputClass} flex-1 min-w-0`} value={line.id}
                           onChange={(e) => {
                             const row = stockFor(e.target.value)
-                            update(setProducts, index, { id: e.target.value, unit_price: row ? String(bayPrice(row) || '') : '' })
+                            update(setProducts, index, { id: e.target.value, unit_price: row ? String(bayPrice(row) || 0) : '' })
                           }}>
                           <option value="">Select product</option>
                           {stock.map((row: any) => (
@@ -231,16 +242,18 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
                             </option>
                           ))}
                         </select>
-                        <input type="number" min="1" step="1" aria-label="Quantity" className={`${inputClass} w-20 ${tooMany ? 'border-red-500' : ''}`} value={line.quantity}
+                        <input type="number" min="1" step="1" aria-label="Quantity" className={`${fieldClass} w-20 ${tooMany ? 'border-red-500' : ''}`} value={line.quantity}
                           onChange={(e) => update(setProducts, index, { quantity: e.target.value })} />
-                        <input type="number" min="0" step="0.01" aria-label="Price" placeholder="Price" className={`${inputClass} w-28`} value={line.unit_price}
-                          onChange={(e) => update(setProducts, index, { unit_price: e.target.value })} />
+                        {priceCell(line.unit_price)}
                         <Button type="button" variant="ghost" size="sm" aria-label="Remove product"
                           onClick={() => setProducts((l) => l.filter((_, i) => i !== index))}>
                           <Trash2 className="w-4 h-4 text-red-500" />
                         </Button>
                       </div>
                       {tooMany && <p className="text-xs text-red-600 mt-1">Only {held} in the bay's store</p>}
+                      {!!line.id && !(Number(line.unit_price) > 0) && (
+                        <p className="text-xs text-red-600 mt-1">This product has no LubeBay or retail price. Set it in Products before selling it.</p>
+                      )}
                     </div>
                   )
                 })}
@@ -279,7 +292,7 @@ export function RecordSaleModal({ isOpen, onClose, onSubmit, isLoading }: Record
 
           <div className="flex gap-3 pt-2">
             <Button type="button" variant="outline" onClick={close} className="flex-1">Cancel</Button>
-            <Button type="submit" className="flex-1 mofad-btn-primary" disabled={isLoading || nothingEntered || overStock || !lubebay}>
+            <Button type="submit" className="flex-1 mofad-btn-primary" disabled={isLoading || nothingEntered || overStock || unpriced || !lubebay}>
               {isLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
               Record sale
             </Button>
