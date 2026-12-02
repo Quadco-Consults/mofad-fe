@@ -1,1770 +1,514 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, Check, Loader2, Search, Trash2 } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import apiClient from '@/lib/apiClient'
-import {
-  ArrowLeft,
-  ArrowRight,
-  Save,
-  Plus,
-  X,
-  User,
-  Phone,
-  Mail,
-  MapPin,
-  Calendar,
-  Package,
-  DollarSign,
-  ShoppingCart,
-  CreditCard,
-  Search,
-  Star,
-  Building,
-  CheckCircle,
-  Clock,
-  AlertTriangle,
-  TrendingUp,
-  Shield,
-  Info,
-  Car,
-  Store,
-  Users,
-} from 'lucide-react'
-import { useConfirm } from '@/components/ui/ConfirmProvider'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { FormField, fieldClass } from '@/components/ui/FormField'
+import { Money, formatMoney } from '@/components/ui/Money'
 import { useToast } from '@/components/ui/Toast'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
+import apiClient from '@/lib/apiClient'
+import { useCan } from '@/hooks/usePermissions'
+import { cn } from '@/lib/utils'
 
-interface CustomerOrderFormData {
-  client_type: 'customer' | 'lubebay' | 'substore'
-  customer_id: string
-  customer_name: string
-  customer_contact: string
-  customer_email: string
-  delivery_address: string
-  payment_terms: string
-  delivery_date: string
-  order_notes: string
-  sales_rep: string
-  reviewer?: number
-  approver?: number
-  items: Array<{
-    id: string
-    product_id: string
-    product_name: string
-    product_code: string
-    quantity: number
-    unit_price: number
-    total: number
-    package_size?: number
-    warehouse_name?: string
-  }>
-}
+/**
+ * New sales order (PRF) in three steps (MOFAD redesign, step 5):
+ *   1. Who it is for and which warehouse issues it,
+ *   2. Products from that warehouse's stock at list prices (VAT included),
+ *   3. Review, pick reviewer and approver, send (or keep as a draft).
+ * The order in progress is kept on this device, so a refresh or a dropped connection loses nothing.
+ */
 
-interface Lubebay {
-  id: number
+type ClientType = 'customer' | 'lubebay' | 'substore'
+
+interface Line {
+  product: number
   name: string
   code: string
-  address: string | null
-  location_name: string | null
-  manager_name: string | null
-  phone: string | null
-  email: string | null
-  is_active: boolean
-  warehouse_name: string | null
-}
-
-interface Substore {
-  id: number
-  name: string
-  code: string
-  address: string | null
-  location_name: string | null
-  manager_name: string | null
-  phone: string | null
-  email: string | null
-  is_active: boolean
-  warehouse_name: string | null
-}
-
-interface OrderItem {
-  id: string
-  product_id: string
-  product_name: string
-  product_code: string
-  quantity: number
-  unit_price: number
-  total: number
-  package_size?: number
-  warehouse_id?: string
-  warehouse_name?: string
-}
-
-interface Warehouse {
-  id: number
-  name: string
-  location?: string
-  is_active?: boolean
-}
-
-interface Customer {
-  id: number
-  name: string
-  email: string
-  phone: string
-  customer_type: string
-  address: string
-  city: string
-  state: string
-  credit_limit: number
-  outstanding_balance: number
-  total_purchases: number
-  last_transaction: string
-  status: string
-  rating: number
-  // Optional properties for different API response formats
-  business_name?: string
-  customer_name?: string
-  customer_type_name?: string
-  contact_phone?: string
-  created_at: string
-}
-
-interface MofadProduct {
-  id: number
-  name: string
-  product_code: string
   category: string
-  unit_type: string
-  current_price: number
-  cost_price: number
-  stock_level: number
-  reorder_level: number
-  supplier: string
-  status: string
-  profit_margin: number
-  created_at: string
-  package_sizes?: number[]
-  is_active?: boolean
-  bulk_size?: number
-  retail_size?: number
-  unit_of_measure?: string
+  price: number
+  qty: number
+  available: number
 }
 
-export default function CreateCustomerOrderPage() {
-  const { addToast } = useToast()
-  const confirmAction = useConfirm()
+interface Draft {
+  clientType: ClientType
+  client: { id: number; name: string; detail: string; creditLimit?: number; owed?: number; terms?: string } | null
+  warehouse: string
+  deliveryDate: string
+  notes: string
+  lines: Line[]
+  reviewer: string
+  approver: string
+}
+
+const EMPTY: Draft = {
+  clientType: 'customer', client: null, warehouse: '', deliveryDate: '', notes: '', lines: [], reviewer: '', approver: '',
+}
+const DRAFT_KEY = 'mofad.prf.new'
+const VAT = 0.075
+const asList = (d: any): any[] => (Array.isArray(d) ? d : d?.results ?? d?.data?.results ?? (Array.isArray(d?.data) ? d.data : []))
+
+const TYPES: { value: ClientType; label: string; hint: string; permission: string }[] = [
+  { value: 'customer', label: 'Customer', hint: 'A direct sale, invoiced when approved', permission: 'customers.view_customer' },
+  { value: 'lubebay', label: 'Lube bay stock', hint: 'Send stock to one of our bays', permission: 'lubebays.view_lubebay' },
+  { value: 'substore', label: 'Substore (old)', hint: 'Only for remaining substores', permission: 'substores.view_substore' },
+]
+
+/** List price: the Direct price scheme, else retail, else bulk. */
+function listPrice(row: any): number {
+  const direct = (row.product_price_schemes || []).find((s: any) => /direct/i.test(s.name || '') && Number(s.price) > 0)
+  return Number(direct?.price) || Number(row.product_retail_selling_price) || Number(row.product_bulk_selling_price) || 0
+}
+
+export default function NewSalesOrderPage() {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const { addToast } = useToast()
+  const confirm = useConfirm()
+  const can = useCan()
+  const types = TYPES.filter((t) => can(t.permission))
+  const [step, setStep] = useState(1)
+  const [d, setD] = useState<Draft>(EMPTY)
+  const [savedAt, setSavedAt] = useState<Date | null>(null)
+  const [restorable, setRestorable] = useState<Draft | null>(null)
+  const [clientSearch, setClientSearch] = useState('')
+  const [productSearch, setProductSearch] = useState('')
+  const loaded = useRef(false)
 
-  const [clientType, setClientType] = useState<'customer' | 'lubebay' | 'substore' | ''>('')
+  const set = (patch: Partial<Draft>) => setD((prev) => ({ ...prev, ...patch }))
 
-  const [formData, setFormData] = useState<CustomerOrderFormData>({
-    client_type: 'customer',
-    customer_id: '',
-    customer_name: '',
-    customer_contact: '',
-    customer_email: '',
-    delivery_address: '',
-    payment_terms: 'Net 30',
-    delivery_date: '',
-    order_notes: '',
-    sales_rep: '',
-    items: [],
-  })
+  // Offer to continue an unfinished order from this device.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null')
+      if (saved?.client || saved?.lines?.length) setRestorable(saved)
+    } catch {}
+    loaded.current = true
+  }, [])
+  useEffect(() => {
+    if (!loaded.current || restorable) return
+    if (!d.client && !d.lines.length) return
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(d))
+    setSavedAt(new Date())
+  }, [d, restorable])
 
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
-  const [selectedLubebay, setSelectedLubebay] = useState<Lubebay | null>(null)
-  const [selectedSubstore, setSelectedSubstore] = useState<Substore | null>(null)
-  const [selectedProduct, setSelectedProduct] = useState<MofadProduct | null>(null)
-  const [showProductCatalog, setShowProductCatalog] = useState(false)
-  const [quantity, setQuantity] = useState(0)
-  const [productSearchTerm, setProductSearchTerm] = useState('')
-  const [customerSearchTerm, setCustomerSearchTerm] = useState('')
-  const [lubebaySearchTerm, setLubebaySearchTerm] = useState('')
-  const [substoreSearchTerm, setSubstoreSearchTerm] = useState('')
-  const [selectedWarehouse, setSelectedWarehouse] = useState('')
-  const [warehouseForOrder, setWarehouseForOrder] = useState('')
-
-  // Fetch customers with search (exclude substores/lubebays which have customer_type "Station")
-  const { data: customersData, isLoading: customersLoading } = useQuery({
-    queryKey: ['customers', customerSearchTerm, 'exclude-stations'],
-    queryFn: () => apiClient.get('/customers/', {
-      search: customerSearchTerm || undefined,
-      page_size: 100, // Load more customers
-      exclude_stations: 'true' // Exclude substores/lubebays from customer list
+  // --- data ---------------------------------------------------------------------------------
+  const clientPath = d.clientType === 'customer' ? '/customers/' : d.clientType === 'lubebay' ? '/lubebays/' : '/substores/'
+  const { data: clientsData, isLoading: clientsLoading } = useQuery({
+    queryKey: ['prf-clients', d.clientType, clientSearch],
+    queryFn: () => apiClient.get(clientPath, {
+      search: clientSearch || undefined, page_size: 50,
+      ...(d.clientType === 'customer' ? { exclude_stations: 'true' } : { is_active: 'true' }),
     }),
-    enabled: clientType === 'customer',
+    enabled: step === 1 && !d.client,
   })
+  const clients = asList(clientsData).filter((c: any) => !(c.customer_type_name || '').toLowerCase().includes('station'))
 
-  // Fetch lubebays with search
-  const { data: lubebaysData, isLoading: lubebaysLoading } = useQuery({
-    queryKey: ['lubebays', lubebaySearchTerm],
-    queryFn: () => apiClient.get('/lubebays/', {
-      search: lubebaySearchTerm || undefined,
-      is_active: 'true',
-      page_size: 100
-    }),
-    enabled: clientType === 'lubebay',
+  const { data: warehousesData } = useQuery({
+    queryKey: ['warehouses', 'active'],
+    queryFn: () => apiClient.get('/warehouses/', { page_size: 100, is_active: true }),
   })
+  const warehouses = asList(warehousesData)
+  useEffect(() => {
+    if (d.warehouse || !warehouses.length) return
+    const main = warehouses.find((w: any) => (w.warehouse_type || '').toUpperCase() === 'MAIN') ?? warehouses[0]
+    set({ warehouse: String(main.id) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [warehouses.length])
+  const warehouseName = warehouses.find((w: any) => String(w.id) === d.warehouse)?.name || ''
 
-  // Fetch substores with search
-  const { data: substoresData, isLoading: substoresLoading } = useQuery({
-    queryKey: ['substores', substoreSearchTerm],
-    queryFn: () => apiClient.get('/substores/', {
-      search: substoreSearchTerm || undefined,
-      is_active: 'true',
-      page_size: 100
-    }),
-    enabled: clientType === 'substore',
+  const { data: stockData, isLoading: stockLoading } = useQuery({
+    queryKey: ['warehouse-inventory', d.warehouse],
+    queryFn: () => apiClient.getWarehouseInventory(d.warehouse),
+    enabled: !!d.warehouse && step >= 2,
   })
+  const stock: any[] = ((stockData as any)?.inventory ?? []).filter((r: any) => Number(r.quantity_available) > 0)
+  // Keep each line's "available" in step with the warehouse's current stock.
+  const availableOf = (product: number, fallback: number) => {
+    const row = ((stockData as any)?.inventory ?? []).find((r: any) => r.product === product)
+    return row ? Number(row.quantity_available) || 0 : fallback
+  }
 
-  // Extract customers array from response
-  // Filter out stations client-side as temporary workaround until backend is deployed
-  const allCustomers = customersData?.results || (Array.isArray(customersData) ? customersData : [])
-  const customers = allCustomers.filter((customer: Customer) =>
-    !customer.customer_type_name?.toLowerCase().includes('station')
-  )
-  const lubebays = lubebaysData?.results || (Array.isArray(lubebaysData) ? lubebaysData : [])
-  const substores = substoresData?.results || (Array.isArray(substoresData) ? substoresData : [])
-
-  // Debug logging
-  console.log('Customer data:', { customersData, customers, count: customers?.length, searchTerm: customerSearchTerm })
-
-  // Fetch warehouse inventory instead of global products
-  const { data: inventoryData, isLoading: productsLoading } = useQuery({
-    queryKey: ['warehouse-inventory', warehouseForOrder],
-    queryFn: () => apiClient.getWarehouseInventory(warehouseForOrder),
-    enabled: !!(selectedCustomer || selectedLubebay || selectedSubstore) && !!warehouseForOrder,
-  })
-
-  // Extract inventory items and map to product format
-  // The API returns { inventory: [...] } structure
-  const inventoryItems = inventoryData?.inventory || []
-  const mofadProducts = inventoryItems.map((item: any) => ({
-    id: item.product,
-    name: item.product_name,
-    product_code: item.product_code,
-    code: item.product_code,
-    category: item.product_category,
-    unit_type: item.product_unit_of_measure,
-    current_price: item.product_retail_selling_price || item.product_bulk_selling_price || 0,
-    retail_selling_price: item.product_retail_selling_price,
-    bulk_selling_price: item.product_bulk_selling_price,
-    cost_price: item.product_cost_price,
-    stock_level: item.quantity_on_hand,
-    quantity_available: item.quantity_available,
-    quantity_on_hand: item.quantity_on_hand,
-    reorder_level: 0,
-    supplier: '',
-    status: 'active',
-    profit_margin: 0,
-    created_at: '',
-    is_active: true,
-    is_sellable: item.quantity_available > 0,
-    retail_size: item.product_retail_size,
-    bulk_size: item.product_bulk_size,
-    unit_of_measure: item.product_unit_of_measure,
-    brand: item.product_brand,
-    price_schemes: item.product_price_schemes || [],
-  }))
-
-  // Reviewer and approver choices: only people whose role allows each step. (The full user
-  // list needs the view-users permission, which a sales rep doesn't have.)
-  const { data: reviewerOptions = [] } = useQuery({
+  const { data: reviewers = [] } = useQuery({
     queryKey: ['permission-holders', 'orders.review_prf'],
     queryFn: () => apiClient.getPermissionHolders('orders.review_prf'),
   })
-  const { data: approverOptions = [] } = useQuery({
+  const { data: approvers = [] } = useQuery({
     queryKey: ['permission-holders', 'orders.approve_prf'],
     queryFn: () => apiClient.getPermissionHolders('orders.approve_prf'),
   })
 
-  // Fetch warehouses
-  const { data: warehousesData } = useQuery({
-    queryKey: ['warehouses'],
-    queryFn: () => apiClient.get('/warehouses/', { page_size: 100, is_active: true }),
-  })
+  // --- figures -------------------------------------------------------------------------------
+  const lines = d.lines.map((l) => ({ ...l, available: stockData ? availableOf(l.product, l.available) : l.available }))
+  const total = lines.reduce((s, l) => s + l.qty * l.price, 0)
+  const net = total / (1 + VAT)
+  const problems = lines.filter((l) => l.qty <= 0 || l.qty > l.available || !(l.price > 0))
+  const overCredit = d.clientType === 'customer' && d.client && (d.client.creditLimit ?? 0) > 0
+    && (d.client.owed ?? 0) + total > (d.client.creditLimit ?? 0)
 
-  const warehouses = warehousesData?.results || (Array.isArray(warehousesData) ? warehousesData : [])
-
-  // Fetch current user for sales rep
-  const { data: currentUser, isLoading: isLoadingUser, error: userError } = useQuery({
-    queryKey: ['current-user'],
-    queryFn: () => apiClient.getCurrentUser(),
-  })
-
-  // Auto-populate sales rep when user data loads
-  useEffect(() => {
-    console.log('Current user data:', currentUser)
-    console.log('Current user error:', userError)
-
-    if (currentUser) {
-      // Try different response structures
-      const user = currentUser.data || currentUser
-      const salesRepName = user.full_name || user.email || 'Unknown User'
-      console.log('Setting sales rep to:', salesRepName)
-      setFormData(prev => ({ ...prev, sales_rep: salesRepName }))
-    } else if (userError) {
-      console.error('Error loading user:', userError)
-      // If there's an error, set a default value
-      setFormData(prev => ({ ...prev, sales_rep: 'User Not Found' }))
+  const addProduct = (row: any) => {
+    if (lines.some((l) => l.product === row.product)) {
+      addToast({ type: 'info', title: 'Already on the order', message: 'Change its quantity in the list.' })
+      return
     }
-  }, [currentUser, userError])
+    set({
+      lines: [...d.lines, {
+        product: row.product, name: row.product_name, code: row.product_code || '', category: row.product_category || '',
+        price: listPrice(row), qty: 1, available: Number(row.quantity_available) || 0,
+      }],
+    })
+    setProductSearch('')
+  }
+  const setQty = (product: number, qty: number) =>
+    set({ lines: d.lines.map((l) => (l.product === product ? { ...l, qty } : l)) })
 
-  // Debug logging
-  console.log('Warehouses data:', { warehousesData, warehouses, count: warehouses?.length })
-  console.log('Current user:', currentUser)
+  const pq = productSearch.trim().toLowerCase()
+  const productMatches = pq
+    ? stock.filter((r) => `${r.product_name} ${r.product_code} ${r.product_category} ${r.product_brand || ''}`.toLowerCase().includes(pq)).slice(0, 12)
+    : []
 
-  // No client-side filtering needed - API handles search
-  const filteredCustomers = customers || []
-
-  // Debug logging for search
-  console.log('Search results:', { searchTerm: customerSearchTerm, resultCount: filteredCustomers.length })
-
-  // Filter products by search term, exclude filters, and only show items with available stock
-  const filteredProducts = mofadProducts?.filter(
-    (product: any) => {
-      const matchesSearch = (product.name || '').toLowerCase().includes(productSearchTerm.toLowerCase()) ||
-                           ((product.code || product.product_code) || '').toLowerCase().includes(productSearchTerm.toLowerCase()) ||
-                           (product.category || '').toLowerCase().includes(productSearchTerm.toLowerCase()) ||
-                           (product.brand || '').toLowerCase().includes(productSearchTerm.toLowerCase())
-      const isLubricant = product.category !== 'filter' && product.category !== 'Filters' // Exclude filters
-      const isActive = product.is_active !== false && product.is_sellable !== false
-      const hasStock = product.quantity_available > 0 // Only show products with available stock
-      return matchesSearch && isLubricant && isActive && hasStock
-    }
-  ) || []
-
-  // Debug logging for products and inventory
-  console.log('Inventory data debug:', {
-    inventoryData,
-    inventoryItems: inventoryItems?.length || 0,
-    sampleInventoryItem: inventoryItems?.[0]
-  })
-  console.log('Products debug:', {
-    totalProducts: mofadProducts?.length || 0,
-    filteredCount: filteredProducts.length,
-    searchTerm: productSearchTerm,
-    sampleProduct: mofadProducts?.[0] ? {
-      name: mofadProducts[0].name,
-      code: (mofadProducts[0] as any).code,
-      category: mofadProducts[0].category,
-      retail_selling_price: (mofadProducts[0] as any).retail_selling_price,
-      bulk_selling_price: (mofadProducts[0] as any).bulk_selling_price,
-      cost_price: (mofadProducts[0] as any).cost_price,
-      current_price: mofadProducts[0].current_price,
-      minimum_selling_price: (mofadProducts[0] as any).minimum_selling_price,
-      price_schemes: (mofadProducts[0] as any).price_schemes
-    } : null
-  })
-
-  const createCustomerOrder = useMutation({
-    mutationFn: (data: CustomerOrderFormData) => {
-      // Determine the title based on client type
-      const titlePrefix = data.client_type === 'customer' ? 'Customer Order' :
-                         data.client_type === 'lubebay' ? 'Lubebay Stock Request' :
-                         'Substore Stock Request'
-
-      const description = data.client_type === 'customer' ? 'Customer purchase order' :
-                         data.client_type === 'lubebay' ? 'Internal stock transfer to lubebay' :
-                         'Internal stock transfer to substore'
-
-      // Transform form data to match backend API format
-      const apiData = {
-        title: `${titlePrefix} - ${data.customer_name}`,
-        description: data.order_notes || description,
-        department: data.client_type === 'customer' ? 'Sales' : 'Operations',
-        purpose: `${titlePrefix} for ${data.customer_name}`,
-        priority: 'medium' as const,
-        expected_delivery_date: data.delivery_date || undefined,
-        estimated_total: data.items.reduce((sum, item) => sum + item.total, 0),
-        client_type: data.client_type,
-        client_id: parseInt(data.customer_id) || undefined,
-        // The warehouse the goods are issued from (without it the storekeeper can't issue them).
-        delivery_location: parseInt(warehouseForOrder) || undefined,
-        reviewer: data.reviewer || undefined,
-        approver: data.approver || undefined,
-        items: data.items.map(item => ({
-          product: parseInt(item.product_id),
-          quantity_requested: item.quantity,
-          unit_price_estimate: item.unit_price,
-          specifications: '',
-        }))
-      }
-      return apiClient.createPrf(apiData)
+  // --- save ----------------------------------------------------------------------------------
+  const save = useMutation({
+    mutationFn: async (send: boolean) => {
+      const c = d.client!
+      const kind = d.clientType === 'customer' ? 'Customer Order' : d.clientType === 'lubebay' ? 'Lubebay Stock Request' : 'Substore Stock Request'
+      const created: any = await apiClient.createPrf({
+        title: `${kind} - ${c.name}`,
+        description: d.notes || (d.clientType === 'customer' ? 'Customer purchase order' : `Internal stock transfer to ${d.clientType}`),
+        department: d.clientType === 'customer' ? 'Sales' : 'Operations',
+        purpose: `${kind} for ${c.name}`,
+        priority: 'medium',
+        expected_delivery_date: d.deliveryDate || undefined,
+        estimated_total: total,
+        client_type: d.clientType,
+        client_id: c.id,
+        delivery_location: Number(d.warehouse),
+        reviewer: Number(d.reviewer) || undefined,
+        approver: Number(d.approver) || undefined,
+        items: lines.map((l) => ({ product: l.product, quantity_requested: l.qty, unit_price_estimate: l.price, specifications: '' })),
+      } as any)
+      const prf = created?.data ?? created
+      if (send) await apiClient.post(`/prfs/${prf.id}/submit/`, {})
+      return { prf, send }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['customer-orders'] })
+    onSuccess: ({ prf, send }) => {
+      localStorage.removeItem(DRAFT_KEY)
       queryClient.invalidateQueries({ queryKey: ['prfs'] })
-      router.push('/orders/prf')
+      queryClient.invalidateQueries({ queryKey: ['my-work'] })
+      addToast({
+        type: 'success',
+        title: send ? `${prf.prf_number} sent for review` : `${prf.prf_number} saved as a draft`,
+        message: send ? 'It will reach the reviewer in their My work.' : 'Open it from Sales orders to finish and send it.',
+      })
+      router.push(prf.id ? `/orders/prf/${prf.id}` : '/orders/prf')
     },
-    onError: (error) => {
-      console.error('Error creating customer order:', error)
-    },
+    onError: (err: any) => addToast({ type: 'error', title: 'Not saved', message: err?.message || 'Please try again.' }),
   })
 
-  const handleCustomerSelect = (customer: any) => {
-    setSelectedCustomer(customer)
-    setFormData(prev => ({
-      ...prev,
-      client_type: 'customer',
-      customer_id: customer.id.toString(),
-      customer_name: customer.name || customer.business_name || customer.customer_name || '',
-      customer_contact: customer.phone || customer.contact_phone || '',
-      customer_email: customer.email || customer.contact_email || '',
-      delivery_address: customer.address || 'NA', // Default to NA if no address
-      payment_terms: determinePaymentTerms(customer),
-    }))
-  }
-
-  const handleLubebaySelect = (lubebay: Lubebay) => {
-    setSelectedLubebay(lubebay)
-    setFormData(prev => ({
-      ...prev,
-      client_type: 'lubebay',
-      customer_id: lubebay.id.toString(),
-      customer_name: lubebay.name,
-      customer_contact: lubebay.phone || '',
-      customer_email: lubebay.email || '',
-      delivery_address: lubebay.address || lubebay.location_name || 'NA',
-      payment_terms: 'Internal Transfer', // Lubebays don't have payment terms
-    }))
-  }
-
-  const handleSubstoreSelect = (substore: Substore) => {
-    setSelectedSubstore(substore)
-    setFormData(prev => ({
-      ...prev,
-      client_type: 'substore',
-      customer_id: substore.id.toString(),
-      customer_name: substore.name,
-      customer_contact: substore.phone || '',
-      customer_email: substore.email || '',
-      delivery_address: substore.address || substore.location_name || 'NA',
-      payment_terms: 'Internal Transfer', // Substores don't have payment terms
-    }))
-  }
-
-  const handleContinueToProducts = () => {
-    if (selectedCustomer || selectedLubebay || selectedSubstore) {
-      setShowProductCatalog(true)
+  const startOver = async () => {
+    if (await confirm({ title: 'Start a new order?', message: 'What you have entered will be cleared.', confirmText: 'Start over', variant: 'danger' })) {
+      localStorage.removeItem(DRAFT_KEY)
+      setD(EMPTY)
+      setStep(1)
+      setSavedAt(null)
     }
   }
 
-  const determinePaymentTerms = (customer: Customer) => {
-    // Logic to determine payment terms based on customer rating and history
-    if (customer.rating >= 4.5) return 'Net 30'
-    if (customer.rating >= 4.0) return 'Net 15'
-    if (customer.rating >= 3.0) return 'Net 7'
-    return 'Cash on delivery'
-  }
-
-  const handleProductSelect = (product: MofadProduct) => {
-    setSelectedProduct(product)
-    setQuantity(1)
-  }
-
-  // Helper function to get Direct sales price from price schemes
-  const getDirectPrice = (product: any) => {
-    const priceSchemes = product.price_schemes || []
-    const directScheme = priceSchemes.find((scheme: any) =>
-      scheme.name?.toLowerCase().includes('direct')
-    )
-
-    // Try Direct scheme first, but only if price > 0
-    if (directScheme && directScheme.price > 0) {
-      return parseFloat(directScheme.price)
-    }
-
-    // Try each price field, only use if > 0
-    const retailPrice = parseFloat(product.retail_selling_price || '0')
-    if (retailPrice > 0) return retailPrice
-
-    const bulkPrice = parseFloat(product.bulk_selling_price || '0')
-    if (bulkPrice > 0) return bulkPrice
-
-    const costPrice = parseFloat(product.cost_price || '0')
-    if (costPrice > 0) return costPrice
-
-    return 0
-  }
-
-  const addProductToOrder = () => {
-    if (!selectedProduct || !quantity || quantity <= 0) {
-      addToast({ type: 'warning', title: 'Check quantity', message: 'Please select a valid quantity' })
-      return
-    }
-
-    // Check if quantity exceeds available stock
-    const product = selectedProduct as any
-    if (quantity > product.quantity_available) {
-      addToast({ type: 'warning', title: 'Insufficient stock', message: `Only ${product.quantity_available} ${product.unit_of_measure || 'units'} available in stock` })
-      return
-    }
-
-    // Use Direct price from price schemes
-    const unitPrice = getDirectPrice(product)
-    const total = quantity * unitPrice
-
-    // Find warehouse name from warehouseForOrder
-    const selectedWarehouseObj = warehouses.find((w: Warehouse) => w.id.toString() === warehouseForOrder)
-
-    // Extract package size from product (each product now represents a single size)
-    const packageSize = product.retail_size || (product.package_sizes && product.package_sizes.length > 0 ? product.package_sizes[0] : undefined)
-
-    const item: OrderItem = {
-      id: Date.now().toString(),
-      product_id: (selectedProduct.id || 0).toString(),
-      product_name: selectedProduct.name || 'Unknown Product',
-      product_code: product.code || selectedProduct.product_code || 'No Code',
-      quantity,
-      unit_price: unitPrice,
-      total,
-      package_size: packageSize,
-      warehouse_id: warehouseForOrder || undefined,
-      warehouse_name: selectedWarehouseObj?.name || undefined,
-    }
-
-    setFormData(prev => ({
-      ...prev,
-      items: [...prev.items, item],
-    }))
-
-    // Reset form
-    setSelectedProduct(null)
-    setQuantity(0)
-  }
-
-  const removeItem = (id: string) => {
-    setFormData(prev => ({
-      ...prev,
-      items: prev.items.filter(item => item.id !== id),
-    }))
-  }
-
-  const getTotalAmount = () => {
-    return formData.items.reduce((sum, item) => sum + item.total, 0)
-  }
-
-  const getStockStatusIcon = (product: MofadProduct) => {
-    const stockLevel = product.stock_level || 0
-    const reorderLevel = product.reorder_level || 0
-
-    if (stockLevel <= 0) {
-      return <AlertTriangle className="w-4 h-4 text-red-500" />
-    } else if (stockLevel <= reorderLevel) {
-      return <Clock className="w-4 h-4 text-yellow-500" />
-    } else {
-      return <CheckCircle className="w-4 h-4 text-green-500" />
-    }
-  }
-
-  const getCustomerRiskLevel = (customer: Customer) => {
-    const balanceRatio = (customer.outstanding_balance || 0) / (customer.credit_limit || 1)
-    if (balanceRatio > 0.9) return { level: 'High Risk', color: 'text-red-600' }
-    if (balanceRatio > 0.7) return { level: 'Medium Risk', color: 'text-yellow-600' }
-    return { level: 'Low Risk', color: 'text-green-600' }
-  }
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-
-    const clientLabel = clientType === 'customer' ? 'customer' :
-                       clientType === 'lubebay' ? 'lubebay' : 'substore'
-
-    if (!formData.customer_name || formData.items.length === 0) {
-      addToast({ type: 'warning', title: 'Check the form', message: `Please select ${clientLabel} and add at least one product.` })
-      return
-    }
-
-    createCustomerOrder.mutate(formData)
-  }
-
-  const handleCancel = () => {
-    router.push('/orders/prf')
-  }
-
-  // Determine current step
-  const getCurrentStep = () => {
-    // Step 0: Client type selection
-    if (!clientType) return 0
-    // Step 1: Client selection (customer/lubebay/substore)
-    if (!selectedCustomer && !selectedLubebay && !selectedSubstore) return 1
-    if (!showProductCatalog) return 1
-    // Step 2: Products
-    if (formData.items.length === 0) return 2
-    // Step 3: Review
-    return 3
-  }
-
-  const currentStep = getCurrentStep()
-
-  // Get selected client for display
-  const selectedClient = selectedCustomer || selectedLubebay || selectedSubstore
+  // --- render --------------------------------------------------------------------------------
+  const clientLabel = d.clientType === 'customer' ? 'customer' : d.clientType === 'lubebay' ? 'lube bay' : 'substore'
+  const steps = [
+    { n: 1, title: d.clientType === 'customer' ? 'Customer' : 'Destination', done: d.client ? `${d.client.name}${d.client.terms ? ` · ${d.client.terms}` : ''}` : '' },
+    { n: 2, title: 'Products', done: lines.length ? `${lines.length} ${lines.length === 1 ? 'line' : 'lines'} · ${formatMoney(total)}` : 'Prices from the price list' },
+    { n: 3, title: 'Review & send', done: 'Reviewer and approver' },
+  ]
+  const canGo = (n: number) => n === 1 || (n === 2 && !!d.client && !!d.warehouse) || (n === 3 && !!d.client && lines.length > 0 && !problems.length)
 
   return (
     <AppLayout>
-      <div className="min-h-screen bg-gray-50">
-        {/* Header with Progress Bar */}
-        <div className="bg-white border-b border-gray-200 sticky top-0 z-10">
-          <div className="px-8 py-4">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-4">
-                <Button
-                  variant="outline"
-                  onClick={handleCancel}
-                  size="sm"
-                  className="flex items-center gap-2"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                  Back
-                </Button>
-                <div className="h-8 w-px bg-gray-300"></div>
-                <div>
-                  <h1 className="text-2xl font-bold text-gray-900">New Purchase Request Form</h1>
-                  <p className="text-sm text-gray-500 mt-0.5">
-                    {!clientType && 'Select order type to begin'}
-                    {clientType === 'customer' && 'Create customer order PRF'}
-                    {clientType === 'lubebay' && 'Create lubebay stock request PRF'}
-                    {clientType === 'substore' && 'Create substore stock request PRF'}
-                  </p>
-                </div>
-              </div>
-            </div>
+      <div className="mx-auto max-w-6xl space-y-6">
+        <PageHeader
+          back={{ href: '/orders/prf', label: 'Sales orders' }}
+          title={d.clientType === 'customer' ? 'New sales order' : 'New stock request'}
+          subtitle={savedAt ? `Kept on this device · ${savedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : undefined}
+          actions={(d.client || d.lines.length) ? <Button variant="outline" onClick={startOver}>Start over</Button> : undefined}
+        />
 
-            {/* Progress Indicator */}
-            <div className="flex items-center gap-3">
-              {[
-                { num: 0, label: 'Type', icon: Users },
-                { num: 1, label: clientType === 'customer' ? 'Customer' : clientType === 'lubebay' ? 'Lubebay' : clientType === 'substore' ? 'Substore' : 'Client', icon: clientType === 'customer' ? User : clientType === 'lubebay' ? Car : clientType === 'substore' ? Store : Users },
-                { num: 2, label: 'Products', icon: Package },
-                { num: 3, label: 'Review', icon: CheckCircle },
-              ].map((step, idx) => {
-                const StepIcon = step.icon
-                const isActive = currentStep === step.num
-                const isCompleted = currentStep > step.num
-
-                return (
-                  <div key={step.num} className="flex items-center gap-2">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
-                          isCompleted
-                            ? 'bg-green-600 text-white'
-                            : isActive
-                            ? 'bg-green-600 text-white ring-4 ring-green-100'
-                            : 'bg-gray-200 text-gray-500'
-                        }`}
-                      >
-                        <StepIcon className="w-4 h-4" />
-                      </div>
-                      <span className={`text-sm font-medium ${isActive || isCompleted ? 'text-green-600' : 'text-gray-500'}`}>
-                        {step.label}
-                      </span>
-                    </div>
-                    {idx < 3 && (
-                      <div className={`h-0.5 w-16 ${currentStep > step.num ? 'bg-green-600' : 'bg-gray-300'}`}></div>
-                    )}
-                  </div>
-                )
-              })}
+        {restorable && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span>You have an unfinished order{restorable.client ? ` for ${restorable.client.name}` : ''} on this device.</span>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => { localStorage.removeItem(DRAFT_KEY); setRestorable(null) }}>Discard</Button>
+              <Button size="sm" onClick={() => { setD({ ...EMPTY, ...restorable }); setRestorable(null); setStep(restorable.lines?.length ? 2 : 1) }}>Continue it</Button>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Main Content */}
-        <form onSubmit={handleSubmit} className="px-8 py-6">
-          <div className="grid grid-cols-12 gap-6">
-            {/* Left Column - Main Form (8 columns) */}
-            <div className="col-span-12 lg:col-span-8 space-y-6">
-              {/* STEP 0: Client Type Selection */}
-              {currentStep === 0 && (
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-lg font-semibold">Select Order Type</CardTitle>
-                    <p className="text-sm text-gray-600 mt-1">Choose who this purchase request is for</p>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {/* Customer Option */}
-                      <div
-                        onClick={() => setClientType('customer')}
-                        className={`border-2 rounded-lg p-6 cursor-pointer transition-all hover:shadow-md ${
-                          clientType === 'customer'
-                            ? 'border-green-600 bg-green-50 shadow-md'
-                            : 'border-gray-200 hover:border-green-500'
-                        }`}
-                      >
-                        <div className="flex flex-col items-center text-center gap-3">
-                          <div className={`w-16 h-16 rounded-full flex items-center justify-center ${
-                            clientType === 'customer' ? 'bg-green-600' : 'bg-gray-100'
-                          }`}>
-                            <User className={`w-8 h-8 ${clientType === 'customer' ? 'text-white' : 'text-gray-600'}`} />
-                          </div>
-                          <div>
-                            <h3 className="font-semibold text-lg text-gray-900">External Customer</h3>
-                            <p className="text-sm text-gray-600 mt-1">
-                              Direct sales to customers (revenue generating)
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+        <ol className="grid gap-3 md:grid-cols-3" aria-label="Steps">
+          {steps.map((s) => {
+            const current = step === s.n
+            const complete = step > s.n
+            return (
+              <li key={s.n}>
+                <button type="button" disabled={!canGo(s.n)} onClick={() => setStep(s.n)} aria-current={current ? 'step' : undefined}
+                  className={cn('flex w-full items-center gap-3 rounded-xl border bg-white px-4 py-3 text-left disabled:cursor-not-allowed',
+                    current ? 'border-primary-600 ring-1 ring-primary-600' : 'border-gray-200')}>
+                  <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold',
+                    complete ? 'bg-primary-600 text-white' : current ? 'border-2 border-primary-600 text-primary-700' : 'border border-gray-300 text-gray-500')}>
+                    {complete ? <Check className="h-4 w-4" /> : s.n}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-gray-900">{s.n}. {s.title}</span>
+                    <span className="block truncate text-xs text-gray-600">{s.done}</span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
 
-                      {/* Lubebay Option */}
-                      <div
-                        onClick={() => setClientType('lubebay')}
-                        className={`border-2 rounded-lg p-6 cursor-pointer transition-all hover:shadow-md ${
-                          clientType === 'lubebay'
-                            ? 'border-green-600 bg-green-50 shadow-md'
-                            : 'border-gray-200 hover:border-green-500'
-                        }`}
-                      >
-                        <div className="flex flex-col items-center text-center gap-3">
-                          <div className={`w-16 h-16 rounded-full flex items-center justify-center ${
-                            clientType === 'lubebay' ? 'bg-green-600' : 'bg-gray-100'
-                          }`}>
-                            <Car className={`w-8 h-8 ${clientType === 'lubebay' ? 'text-white' : 'text-gray-600'}`} />
-                          </div>
-                          <div>
-                            <h3 className="font-semibold text-lg text-gray-900">Lubebay</h3>
-                            <p className="text-sm text-gray-600 mt-1">
-                              Internal stock transfer to service centers
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+          <section className="space-y-5 rounded-xl border border-gray-200 bg-white p-5">
+            {step === 1 && (
+              <>
+                <h2 className="text-lg font-bold text-gray-900">Who is it for?</h2>
+                <div className={cn('grid gap-2', types.length > 1 && 'sm:grid-cols-3')} role="radiogroup" aria-label="Order type">
+                  {types.map((t) => (
+                    <button key={t.value} type="button" role="radio" aria-checked={d.clientType === t.value}
+                      onClick={() => { if (t.value !== d.clientType) { set({ clientType: t.value, client: null }); setClientSearch('') } }}
+                      className={cn('rounded-lg border px-3 py-2.5 text-left',
+                        d.clientType === t.value ? 'border-2 border-primary-600 bg-primary-50' : 'border-gray-300 hover:bg-gray-50')}>
+                      <span className="block text-sm font-semibold">{t.label}</span>
+                      <span className="block text-xs text-gray-600">{t.hint}</span>
+                    </button>
+                  ))}
+                </div>
 
-                      {/* Substore Option */}
-                      <div
-                        onClick={() => setClientType('substore')}
-                        className={`border-2 rounded-lg p-6 cursor-pointer transition-all hover:shadow-md ${
-                          clientType === 'substore'
-                            ? 'border-green-600 bg-green-50 shadow-md'
-                            : 'border-gray-200 hover:border-green-500'
-                        }`}
-                      >
-                        <div className="flex flex-col items-center text-center gap-3">
-                          <div className={`w-16 h-16 rounded-full flex items-center justify-center ${
-                            clientType === 'substore' ? 'bg-green-600' : 'bg-gray-100'
-                          }`}>
-                            <Store className={`w-8 h-8 ${clientType === 'substore' ? 'text-white' : 'text-gray-600'}`} />
-                          </div>
-                          <div>
-                            <h3 className="font-semibold text-lg text-gray-900">Substore</h3>
-                            <p className="text-sm text-gray-600 mt-1">
-                              Internal stock transfer to retail outlets
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                {d.client ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary-200 bg-primary-50 px-4 py-3">
+                    <div>
+                      <p className="font-semibold text-gray-900">{d.client.name}</p>
+                      <p className="text-sm text-gray-600">{d.client.detail}</p>
                     </div>
+                    <Button variant="outline" size="sm" onClick={() => set({ client: null })}>Change</Button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <label className="relative block">
+                      <span className="sr-only">Find the {clientLabel}</span>
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                      <input value={clientSearch} onChange={(e) => setClientSearch(e.target.value)} placeholder={`Find the ${clientLabel} by name or code`}
+                        className={cn(fieldClass, 'pl-9')} autoFocus />
+                    </label>
+                    <ul className="max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200">
+                      {clientsLoading ? (
+                        <li className="flex items-center gap-2 p-4 text-sm text-gray-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</li>
+                      ) : clients.length === 0 ? (
+                        <li className="p-4 text-sm text-gray-600">No {clientLabel} matches.</li>
+                      ) : clients.map((c: any) => {
+                        const owed = Math.max(0, -Number(c.current_balance || 0))
+                        const limit = Number(c.credit_limit || 0)
+                        const detail = d.clientType === 'customer'
+                          ? [c.customer_code, c.payment_terms, owed ? `owes ${formatMoney(owed)}` : null, limit ? `limit ${formatMoney(limit, { whole: true })}` : null].filter(Boolean).join(' · ')
+                          : [c.code, c.location_name || c.address].filter(Boolean).join(' · ')
+                        const name = c.name || c.business_name || c.customer_name
+                        return (
+                          <li key={c.id}>
+                            <button type="button" className="w-full px-4 py-3 text-left hover:bg-gray-50"
+                              onClick={() => set({ client: { id: c.id, name, detail, creditLimit: limit, owed, terms: c.payment_terms || undefined } })}>
+                              <span className="block font-medium text-gray-900">{name}</span>
+                              <span className="block text-xs text-gray-600">{detail}</span>
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
 
-                    {/* Continue Button - Only show when client type is selected */}
-                    {clientType && (
-                      <div className="mt-6 pt-4 border-t border-gray-200">
-                        <Button
-                          type="button"
-                          onClick={() => {}}
-                          className="w-full bg-green-600 hover:bg-green-700 text-white py-3"
-                        >
-                          Continue to {clientType === 'customer' ? 'Customer' : clientType === 'lubebay' ? 'Lubebay' : 'Substore'} Selection
-                          <ArrowRight className="w-4 h-4 ml-2" />
-                        </Button>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              )}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField label="Issue from" hint="The warehouse the storekeeper issues the goods from." required>
+                    <select value={d.warehouse} onChange={(e) => set({ warehouse: e.target.value, lines: [] })}>
+                      <option value="">Choose a warehouse</option>
+                      {warehouses.map((w: any) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    </select>
+                  </FormField>
+                  <FormField label="Wanted by" hint="Optional.">
+                    <input type="date" value={d.deliveryDate} onChange={(e) => set({ deliveryDate: e.target.value })} />
+                  </FormField>
+                </div>
+              </>
+            )}
 
-              {/* STEP 1: Customer Selection */}
-              {currentStep === 1 && clientType === 'customer' && (
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base font-semibold">Select Customer</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      {/* Customer Search Input */}
-                      <div className="relative">
-                        <Search className="w-5 h-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                        <input
-                          type="text"
-                          placeholder="Search by name, phone, email, or city..."
-                          value={customerSearchTerm}
-                          onChange={(e) => setCustomerSearchTerm(e.target.value)}
-                          className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-base"
-                        />
-                      </div>
+            {step === 2 && (
+              <>
+                <div className="flex flex-wrap items-end justify-between gap-2">
+                  <h2 className="text-lg font-bold text-gray-900">What {d.clientType === 'customer' ? 'is the customer buying' : 'should we send'}?</h2>
+                  <span className="text-sm text-gray-600">In {warehouseName}</span>
+                </div>
+                <div className="relative">
+                  <label className="relative block">
+                    <span className="sr-only">Add a product</span>
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                    <input value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Add a product: name, code, category or brand"
+                      className={cn(fieldClass, 'pl-9')} autoFocus />
+                  </label>
+                  {pq && (
+                    <ul className="absolute inset-x-0 top-12 z-20 max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                      {stockLoading ? (
+                        <li className="p-4 text-sm text-gray-600">Loading stock…</li>
+                      ) : productMatches.length === 0 ? (
+                        <li className="p-4 text-sm text-gray-600">Nothing in stock at {warehouseName} matches.</li>
+                      ) : productMatches.map((r) => (
+                        <li key={r.product}>
+                          <button type="button" onClick={() => addProduct(r)} className="flex w-full items-center justify-between gap-4 px-4 py-2.5 text-left hover:bg-gray-50">
+                            <span className="min-w-0">
+                              <span className="block truncate font-medium text-gray-900">{r.product_name}</span>
+                              <span className="block text-xs text-gray-600">{r.product_code} · {r.product_category} · {Number(r.quantity_available)} available</span>
+                            </span>
+                            <span className={cn('whitespace-nowrap text-sm', listPrice(r) > 0 ? 'text-gray-900' : 'text-red-700')}>
+                              {listPrice(r) > 0 ? formatMoney(listPrice(r)) : 'No price'}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
 
-                      {customersLoading ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                          {[...Array(6)].map((_, i) => (
-                            <div key={i} className="animate-pulse">
-                              <div className="h-28 bg-gray-100 rounded-lg"></div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[500px] overflow-y-auto pr-2">
-                          {filteredCustomers.length > 0 ? filteredCustomers.map((customer: Customer) => {
-                            const riskLevel = getCustomerRiskLevel(customer)
-                            const isSelected = selectedCustomer?.id === customer.id
-                            return (
-                              <div
-                                key={customer.id}
-                                className={`border-2 rounded-lg p-4 hover:shadow-md transition-all cursor-pointer group ${
-                                  isSelected
-                                    ? 'border-green-600 bg-green-50 shadow-md'
-                                    : 'border-gray-200 hover:border-green-500'
-                                }`}
-                                onClick={() => handleCustomerSelect(customer)}
-                              >
-                                <div className="flex items-start justify-between mb-2">
-                                  <div className="flex-1">
-                                    <h3 className="font-semibold text-base group-hover:text-green-600 transition-colors">
-                                      {customer.name || customer.business_name || customer.customer_name || 'Unknown'}
-                                    </h3>
-                                    <p className="text-xs text-muted-foreground">{customer.customer_type || customer.customer_type_name || 'Customer'}</p>
-                                  </div>
-                                  <div className="flex items-center gap-0.5">
-                                    <Star className="w-3 h-3 text-yellow-500 fill-current" />
-                                    <span className="text-xs font-medium">{customer.rating || 0}</span>
-                                  </div>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                    <Phone className="w-3 h-3" />
-                                    {customer.phone || customer.contact_phone || 'N/A'}
-                                  </div>
-                                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                    <MapPin className="w-3 h-3" />
-                                    {customer.city || 'N/A'}
-                                  </div>
-                                </div>
-
-                                <div className="mt-2 pt-2 border-t border-gray-100 flex justify-between text-xs">
-                                  <span className="text-muted-foreground">Credit Available</span>
-                                  <span className="font-medium text-green-600">
-                                    ₦{((customer.credit_limit || 0) - (customer.outstanding_balance || 0)).toLocaleString()}
-                                  </span>
-                                </div>
-                              </div>
-                            )
-                          }) : (
-                            <div className="col-span-3 text-center py-12 text-muted-foreground">
-                              <User className="w-12 h-12 mx-auto mb-2 opacity-30" />
-                              <p className="text-sm">No customers found</p>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Continue Button - Only show when customer is selected */}
-                      {selectedCustomer && (
-                        <div className="mt-6 pt-4 border-t border-gray-200">
-                          <Button
-                            type="button"
-                            onClick={handleContinueToProducts}
-                            className="w-full bg-green-600 hover:bg-green-700 text-white py-3"
-                          >
-                            Continue to Products
-                            <ArrowRight className="w-4 h-4 ml-2" />
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* STEP 1: Lubebay Selection */}
-              {currentStep === 1 && clientType === 'lubebay' && (
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base font-semibold">Select Lubebay</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      {/* Lubebay Search Input */}
-                      <div className="relative">
-                        <Search className="w-5 h-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                        <input
-                          type="text"
-                          placeholder="Search lubebays by name, code, or location..."
-                          value={lubebaySearchTerm}
-                          onChange={(e) => setLubebaySearchTerm(e.target.value)}
-                          className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-base"
-                        />
-                      </div>
-
-                      {lubebaysLoading ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                          {[...Array(6)].map((_, i) => (
-                            <div key={i} className="animate-pulse">
-                              <div className="h-28 bg-gray-100 rounded-lg"></div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[500px] overflow-y-auto pr-2">
-                          {lubebays.length > 0 ? lubebays.map((lubebay: Lubebay) => {
-                            const isSelected = selectedLubebay?.id === lubebay.id
-                            return (
-                              <div
-                                key={lubebay.id}
-                                className={`border-2 rounded-lg p-4 hover:shadow-md transition-all cursor-pointer group ${
-                                  isSelected
-                                    ? 'border-green-600 bg-green-50 shadow-md'
-                                    : 'border-gray-200 hover:border-green-500'
-                                }`}
-                                onClick={() => handleLubebaySelect(lubebay)}
-                              >
-                                <div className="flex items-start justify-between mb-2">
-                                  <div className="flex-1">
-                                    <h3 className="font-semibold text-base group-hover:text-green-600 transition-colors">
-                                      {lubebay.name}
-                                    </h3>
-                                    <p className="text-xs text-muted-foreground">{lubebay.code}</p>
-                                  </div>
-                                  <Car className="w-5 h-5 text-gray-400" />
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  {lubebay.location_name && (
-                                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                      <MapPin className="w-3 h-3" />
-                                      {lubebay.location_name}
-                                    </div>
-                                  )}
-                                  {lubebay.manager_name && (
-                                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                      <User className="w-3 h-3" />
-                                      {lubebay.manager_name}
-                                    </div>
-                                  )}
-                                </div>
-
-                                <div className="mt-2 pt-2 border-t border-gray-100">
-                                  <div className="flex items-center justify-between text-xs">
-                                    <span className="text-muted-foreground">Warehouse</span>
-                                    <span className="font-medium text-green-600">
-                                      {lubebay.warehouse_name || 'Not assigned'}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            )
-                          }) : (
-                            <div className="col-span-3 text-center py-12 text-muted-foreground">
-                              <Car className="w-12 h-12 mx-auto mb-2 opacity-30" />
-                              <p className="text-sm">No lubebays found</p>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Continue Button */}
-                      {selectedLubebay && (
-                        <div className="mt-6 pt-4 border-t border-gray-200">
-                          <Button
-                            type="button"
-                            onClick={handleContinueToProducts}
-                            className="w-full bg-green-600 hover:bg-green-700 text-white py-3"
-                          >
-                            Continue to Products
-                            <ArrowRight className="w-4 h-4 ml-2" />
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* STEP 1: Substore Selection */}
-              {currentStep === 1 && clientType === 'substore' && (
-                <Card>
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-base font-semibold">Select Substore</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      {/* Substore Search Input */}
-                      <div className="relative">
-                        <Search className="w-5 h-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                        <input
-                          type="text"
-                          placeholder="Search substores by name, code, or location..."
-                          value={substoreSearchTerm}
-                          onChange={(e) => setSubstoreSearchTerm(e.target.value)}
-                          className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-base"
-                        />
-                      </div>
-
-                      {substoresLoading ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                          {[...Array(6)].map((_, i) => (
-                            <div key={i} className="animate-pulse">
-                              <div className="h-28 bg-gray-100 rounded-lg"></div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[500px] overflow-y-auto pr-2">
-                          {substores.length > 0 ? substores.map((substore: Substore) => {
-                            const isSelected = selectedSubstore?.id === substore.id
-                            return (
-                              <div
-                                key={substore.id}
-                                className={`border-2 rounded-lg p-4 hover:shadow-md transition-all cursor-pointer group ${
-                                  isSelected
-                                    ? 'border-green-600 bg-green-50 shadow-md'
-                                    : 'border-gray-200 hover:border-green-500'
-                                }`}
-                                onClick={() => handleSubstoreSelect(substore)}
-                              >
-                                <div className="flex items-start justify-between mb-2">
-                                  <div className="flex-1">
-                                    <h3 className="font-semibold text-base group-hover:text-green-600 transition-colors">
-                                      {substore.name}
-                                    </h3>
-                                    <p className="text-xs text-muted-foreground">{substore.code}</p>
-                                  </div>
-                                  <Store className="w-5 h-5 text-gray-400" />
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  {substore.location_name && (
-                                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                      <MapPin className="w-3 h-3" />
-                                      {substore.location_name}
-                                    </div>
-                                  )}
-                                  {substore.manager_name && (
-                                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                      <User className="w-3 h-3" />
-                                      {substore.manager_name}
-                                    </div>
-                                  )}
-                                </div>
-
-                                <div className="mt-2 pt-2 border-t border-gray-100">
-                                  <div className="flex items-center justify-between text-xs">
-                                    <span className="text-muted-foreground">Warehouse</span>
-                                    <span className="font-medium text-green-600">
-                                      {substore.warehouse_name || 'Not assigned'}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            )
-                          }) : (
-                            <div className="col-span-3 text-center py-12 text-muted-foreground">
-                              <Store className="w-12 h-12 mx-auto mb-2 opacity-30" />
-                              <p className="text-sm">No substores found</p>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Continue Button */}
-                      {selectedSubstore && (
-                        <div className="mt-6 pt-4 border-t border-gray-200">
-                          <Button
-                            type="button"
-                            onClick={handleContinueToProducts}
-                            className="w-full bg-green-600 hover:bg-green-700 text-white py-3"
-                          >
-                            Continue to Products
-                            <ArrowRight className="w-4 h-4 ml-2" />
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* STEP 2: Add Products - shown when any client is selected */}
-              {(selectedCustomer || selectedLubebay || selectedSubstore) && currentStep >= 2 && (
-                <>
-                  {/* Selected Client Summary Bar */}
-                  <Card className="bg-green-50 border-green-200">
-                    <CardContent className="py-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-green-600 flex items-center justify-center">
-                            {clientType === 'customer' && <User className="w-5 h-5 text-white" />}
-                            {clientType === 'lubebay' && <Car className="w-5 h-5 text-white" />}
-                            {clientType === 'substore' && <Store className="w-5 h-5 text-white" />}
-                          </div>
-                          <div>
-                            <p className="text-xs text-gray-600">
-                              Selected {clientType === 'customer' ? 'Customer' : clientType === 'lubebay' ? 'Lubebay' : 'Substore'}
-                            </p>
-                            <h3 className="font-semibold text-base">
-                              {selectedClient?.name || (selectedClient as any)?.business_name || (selectedClient as any)?.customer_name || 'Unknown'}
-                            </h3>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-6">
-                          {clientType === 'customer' && selectedCustomer && (
-                            <div className="text-right">
-                              <p className="text-xs text-gray-600">Credit Available</p>
-                              <p className="font-semibold text-green-600">
-                                ₦{((selectedCustomer.credit_limit || 0) - (selectedCustomer.outstanding_balance || 0)).toLocaleString()}
-                              </p>
-                            </div>
-                          )}
-                          {(clientType === 'lubebay' || clientType === 'substore') && selectedClient && (
-                            <div className="text-right">
-                              <p className="text-xs text-gray-600">Location</p>
-                              <p className="font-semibold text-green-600">
-                                {(selectedClient as any).location_name || 'N/A'}
-                              </p>
-                            </div>
-                          )}
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedCustomer(null)
-                              setSelectedLubebay(null)
-                              setSelectedSubstore(null)
-                              setFormData(prev => ({ ...prev, customer_id: '', customer_name: '', customer_contact: '', customer_email: '', delivery_address: '', items: [] }))
-                              setShowProductCatalog(false)
-                            }}
-                            className="border-green-600 text-green-600 hover:bg-green-600 hover:text-white"
-                          >
-                            Change
-                          </Button>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  {/* Order Details Form */}
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-lg font-semibold">Order Details</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-4">
-                        {/* Warehouse Selection - First and Required */}
-                        <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                          <label className="block text-sm font-medium text-gray-700 mb-2">
-                            <Building className="w-4 h-4 inline mr-1" />
-                            Select Warehouse *
-                          </label>
-                          <select
-                            value={warehouseForOrder}
-                            onChange={async (e) => {
-                              if (formData.items.length > 0) {
-                                const value = e.target.value
-                                const confirmChange = await confirmAction({
-                                  title: 'Change warehouse',
-                                  message: 'Changing the warehouse will clear your current order items. Continue?',
-                                  confirmText: 'Change warehouse',
-                                })
-                                if (confirmChange) {
-                                  setWarehouseForOrder(value)
-                                  setFormData(prev => ({ ...prev, items: [] }))
-                                  setSelectedProduct(null)
-                                }
-                              } else {
-                                setWarehouseForOrder(e.target.value)
-                              }
-                            }}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                            required
-                          >
-                            <option value="">Choose a warehouse to see available products</option>
-                            {warehouses.length === 0 && (
-                              <option value="" disabled>No warehouses available</option>
-                            )}
-                            {warehouses.map((warehouse: Warehouse) => (
-                              <option key={warehouse.id} value={warehouse.id}>
-                                {warehouse.name} {warehouse.location ? `- ${warehouse.location}` : ''}
-                              </option>
-                            ))}
-                          </select>
-                          {warehouses.length === 0 && (
-                            <p className="text-xs text-red-600 mt-2">
-                              <AlertTriangle className="w-3 h-3 inline mr-1" />
-                              No warehouses found. Please contact administrator.
-                            </p>
-                          )}
-                          {!warehouseForOrder && (
-                            <p className="text-xs text-blue-700 mt-2">
-                              <Info className="w-3 h-3 inline mr-1" />
-                              Select a warehouse first to view products available in its inventory
-                            </p>
-                          )}
-                          {warehouseForOrder && formData.items.length > 0 && (
-                            <p className="text-xs text-yellow-700 mt-2">
-                              <AlertTriangle className="w-3 h-3 inline mr-1" />
-                              Changing warehouse will clear current items
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                              Delivery Address *
-                            </label>
-                            <textarea
-                              value={formData.delivery_address}
-                              onChange={(e) => setFormData(prev => ({ ...prev, delivery_address: e.target.value }))}
-                              rows={3}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                              placeholder="Enter complete delivery address"
-                              required
-                            />
-                          </div>
-                          <div className="space-y-4">
-                            <div>
-                              <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Payment Terms
-                              </label>
-                              <select
-                                value={formData.payment_terms}
-                                onChange={(e) => setFormData(prev => ({ ...prev, payment_terms: e.target.value }))}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                              >
-                                <option value="Net 30">Net 30 Days</option>
-                                <option value="Net 15">Net 15 Days</option>
-                                <option value="Net 7">Net 7 Days</option>
-                                <option value="Cash on delivery">Cash on Delivery</option>
-                                <option value="Prepaid">Prepaid</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Expected Delivery Date
-                              </label>
-                              <input
-                                type="date"
-                                value={formData.delivery_date}
-                                onChange={(e) => setFormData(prev => ({ ...prev, delivery_date: e.target.value }))}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Sales Representative
-                          </label>
-                          <input
-                            type="text"
-                            value={formData.sales_rep || (isLoadingUser ? 'Loading...' : 'Not available')}
-                            readOnly
-                            className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-700 cursor-not-allowed"
-                            placeholder={isLoadingUser ? "Loading user..." : "Sales representative"}
-                          />
-                          <p className="mt-1 text-xs text-gray-500">
-                            {isLoadingUser ? 'Loading user information...' : 'Auto-populated from logged-in user'}
-                          </p>
-                        </div>
-
-                        {/* Reviewer and Approver Selection */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                              Reviewer (1st Level)
-                            </label>
-                            <select
-                              value={formData.reviewer || ''}
-                              onChange={(e) => setFormData(prev => ({ ...prev, reviewer: e.target.value ? parseInt(e.target.value) : undefined }))}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                            >
-                              <option value="">Select Reviewer</option>
-                              {reviewerOptions.map((user: any) => (
-                                <option key={user.id} value={user.id}>
-                                  {user.full_name || user.email}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">
-                              Approver (2nd Level)
-                            </label>
-                            <select
-                              value={formData.approver || ''}
-                              onChange={(e) => setFormData(prev => ({ ...prev, approver: e.target.value ? parseInt(e.target.value) : undefined }))}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                            >
-                              <option value="">Select Approver</option>
-                              {approverOptions.map((user: any) => (
-                                <option key={user.id} value={user.id}>
-                                  {user.full_name || user.email}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 mb-2">
-                            Order Notes
-                          </label>
-                          <textarea
-                            value={formData.order_notes}
-                            onChange={(e) => setFormData(prev => ({ ...prev, order_notes: e.target.value }))}
-                            rows={2}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                            placeholder="Any special instructions or notes for this order"
-                          />
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  {/* Product Catalog */}
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-lg font-semibold">Add Products from Inventory</CardTitle>
-                      {warehouseForOrder && (
-                        <p className="text-sm text-gray-500 mt-1">
-                          Showing products available in {warehouses.find((w: Warehouse) => w.id.toString() === warehouseForOrder)?.name}
-                        </p>
-                      )}
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      {!warehouseForOrder ? (
-                        <div className="p-8 text-center bg-gray-50 rounded-lg border-2 border-dashed border-gray-300">
-                          <Building className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-                          <p className="text-sm text-gray-600 font-medium mb-1">No Warehouse Selected</p>
-                          <p className="text-xs text-gray-500">Please select a warehouse above to view available products</p>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="relative">
-                            <Search className="w-5 h-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                            <input
-                              type="text"
-                              placeholder="Search inventory by name or code..."
-                              value={productSearchTerm}
-                              onChange={(e) => setProductSearchTerm(e.target.value)}
-                              className="w-full pl-11 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-base"
-                            />
-                          </div>
-
-                          {productsLoading ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {[...Array(6)].map((_, i) => (
-                            <div key={i} className="animate-pulse">
-                              <div className="h-24 bg-muted rounded-lg"></div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : filteredProducts.length === 0 ? (
-                        <div className="p-8 text-center bg-gray-50 rounded-lg border-2 border-dashed border-gray-300">
-                          <Package className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-                          <p className="text-sm text-gray-600 font-medium mb-1">No Products Available</p>
-                          <p className="text-xs text-gray-500">
-                            {productSearchTerm ? 'No products match your search. Try different keywords.' : 'No products with available stock in this warehouse.'}
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 max-h-96 overflow-y-auto">
-                          {filteredProducts.map((product: MofadProduct) => (
-                            <div
-                              key={product.id}
-                              className={`border rounded-lg p-4 cursor-pointer transition-all ${
-                                selectedProduct?.id === product.id
-                                  ? 'border-primary bg-primary/5'
-                                  : 'border-gray-200 hover:border-gray-300'
-                              }`}
-                              onClick={() => handleProductSelect(product)}
-                            >
-                              <div className="flex items-start justify-between mb-2">
-                                <div className="flex-1">
-                                  <h4 className="font-medium text-sm">{product.name || 'Unknown Product'}</h4>
-                                  <p className="text-xs text-muted-foreground">{(product as any).code || product.product_code || 'No Code'}</p>
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  {product.is_active && <CheckCircle className="w-3 h-3 text-green-500" />}
-                                </div>
-                              </div>
-
-                              {/* Package Size */}
-                              {((product as any).retail_size || (product.package_sizes && product.package_sizes.length > 0)) && (
-                                <div className="mb-2">
-                                  <p className="text-xs text-muted-foreground mb-1">Package Size:</p>
-                                  <div className="flex flex-wrap gap-1">
-                                    <span className="inline-block px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs font-medium">
-                                      {(product as any).retail_size || product.package_sizes?.[0]}{product.unit_of_measure === 'liters' ? 'L' : product.unit_of_measure === 'gallons' ? 'gal' : 'kg'}
-                                    </span>
-                                  </div>
-                                </div>
-                              )}
-
-                              <div className="space-y-2 text-xs">
-                                <div className="flex justify-between">
-                                  <span className="text-muted-foreground">Direct Price:</span>
-                                  <span className="font-medium text-green-600">₦{getDirectPrice(product as any).toLocaleString()}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-muted-foreground">Category:</span>
-                                  <span className="font-medium capitalize">{product.category?.replace('_', ' ') || 'General'}</span>
-                                </div>
-                                {(product as any).brand && (
-                                  <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Brand:</span>
-                                    <span className="font-medium">{(product as any).brand}</span>
-                                  </div>
-                                )}
-                                {/* Stock Level */}
-                                <div className="flex justify-between items-center pt-2 border-t border-gray-100">
-                                  <span className="text-muted-foreground">Stock:</span>
-                                  <span className={`font-semibold ${
-                                    (product as any).quantity_available > 10 ? 'text-green-600' :
-                                    (product as any).quantity_available > 0 ? 'text-yellow-600' : 'text-red-600'
-                                  }`}>
-                                    {(product as any).quantity_available || 0} {product.unit_of_measure || 'units'}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Add Product Section */}
-                      {selectedProduct && (
-                        <div className="border-t pt-4">
-                          <h4 className="font-medium mb-3">Add to Order: {selectedProduct.name || 'Unknown Product'}</h4>
-                          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3 items-end">
-                            <div>
-                              <label className="block text-sm font-medium text-gray-700 mb-1">
-                                Quantity
-                              </label>
-                              <input
-                                type="number"
-                                min="1"
-                                value={quantity || ''}
-                                onChange={(e) => setQuantity(parseInt(e.target.value) || 0)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                                placeholder="Enter quantity"
-                              />
-                            </div>
-
-                            {/* Package Size Display */}
-                            {((selectedProduct as any).retail_size || (selectedProduct.package_sizes && selectedProduct.package_sizes.length > 0)) && (
-                              <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">
-                                  Package Size
-                                </label>
-                                <div className="px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg">
-                                  <span className="inline-block px-2 py-0.5 bg-green-100 text-green-700 rounded text-sm font-medium">
-                                    {(selectedProduct as any).retail_size || selectedProduct.package_sizes?.[0]}
-                                    {selectedProduct.unit_of_measure === 'liters' ? 'L' : selectedProduct.unit_of_measure === 'gallons' ? 'gal' : 'kg'}
-                                  </span>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Stock Available Display */}
-                            <div>
-                              <label className="block text-sm font-medium text-gray-700 mb-1">
-                                Available Stock
-                              </label>
-                              <div className="px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg">
-                                <span className={`font-semibold ${
-                                  (selectedProduct as any).quantity_available > 10 ? 'text-green-600' :
-                                  (selectedProduct as any).quantity_available > 0 ? 'text-yellow-600' : 'text-red-600'
-                                }`}>
-                                  {(selectedProduct as any).quantity_available || 0} {selectedProduct.unit_of_measure || 'units'}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div>
-                              <label className="block text-sm font-medium text-gray-700 mb-1">
-                                Unit Price (Direct)
-                              </label>
-                              <input
-                                type="text"
-                                value={`₦${getDirectPrice(selectedProduct as any).toLocaleString()}`}
-                                disabled
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-sm font-medium text-gray-700 mb-1">
-                                Total
-                              </label>
-                              <input
-                                type="text"
-                                value={`₦${(quantity * getDirectPrice(selectedProduct as any)).toLocaleString()}`}
-                                disabled
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50"
-                              />
-                            </div>
-                            <div>
-                              <Button
-                                type="button"
-                                onClick={addProductToOrder}
-                                className="w-full mofad-btn-primary"
-                                disabled={!quantity || quantity <= 0}
-                              >
-                                <Plus className="w-4 h-4 mr-2" />
-                                Add
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                        </>
-                      )}
-                    </CardContent>
-                  </Card>
-                </>
-              )}
-
-              {/* Order Items */}
-              {formData.items.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Order Items</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="border border-gray-200 rounded-lg overflow-hidden">
-                      <table className="w-full">
-                        <thead className="bg-gray-50">
-                          <tr>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Product</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Quantity</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Size</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Warehouse</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Unit Price</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Total</th>
-                            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-200">
-                          {formData.items.map((item) => (
-                            <tr key={item.id}>
-                              <td className="px-4 py-2 text-sm">
-                                <div>
-                                  <p className="font-medium">{item.product_name}</p>
-                                  <p className="text-muted-foreground">{item.product_code}</p>
-                                </div>
+                {lines.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-600">Search above to add the first product.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm tabular-nums">
+                      <thead className="text-xs text-gray-600">
+                        <tr className="border-b border-gray-200">
+                          <th scope="col" className="py-2 text-left font-semibold">Product</th>
+                          <th scope="col" className="py-2 text-left font-semibold">Qty</th>
+                          <th scope="col" className="py-2 text-right font-semibold">Unit price</th>
+                          <th scope="col" className="py-2 text-right font-semibold">Amount</th>
+                          <th scope="col"><span className="sr-only">Remove</span></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {lines.map((l) => {
+                          const over = l.qty > l.available
+                          return (
+                            <tr key={l.product} className="align-top">
+                              <td className="py-3 pr-3">
+                                <span className="block font-semibold text-gray-900">{l.name}</span>
+                                <span className="block text-xs text-gray-600">{l.code} · {l.category} · {l.available} available</span>
                               </td>
-                              <td className="px-4 py-2 text-sm">{item.quantity}</td>
-                              <td className="px-4 py-2 text-sm">
-                                {item.package_size ? (
-                                  <span className="inline-block px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs font-medium">
-                                    {item.package_size}L
-                                  </span>
-                                ) : (
-                                  <span className="text-gray-400">-</span>
-                                )}
+                              <td className="py-3 pr-3">
+                                <input type="number" min={1} step={1} value={l.qty || ''} aria-label={`Quantity of ${l.name}`} aria-invalid={over || undefined}
+                                  onChange={(e) => setQty(l.product, Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                                  className={cn(fieldClass, 'w-24', over && 'border-2 border-red-600')} />
+                                {over && <span className="mt-1 block text-xs font-medium text-red-700">Only {l.available} in stock</span>}
                               </td>
-                              <td className="px-4 py-2 text-sm">
-                                {item.warehouse_name || <span className="text-gray-400">-</span>}
+                              <td className="py-3 text-right">
+                                {l.price > 0 ? <Money value={l.price} /> : <span className="text-red-700">No price set</span>}
                               </td>
-                              <td className="px-4 py-2 text-sm">₦{item.unit_price.toLocaleString()}</td>
-                              <td className="px-4 py-2 text-sm font-medium">₦{item.total.toLocaleString()}</td>
-                              <td className="px-4 py-2">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => removeItem(item.id)}
-                                  className="text-red-600 hover:text-red-700"
-                                >
-                                  <X className="w-4 h-4" />
-                                </Button>
+                              <td className="py-3 text-right font-semibold"><Money value={l.qty * l.price} /></td>
+                              <td className="py-3 pl-2 text-right">
+                                <button type="button" aria-label={`Remove ${l.name}`} onClick={() => set({ lines: d.lines.filter((x) => x.product !== l.product) })}
+                                  className="rounded p-2 text-gray-500 hover:bg-red-50 hover:text-red-700"><Trash2 className="h-4 w-4" /></button>
                               </td>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </CardContent>
-                </Card>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <p className="text-xs text-gray-600">Prices come from the price list and include 7.5% VAT. To change a price, update the price list.</p>
+              </>
+            )}
+
+            {step === 3 && (
+              <>
+                <h2 className="text-lg font-bold text-gray-900">Review and send</h2>
+                <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 text-sm">
+                  {lines.map((l) => (
+                    <li key={l.product} className="flex justify-between gap-4 px-4 py-2.5">
+                      <span>{l.qty} × {l.name}</span>
+                      <Money value={l.qty * l.price} className="font-medium" />
+                    </li>
+                  ))}
+                </ul>
+                {overCredit && (
+                  <p role="alert" className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    This order takes {d.client!.name} to {formatMoney((d.client!.owed ?? 0) + total)} owed, over their {formatMoney(d.client!.creditLimit ?? 0, { whole: true })} credit limit. The approver will see this.
+                  </p>
+                )}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField label="Reviewer" required hint="Checks the order first.">
+                    <select value={d.reviewer} onChange={(e) => set({ reviewer: e.target.value })}>
+                      <option value="">Choose the reviewer</option>
+                      {(reviewers as any[]).map((u) => <option key={u.id} value={u.id}>{u.full_name || u.name || u.email}</option>)}
+                    </select>
+                  </FormField>
+                  <FormField label="Approver" required hint={d.clientType === 'customer' ? "Approves it; the customer's invoice is raised then." : 'Approves the transfer.'}>
+                    <select value={d.approver} onChange={(e) => set({ approver: e.target.value })}>
+                      <option value="">Choose the approver</option>
+                      {(approvers as any[]).map((u) => <option key={u.id} value={u.id}>{u.full_name || u.name || u.email}</option>)}
+                    </select>
+                  </FormField>
+                </div>
+                <FormField label="Notes" hint="Optional. Shown to the reviewer, approver and storekeeper.">
+                  <textarea rows={3} value={d.notes} onChange={(e) => set({ notes: e.target.value })} className={cn(fieldClass, 'py-2')} />
+                </FormField>
+              </>
+            )}
+          </section>
+
+          <aside className="h-fit space-y-4 rounded-xl border border-gray-200 bg-white p-5 lg:sticky lg:top-4">
+            <h2 className="font-bold text-gray-900">Order summary</h2>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between gap-3"><dt className="text-gray-600">{d.clientType === 'customer' ? 'Customer' : 'Send to'}</dt><dd className="text-right font-medium">{d.client?.name || '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-gray-600">Issue from</dt><dd className="text-right font-medium">{warehouseName || '—'}</dd></div>
+              <div className="flex justify-between gap-3 border-t border-gray-100 pt-2"><dt className="text-gray-600">Net of VAT</dt><dd><Money value={net} /></dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-gray-600">VAT 7.5%</dt><dd><Money value={total - net} /></dd></div>
+              <div className="flex justify-between gap-3 border-t border-gray-200 pt-2 text-base font-bold"><dt>Total</dt><dd><Money value={total} /></dd></div>
+            </dl>
+
+            {step === 2 && problems.length > 0 && (
+              <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+                Fix {problems.length} {problems.length === 1 ? 'line' : 'lines'} before continuing: {problems.map((l) => l.name).join(', ')}.
+              </p>
+            )}
+
+            <div className="flex gap-2">
+              {step > 1 && <Button variant="outline" onClick={() => setStep(step - 1)} className="flex-1">Back</Button>}
+              {step < 3 ? (
+                <Button className="flex-1" disabled={!canGo(step + 1)} onClick={() => setStep(step + 1)}>
+                  {step === 1 ? 'Continue to products' : 'Continue to review'}
+                </Button>
+              ) : (
+                <Button className="flex-1" disabled={!d.reviewer || !d.approver || save.isPending} loading={save.isPending && save.variables === true}
+                  onClick={() => save.mutate(true)}>
+                  Send for review
+                </Button>
               )}
             </div>
-
-            {/* Right Column - Sidebar (4 columns) */}
-            <div className="col-span-12 lg:col-span-4">
-              <div className="sticky top-24 space-y-6">
-                {/* Order Summary Card */}
-                <Card className="shadow-lg">
-                  <CardHeader className="bg-green-50 border-b border-green-200">
-                    <CardTitle className="text-lg font-bold text-green-900">Order Summary</CardTitle>
-                  </CardHeader>
-                  <CardContent className="pt-6">
-                    <div className="space-y-4">
-                      {/* Client Info */}
-                      {selectedClient ? (
-                        <div className="p-4 bg-green-50 rounded-lg border border-green-200">
-                          <div className="flex items-start gap-3">
-                            <div className="w-12 h-12 rounded-full bg-green-600 flex items-center justify-center flex-shrink-0">
-                              {clientType === 'customer' && <User className="w-6 h-6 text-white" />}
-                              {clientType === 'lubebay' && <Car className="w-6 h-6 text-white" />}
-                              {clientType === 'substore' && <Store className="w-6 h-6 text-white" />}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs text-gray-600 mb-1">
-                                {clientType === 'customer' ? 'Customer' : clientType === 'lubebay' ? 'Lubebay' : 'Substore'}
-                              </p>
-                              <h4 className="font-semibold text-base text-gray-900 truncate">
-                                {selectedClient.name || (selectedClient as any).business_name || (selectedClient as any).customer_name || 'Unknown'}
-                              </h4>
-                              <p className="text-xs text-gray-600 mt-1 flex items-center gap-1">
-                                <Phone className="w-3 h-3" />
-                                {(selectedClient as any).phone || (selectedClient as any).contact_phone || 'N/A'}
-                              </p>
-                              <div className="mt-2 pt-2 border-t border-green-200">
-                                {clientType === 'customer' && selectedCustomer && (
-                                  <div className="flex justify-between text-xs">
-                                    <span className="text-gray-600">Credit Available</span>
-                                    <span className="font-semibold text-green-700">
-                                      ₦{((selectedCustomer.credit_limit || 0) - (selectedCustomer.outstanding_balance || 0)).toLocaleString()}
-                                    </span>
-                                  </div>
-                                )}
-                                {(clientType === 'lubebay' || clientType === 'substore') && (
-                                  <div className="flex justify-between text-xs">
-                                    <span className="text-gray-600">Location</span>
-                                    <span className="font-semibold text-green-700">
-                                      {(selectedClient as any).location_name || 'N/A'}
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="p-4 bg-gray-50 rounded-lg border border-gray-200 text-center">
-                          {clientType === 'customer' && <User className="w-10 h-10 mx-auto mb-2 text-gray-400" />}
-                          {clientType === 'lubebay' && <Car className="w-10 h-10 mx-auto mb-2 text-gray-400" />}
-                          {clientType === 'substore' && <Store className="w-10 h-10 mx-auto mb-2 text-gray-400" />}
-                          {!clientType && <Users className="w-10 h-10 mx-auto mb-2 text-gray-400" />}
-                          <p className="text-sm text-gray-500">
-                            No {clientType === 'customer' ? 'customer' : clientType === 'lubebay' ? 'lubebay' : clientType === 'substore' ? 'substore' : 'client'} selected
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Order Statistics */}
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between py-3 border-b border-gray-200">
-                          <div className="flex items-center gap-2">
-                            <ShoppingCart className="w-4 h-4 text-gray-500" />
-                            <span className="text-sm text-gray-600">Total Items</span>
-                          </div>
-                          <span className="font-semibold text-lg text-gray-900">{formData.items.length}</span>
-                        </div>
-
-                        <div className="flex items-center justify-between py-3 border-b border-gray-200">
-                          <div className="flex items-center gap-2">
-                            <Package className="w-4 h-4 text-gray-500" />
-                            <span className="text-sm text-gray-600">Total Quantity</span>
-                          </div>
-                          <span className="font-semibold text-lg text-gray-900">
-                            {formData.items.reduce((sum, item) => sum + item.quantity, 0)}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between py-3 bg-green-50 rounded-lg px-3">
-                          <div className="flex items-center gap-2">
-                            <DollarSign className="w-5 h-5 text-green-600" />
-                            <span className="text-sm font-medium text-gray-900">Grand Total</span>
-                          </div>
-                          <span className="font-bold text-2xl text-green-600">
-                            ₦{getTotalAmount().toLocaleString()}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Action Buttons */}
-                      <div className="space-y-3 pt-4 border-t border-gray-200">
-                        <Button
-                          type="submit"
-                          className="w-full mofad-btn-primary py-6 text-base font-semibold"
-                          disabled={createCustomerOrder.isPending || !selectedClient || formData.items.length === 0}
-                        >
-                          <Save className="w-5 h-5 mr-2" />
-                          {createCustomerOrder.isPending ? 'Creating PRF...' : 'Create Purchase Request'}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={handleCancel}
-                          className="w-full py-6 text-base"
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-
-                      {/* Order Info */}
-                      {formData.items.length > 0 && (
-                        <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                          <div className="flex items-start gap-2">
-                            <Info className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
-                            <div className="text-xs text-blue-900">
-                              <p className="font-medium mb-1">Ready to submit</p>
-                              <p className="text-blue-700">
-                                Your purchase request will be sent for approval once you click the submit button.
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Quick Stats Card */}
-                {formData.items.length > 0 && (
-                  <Card className="shadow-md">
-                    <CardHeader className="pb-3">
-                      <CardTitle className="text-base font-semibold">Quick Stats</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-gray-600">Payment Terms</span>
-                          <span className="font-medium text-gray-900">{formData.payment_terms}</span>
-                        </div>
-                        {formData.delivery_date && (
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-600">Delivery Date</span>
-                            <span className="font-medium text-gray-900">
-                              {new Date(formData.delivery_date).toLocaleDateString()}
-                            </span>
-                          </div>
-                        )}
-                        {formData.delivery_address && formData.delivery_address !== 'NA' && (
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-600">Delivery</span>
-                            <span className="font-medium text-gray-900 text-right max-w-[150px] truncate">
-                              {formData.delivery_address}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
-              </div>
-            </div>
-          </div>
-        </form>
+            {step === 3 && (
+              <Button variant="ghost" className="w-full" disabled={save.isPending} loading={save.isPending && save.variables === false} onClick={() => save.mutate(false)}>
+                Save as draft instead
+              </Button>
+            )}
+            <p className="text-xs text-gray-600">
+              {step === 1 && 'Next: add products from this warehouse at list prices.'}
+              {step === 2 && 'Next: choose who reviews and approves.'}
+              {step === 3 && (d.clientType === 'customer' ? "The customer's invoice is raised when it is approved." : 'The goods leave the warehouse when the storekeeper issues them.')}
+            </p>
+            <Link href="/orders/prf" className="block text-center text-sm text-gray-600 hover:underline">Cancel</Link>
+          </aside>
+        </div>
       </div>
     </AppLayout>
   )

@@ -26,7 +26,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
             refetchOnReconnect: true,
           },
           mutations: {
-            retry: 1, // Retry mutations once on failure
+            // Never repeat a save on its own: a retried POST creates a second order, sale or payment
+            // when the first one reached the server. A failed save shows its error instead.
+            retry: 0,
           },
         },
       })

@@ -348,7 +348,7 @@ const filterNavigation = (items: NavItem[], userPermissions: Set<string>): NavIt
 }
 
 // Helper function to filter navigation sections, dropping any section left with no items
-const LEAD_ORDER = ['OUTLETS', 'STOCK', 'PEOPLE', 'FINANCE', 'PURCHASING', 'SALES']
+const LEAD_ORDER = ['OUTLETS', 'STOCK', 'PEOPLE', 'FINANCE', 'SALES', 'PURCHASING']
 
 const filterNavigationSections = (sections: typeof navigationSections, userPermissions: Set<string>) => {
   const visible = sections
