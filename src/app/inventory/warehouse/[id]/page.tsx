@@ -10,6 +10,7 @@ import { ReceiveProModal } from '@/components/orders/ReceiveProModal'
 import { GRN_REJECTION_CATEGORIES } from '@/types'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Eye, CheckCircle, XCircle, Plus, Package, Warehouse, AlertTriangle, TrendingUp, TrendingDown, Loader2, AlertCircle as AlertCircleIcon, ArrowLeft, MapPin, Search, Filter, FileText, Calendar, User, ArrowUp, ArrowDown, Settings, Upload, ChevronDown, ChevronRight } from 'lucide-react'
+import { useToast } from '@/components/ui/Toast'
 
 interface InventoryItem {
   id: number
@@ -68,6 +69,7 @@ interface PendingReceipt {
 
 
 export default function WarehouseInventoryPage() {
+  const { addToast } = useToast()
   const params = useParams()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -328,7 +330,7 @@ export default function WarehouseInventoryPage() {
       closeAddProductModal()
     },
     onError: (error: any) => {
-      alert(`Failed to add product: ${error?.message || 'Unknown error'}`)
+      addToast({ type: 'error', title: 'Could not add product', message: `Failed to add product: ${error?.message || 'Unknown error'}` })
     },
   })
 
@@ -1161,7 +1163,7 @@ export default function WarehouseInventoryPage() {
                             const token = localStorage.getItem('auth_token')
 
                             if (!token) {
-                              alert('Please log in to download the template')
+                              addToast({ type: 'warning', title: 'Sign in required', message: 'Please log in to download the template' })
                               return
                             }
 
@@ -1194,7 +1196,7 @@ export default function WarehouseInventoryPage() {
                             document.body.removeChild(a)
                           } catch (error: any) {
                             console.error('Error downloading template:', error)
-                            alert(`Failed to download template: ${error.message}`)
+                            addToast({ type: 'error', title: 'Download failed', message: `Failed to download template: ${error.message}` })
                           }
                         }}
                         className="px-4 py-2 bg-gradient-to-r from-green-500 to-emerald-500 text-white rounded-lg hover:from-green-600 hover:to-emerald-600 flex items-center gap-2 font-medium shadow-md"
@@ -1272,7 +1274,7 @@ export default function WarehouseInventoryPage() {
                       type="button"
                       onClick={async () => {
                         if (!uploadFile) {
-                          alert('Please select a CSV file')
+                          addToast({ type: 'warning', title: 'No file selected', message: 'Please select a CSV file' })
                           return
                         }
 
@@ -1282,7 +1284,7 @@ export default function WarehouseInventoryPage() {
                           const token = localStorage.getItem('auth_token')
 
                           if (!token) {
-                            alert('Please log in to upload stock')
+                            addToast({ type: 'warning', title: 'Sign in required', message: 'Please log in to upload stock' })
                             setIsUploading(false)
                             return
                           }
@@ -1307,11 +1309,11 @@ export default function WarehouseInventoryPage() {
                             // Refresh inventory
                             queryClient.invalidateQueries({ queryKey: ['warehouse-inventory', warehouseId] })
                           } else {
-                            alert(`Upload failed: ${result.error || 'Unknown error'}`)
+                            addToast({ type: 'error', title: 'Upload failed', message: `Upload failed: ${result.error || 'Unknown error'}` })
                           }
                         } catch (error: any) {
                           console.error('Upload error:', error)
-                          alert(`Upload failed: ${error.message || 'Unknown error'}`)
+                          addToast({ type: 'error', title: 'Upload failed', message: `Upload failed: ${error.message || 'Unknown error'}` })
                         } finally {
                           setIsUploading(false)
                         }
@@ -1616,7 +1618,7 @@ export default function WarehouseInventoryPage() {
                       })
 
                       if (invalidItems.length > 0) {
-                        alert('Invalid quantities: Damaged quantity cannot exceed received quantity')
+                        addToast({ type: 'warning', title: 'Check quantities', message: 'Invalid quantities: Damaged quantity cannot exceed received quantity' })
                         return
                       }
 
@@ -1645,10 +1647,10 @@ export default function WarehouseInventoryPage() {
                         setTransferReceiveItems([])
                         setReceiveNotes('')
 
-                        alert('Transfer received successfully!')
+                        addToast({ type: 'success', title: 'Transfer received', message: 'Transfer received successfully!' })
                       } catch (error: any) {
                         console.error('Error receiving transfer:', error)
-                        alert(`Error: ${error.response?.data?.message || error.message || 'Failed to receive transfer'}`)
+                        addToast({ type: 'error', title: 'Could not receive transfer', message: `Error: ${error.response?.data?.message || error.message || 'Failed to receive transfer'}` })
                       } finally {
                         setIsReceivingTransfer(false)
                       }

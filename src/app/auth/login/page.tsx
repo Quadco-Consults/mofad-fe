@@ -7,8 +7,10 @@ import { useAuthStore } from '@/store/authStore'
 import { LoginForm } from '@/types'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { getRedirectPath } from '@/components/RouteTracker'
+import { useToast } from '@/components/ui/Toast'
 
 export default function LoginPage() {
+  const { addToast } = useToast()
   const router = useRouter()
   const { login, isLoading, error, clearError } = useAuthStore()
   const [showPassword, setShowPassword] = useState(false)
@@ -208,7 +210,7 @@ export default function LoginPage() {
                 Don&apos;t have an account?{' '}
                 <button
                   onClick={() => {
-                    alert('Please contact your administrator for account access')
+                    addToast({ type: 'info', title: 'Need an account?', message: 'Please contact your administrator for account access' })
                   }}
                   className="font-medium text-green-600 hover:text-green-700 transition-colors"
                 >

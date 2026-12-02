@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import apiClient from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
 import { Upload, FileText, Download, AlertCircle, CheckCircle, XCircle, Info } from 'lucide-react'
+import { useToast } from '@/components/ui/Toast'
 
 interface UploadResult {
   message: string
@@ -41,6 +42,7 @@ interface UploadResult {
 }
 
 export default function BulkUploadPage() {
+  const { addToast } = useToast()
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [uploadResult, setUploadResult] = useState<UploadResult | null>(null)
   const [showDetails, setShowDetails] = useState(false)
@@ -65,7 +67,7 @@ export default function BulkUploadPage() {
         setSelectedFile(file)
         setUploadResult(null)
       } else {
-        alert('Please select a CSV or Excel file (.csv, .xlsx, .xls)')
+        addToast({ type: 'warning', title: 'Invalid file type', message: 'Please select a CSV or Excel file (.csv, .xlsx, .xls)' })
         event.target.value = ''
       }
     }

@@ -25,6 +25,7 @@ import {
   X,
   Save
 } from 'lucide-react'
+import { useToast } from '@/components/ui/Toast'
 
 interface WarehouseItem {
   id: number
@@ -44,6 +45,7 @@ interface WarehouseItem {
 }
 
 export default function WarehouseListPage() {
+  const { addToast } = useToast()
   const router = useRouter()
   const queryClient = useQueryClient()
   const can = useCan()
@@ -125,7 +127,7 @@ export default function WarehouseListPage() {
       setEditingWarehouse(null)
       setFormData({})
     } catch (error: any) {
-      alert(`Failed to update warehouse: ${error.message || 'Unknown error'}`)
+      addToast({ type: 'error', title: 'Could not update warehouse', message: `Failed to update warehouse: ${error.message || 'Unknown error'}` })
     } finally {
       setIsSubmitting(false)
     }
@@ -140,7 +142,7 @@ export default function WarehouseListPage() {
       queryClient.invalidateQueries({ queryKey: ['warehouses'] })
       setDeletingWarehouse(null)
     } catch (error: any) {
-      alert(`Failed to delete warehouse: ${error.message || 'Unknown error'}`)
+      addToast({ type: 'error', title: 'Could not delete warehouse', message: `Failed to delete warehouse: ${error.message || 'Unknown error'}` })
     } finally {
       setIsSubmitting(false)
     }

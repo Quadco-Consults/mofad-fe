@@ -33,6 +33,7 @@ import {
   Save
 } from 'lucide-react'
 import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
+import { useToast } from '@/components/ui/Toast'
 
 // Must match Supplier.PAYMENT_TERMS_CHOICES on the backend
 const PAYMENT_TERMS_OPTIONS = ['Net 30', 'Net 60', 'Net 90', 'Cash on Delivery', 'Advance Payment']
@@ -74,6 +75,7 @@ interface Supplier {
 }
 
 export default function SupplierDetailPage() {
+  const { addToast } = useToast()
   const params = useParams()
   const router = useRouter()
   const can = useCan()
@@ -130,7 +132,7 @@ export default function SupplierDetailPage() {
     },
     onError: (error: any) => {
       console.error('Failed to update supplier:', error)
-      alert(error.message || 'Failed to update supplier')
+      addToast({ type: 'error', title: 'Could not update supplier', message: error.message || 'Failed to update supplier' })
     }
   })
 
@@ -151,7 +153,7 @@ export default function SupplierDetailPage() {
 
   const handleSaveSupplier = () => {
     if (!editForm.name || !editForm.contact_person || !editForm.email || !editForm.phone) {
-      alert('Please fill in all required fields: Name, Contact Person, Email, and Phone')
+      addToast({ type: 'warning', title: 'Check the form', message: 'Please fill in all required fields: Name, Contact Person, Email, and Phone' })
       return
     }
     updateSupplierMutation.mutate({

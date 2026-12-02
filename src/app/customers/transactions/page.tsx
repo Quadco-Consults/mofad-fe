@@ -12,6 +12,7 @@ import apiClient from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
 import { useToast } from '@/components/ui/Toast'
 import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
+import { usePrompt } from '@/components/ui/ConfirmProvider'
 
 interface LodgementFormData {
   customer: number
@@ -69,6 +70,7 @@ interface CustomerLodgement {
 function CustomerTransactionsPage() {
   const router = useRouter()
   const can = useCan()
+  const askFor = usePrompt()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const { data: lodgementResponse, isLoading, error } = useQuery({
@@ -263,12 +265,12 @@ function CustomerTransactionsPage() {
       window.location.reload()
     } catch (error) {
       console.error('Failed to approve lodgement:', error)
-      alert('Failed to approve lodgement. Please try again.')
+      addToast({ type: 'error', title: 'Could not approve lodgement', message: 'Failed to approve lodgement. Please try again.' })
     }
   }
 
   const handleReject = async (lodgement: CustomerLodgement) => {
-    const reason = prompt('Please provide a reason for rejection:')
+    const reason = await askFor({ title: 'Reject lodgement', message: 'Why is this lodgement being rejected?', confirmText: 'Reject', variant: 'danger' })
     if (reason) {
       try {
         await apiClient.post(`/lodgements/${lodgement.id}/reject/`, { reason })
@@ -276,7 +278,7 @@ function CustomerTransactionsPage() {
         window.location.reload()
       } catch (error) {
         console.error('Failed to reject lodgement:', error)
-        alert('Failed to reject lodgement. Please try again.')
+        addToast({ type: 'error', title: 'Could not reject lodgement', message: 'Failed to reject lodgement. Please try again.' })
       }
     }
   }

@@ -26,6 +26,7 @@ import type {
   PackagingCondition,
 } from '@/types/supplier-returns'
 import { getReturnTypeLabel, getResolutionTypeLabel } from '@/types/supplier-returns'
+import { useToast } from '@/components/ui/Toast'
 
 interface PRO {
   id: number
@@ -63,6 +64,7 @@ interface FormItem extends SRNItemCreateData {
 }
 
 export default function CreateSupplierReturnPage() {
+  const { addToast } = useToast()
   const router = useRouter()
   const queryClient = useQueryClient()
 
@@ -128,13 +130,13 @@ export default function CreateSupplierReturnPage() {
     },
     onError: (error: any) => {
       console.error('Failed to create supplier return:', error)
-      alert('Failed to create supplier return. Please try again.')
+      addToast({ type: 'error', title: 'Could not create return', message: 'Failed to create supplier return. Please try again.' })
     },
   })
 
   const handleAddItem = () => {
     if (!currentItem.product_id || !currentItem.quantity_returned || !currentItem.unit_cost || !currentItem.defect_description) {
-      alert('Please fill in all required item fields')
+      addToast({ type: 'warning', title: 'Check the item', message: 'Please fill in all required item fields' })
       return
     }
 
@@ -155,12 +157,12 @@ export default function CreateSupplierReturnPage() {
 
   const handleSubmit = async () => {
     if (!formData.title || !formData.pro_id || !formData.warehouse_id || !formData.return_type || !formData.description) {
-      alert('Please fill in all required fields')
+      addToast({ type: 'warning', title: 'Check the form', message: 'Please fill in all required fields' })
       return
     }
 
     if (items.length === 0) {
-      alert('Please add at least one item to return')
+      addToast({ type: 'warning', title: 'No items added', message: 'Please add at least one item to return' })
       return
     }
 

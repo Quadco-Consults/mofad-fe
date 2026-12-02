@@ -36,6 +36,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
+import { useToast } from '@/components/ui/Toast'
 
 interface CustomerOrderFormData {
   client_type: 'customer' | 'lubebay' | 'substore'
@@ -154,6 +155,7 @@ interface MofadProduct {
 }
 
 export default function CreateCustomerOrderPage() {
+  const { addToast } = useToast()
   const confirmAction = useConfirm()
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -489,14 +491,14 @@ export default function CreateCustomerOrderPage() {
 
   const addProductToOrder = () => {
     if (!selectedProduct || !quantity || quantity <= 0) {
-      alert('Please select a valid quantity')
+      addToast({ type: 'warning', title: 'Check quantity', message: 'Please select a valid quantity' })
       return
     }
 
     // Check if quantity exceeds available stock
     const product = selectedProduct as any
     if (quantity > product.quantity_available) {
-      alert(`Only ${product.quantity_available} ${product.unit_of_measure || 'units'} available in stock`)
+      addToast({ type: 'warning', title: 'Insufficient stock', message: `Only ${product.quantity_available} ${product.unit_of_measure || 'units'} available in stock` })
       return
     }
 
@@ -571,7 +573,7 @@ export default function CreateCustomerOrderPage() {
                        clientType === 'lubebay' ? 'lubebay' : 'substore'
 
     if (!formData.customer_name || formData.items.length === 0) {
-      alert(`Please select ${clientLabel} and add at least one product.`)
+      addToast({ type: 'warning', title: 'Check the form', message: `Please select ${clientLabel} and add at least one product.` })
       return
     }
 

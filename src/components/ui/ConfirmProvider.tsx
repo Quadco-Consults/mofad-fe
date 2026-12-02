@@ -10,54 +10,110 @@ export interface ConfirmOptions {
   variant?: 'danger' | 'warning' | 'info'
 }
 
-type ConfirmFn = (options: ConfirmOptions | string) => Promise<boolean>
+export interface PromptOptions extends ConfirmOptions {
+  /** Label/placeholder for the text box */
+  placeholder?: string
+  /** The answer may not be blank (default true) */
+  required?: boolean
+}
 
-const ConfirmContext = createContext<ConfirmFn | null>(null)
+type ConfirmFn = (options: ConfirmOptions | string) => Promise<boolean>
+/** Resolves to the text entered, or null when cancelled. */
+type PromptFn = (options: PromptOptions | string) => Promise<string | null>
+
+interface DialogState extends PromptOptions {
+  kind: 'confirm' | 'prompt'
+}
+
+const ConfirmContext = createContext<{ confirm: ConfirmFn; prompt: PromptFn } | null>(null)
 
 /**
- * In-page confirmation, instead of the browser's window.confirm() popup (which blocks the page
- * and looks out of place):
+ * In-app confirmation and text input, instead of the browser's window.confirm() / prompt()
+ * popups (which block the page and look out of place):
  *
  *   const confirmAction = useConfirm()
  *   if (!(await confirmAction({ title: 'Approve PRF', message: 'Approve PRF-001?' }))) return
+ *
+ *   const askFor = usePrompt()
+ *   const reason = await askFor({ title: 'Reject lodgement', message: 'Why is it rejected?' })
+ *   if (reason === null) return
  */
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
-  const [options, setOptions] = useState<ConfirmOptions | null>(null)
-  const resolver = useRef<((value: boolean) => void) | null>(null)
+  const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [text, setText] = useState('')
+  const resolver = useRef<((value: any) => void) | null>(null)
 
-  const confirm = useCallback<ConfirmFn>((input) => {
-    const next = typeof input === 'string' ? { message: input } : input
-    resolver.current?.(false)
-    setOptions(next)
-    return new Promise<boolean>((resolve) => {
+  const open = useCallback((next: DialogState) => {
+    resolver.current?.(next.kind === 'prompt' ? null : false)
+    setText('')
+    setDialog(next)
+    return new Promise<any>((resolve) => {
       resolver.current = resolve
     })
   }, [])
 
-  const settle = (value: boolean) => {
+  const confirm = useCallback<ConfirmFn>(
+    (input) => open({ kind: 'confirm', ...(typeof input === 'string' ? { message: input } : input) }),
+    [open],
+  )
+  const prompt = useCallback<PromptFn>(
+    (input) => open({ kind: 'prompt', ...(typeof input === 'string' ? { message: input } : input) }),
+    [open],
+  )
+
+  const settle = (accepted: boolean) => {
+    const value = dialog?.kind === 'prompt' ? (accepted ? text.trim() : null) : accepted
     resolver.current?.(value)
     resolver.current = null
-    setOptions(null)
+    setDialog(null)
   }
 
+  const isPrompt = dialog?.kind === 'prompt'
+  const required = isPrompt && dialog?.required !== false
+
   return (
-    <ConfirmContext.Provider value={confirm}>
+    <ConfirmContext.Provider value={{ confirm, prompt }}>
       {children}
       <ConfirmDialog
-        open={options !== null}
+        open={dialog !== null}
         onClose={() => settle(false)}
         onConfirm={() => settle(true)}
-        title={options?.title || 'Please confirm'}
-        message={options?.message || ''}
-        confirmText={options?.confirmText || 'Confirm'}
-        variant={options?.variant || 'warning'}
+        title={dialog?.title || (isPrompt ? 'Please enter' : 'Please confirm')}
+        message={
+          isPrompt ? (
+            <div className="space-y-2">
+              {dialog?.message && <p>{dialog.message}</p>}
+              <textarea
+                autoFocus
+                rows={3}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={dialog?.placeholder || ''}
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </div>
+          ) : (
+            dialog?.message || ''
+          )
+        }
+        confirmText={dialog?.confirmText || (isPrompt ? 'Submit' : 'Confirm')}
+        variant={dialog?.variant || 'warning'}
+        disabled={required && !text.trim()}
       />
     </ConfirmContext.Provider>
   )
 }
 
+function useDialogs() {
+  const dialogs = useContext(ConfirmContext)
+  if (!dialogs) throw new Error('useConfirm / usePrompt must be used inside ConfirmProvider')
+  return dialogs
+}
+
 export function useConfirm(): ConfirmFn {
-  const confirm = useContext(ConfirmContext)
-  if (!confirm) throw new Error('useConfirm must be used inside ConfirmProvider')
-  return confirm
+  return useDialogs().confirm
+}
+
+export function usePrompt(): PromptFn {
+  return useDialogs().prompt
 }

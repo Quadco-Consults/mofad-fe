@@ -307,7 +307,7 @@ export default function ApprovalsPage() {
         router.push(`/accounts/lodgements`)
         break
       default:
-        alert(`View not available for ${item.type}`)
+        addToast({ type: 'info', title: 'Not available', message: `View not available for ${item.type}` })
     }
   }
 

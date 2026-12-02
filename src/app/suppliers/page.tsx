@@ -34,6 +34,7 @@ import {
   Filter,
   Download
 } from 'lucide-react'
+import { useToast } from '@/components/ui/Toast'
 
 interface Supplier {
   id: number
@@ -105,6 +106,7 @@ interface SupplierFormData {
 }
 
 export default function SuppliersPage() {
+  const { addToast } = useToast()
   const router = useRouter()
   const queryClient = useQueryClient()
   const can = useCan()
@@ -146,7 +148,7 @@ export default function SuppliersPage() {
     },
     onError: (error: any) => {
       console.error('Failed to create supplier:', error)
-      alert(error.message || 'Failed to create supplier')
+      addToast({ type: 'error', title: 'Could not create supplier', message: error.message || 'Failed to create supplier' })
     }
   })
 
@@ -170,7 +172,7 @@ export default function SuppliersPage() {
     },
     onError: (error: any) => {
       console.error('Failed to update supplier:', error)
-      alert(error.message || 'Failed to update supplier')
+      addToast({ type: 'error', title: 'Could not update supplier', message: error.message || 'Failed to update supplier' })
     }
   })
 
@@ -596,7 +598,7 @@ export default function SuppliersPage() {
                 <button
                   onClick={() => {
                     if (!formData.name || !formData.contact_person || !formData.email || !formData.phone) {
-                      alert('Please fill in all required fields: Name, Contact Person, Email, and Phone')
+                      addToast({ type: 'warning', title: 'Check the form', message: 'Please fill in all required fields: Name, Contact Person, Email, and Phone' })
                       return
                     }
 

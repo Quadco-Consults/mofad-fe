@@ -27,7 +27,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { useCan } from '@/hooks/usePermissions'
-import { useConfirm } from '@/components/ui/ConfirmProvider'
+import { useConfirm, usePrompt } from '@/components/ui/ConfirmProvider'
 
 interface PRF {
   id: number
@@ -102,6 +102,7 @@ function LodgementsPage() {
   const { addToast } = useToast()
   const can = useCan()
   const confirmAction = useConfirm()
+  const askFor = usePrompt()
 
   // Tab state
   const [activeTab, setActiveTab] = useState<'prfs' | 'lodgements'>('prfs')
@@ -349,8 +350,8 @@ function LodgementsPage() {
     }
   }
 
-  const handleRejectLodgement = (lodgement: Lodgement) => {
-    const reason = window.prompt('Please enter rejection reason:')
+  const handleRejectLodgement = async (lodgement: Lodgement) => {
+    const reason = await askFor({ title: 'Reject lodgement', message: 'Why is this lodgement being rejected?', confirmText: 'Reject', variant: 'danger' })
     if (reason && reason.trim()) {
       rejectMutation.mutate({ id: lodgement.id, reason: reason.trim() })
     }

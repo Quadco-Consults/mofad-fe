@@ -37,6 +37,7 @@ import {
   ChevronDown,
   AlertCircle,
 } from 'lucide-react'
+import { useToast } from '@/components/ui/Toast'
 
 // Helper function for action badges
 const getActionBadge = (action: string, success: boolean) => {
@@ -145,6 +146,7 @@ const MODEL_TYPES = [
 ]
 
 export default function AuditLogsPage() {
+  const { addToast } = useToast()
   // State
   const [page, setPage] = useState(1)
   const [searchTerm, setSearchTerm] = useState('')
@@ -380,7 +382,7 @@ export default function AuditLogsPage() {
       html2pdf().from(element).set(options).save()
     } catch (error) {
       console.error('Error generating PDF:', error)
-      alert('Error generating PDF. Please try again.')
+      addToast({ type: 'error', title: 'PDF export failed', message: 'Error generating PDF. Please try again.' })
     }
   }
 

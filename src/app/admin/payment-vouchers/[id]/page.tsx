@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCan } from '@/hooks/usePermissions'
+import { useToast } from '@/components/ui/Toast'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000/api/v1'
 
@@ -81,6 +82,7 @@ const formatDate = (dateString: string | null) => {
 }
 
 export default function PaymentVoucherDetailPage() {
+  const { addToast } = useToast()
   const router = useRouter()
   const params = useParams()
   const voucherId = params?.id as string
@@ -107,11 +109,11 @@ export default function PaymentVoucherDetailPage() {
   const submitMutation = useMutation({
     mutationFn: () => apiClient.submitPaymentVoucher(voucherId),
     onSuccess: () => {
-      alert('Payment voucher submitted for review')
+      addToast({ type: 'success', title: 'Voucher submitted', message: 'Payment voucher submitted for review' })
       queryClient.invalidateQueries({ queryKey: ['payment-voucher', voucherId] })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.message || 'Failed to submit voucher'}`)
+      addToast({ type: 'error', title: 'Could not submit voucher', message: `Error: ${error.message || 'Failed to submit voucher'}` })
     },
   })
 
@@ -119,12 +121,12 @@ export default function PaymentVoucherDetailPage() {
   const financeReviewMutation = useMutation({
     mutationFn: () => apiClient.financeReviewPaymentVoucher(voucherId, comments),
     onSuccess: () => {
-      alert('Voucher reviewed and forwarded to CFO')
+      addToast({ type: 'success', title: 'Voucher reviewed', message: 'Voucher reviewed and forwarded to CFO' })
       setComments('')
       queryClient.invalidateQueries({ queryKey: ['payment-voucher', voucherId] })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.message || 'Failed to review voucher'}`)
+      addToast({ type: 'error', title: 'Could not review voucher', message: `Error: ${error.message || 'Failed to review voucher'}` })
     },
   })
 
@@ -132,12 +134,12 @@ export default function PaymentVoucherDetailPage() {
   const cfoApproveMutation = useMutation({
     mutationFn: () => apiClient.cfoApprovePaymentVoucher(voucherId, comments),
     onSuccess: () => {
-      alert('Voucher approved by CFO and forwarded to MD')
+      addToast({ type: 'success', title: 'Voucher approved', message: 'Voucher approved by CFO and forwarded to MD' })
       setComments('')
       queryClient.invalidateQueries({ queryKey: ['payment-voucher', voucherId] })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.message || 'Failed to approve voucher'}`)
+      addToast({ type: 'error', title: 'Could not approve voucher', message: `Error: ${error.message || 'Failed to approve voucher'}` })
     },
   })
 
@@ -145,12 +147,12 @@ export default function PaymentVoucherDetailPage() {
   const mdApproveMutation = useMutation({
     mutationFn: () => apiClient.mdApprovePaymentVoucher(voucherId, comments),
     onSuccess: () => {
-      alert('Voucher approved by MD')
+      addToast({ type: 'success', title: 'Voucher approved', message: 'Voucher approved by MD' })
       setComments('')
       queryClient.invalidateQueries({ queryKey: ['payment-voucher', voucherId] })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.message || 'Failed to approve voucher'}`)
+      addToast({ type: 'error', title: 'Could not approve voucher', message: `Error: ${error.message || 'Failed to approve voucher'}` })
     },
   })
 
@@ -163,7 +165,7 @@ export default function PaymentVoucherDetailPage() {
         notes: paymentNotes,
       }),
     onSuccess: () => {
-      alert('Payment confirmed successfully')
+      addToast({ type: 'success', title: 'Payment confirmed', message: 'Payment confirmed successfully' })
       setShowConfirmPaymentModal(false)
       setPaymentReference('')
       setPaymentDate('')
@@ -171,7 +173,7 @@ export default function PaymentVoucherDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['payment-voucher', voucherId] })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.message || 'Failed to confirm payment'}`)
+      addToast({ type: 'error', title: 'Could not confirm payment', message: `Error: ${error.message || 'Failed to confirm payment'}` })
     },
   })
 
@@ -179,13 +181,13 @@ export default function PaymentVoucherDetailPage() {
   const rejectMutation = useMutation({
     mutationFn: () => apiClient.rejectPaymentVoucher(voucherId, rejectReason),
     onSuccess: () => {
-      alert('Voucher rejected')
+      addToast({ type: 'info', title: 'Voucher rejected', message: 'Voucher rejected' })
       setShowRejectModal(false)
       setRejectReason('')
       queryClient.invalidateQueries({ queryKey: ['payment-voucher', voucherId] })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.message || 'Failed to reject voucher'}`)
+      addToast({ type: 'error', title: 'Could not reject voucher', message: `Error: ${error.message || 'Failed to reject voucher'}` })
     },
   })
 
@@ -193,11 +195,11 @@ export default function PaymentVoucherDetailPage() {
   const cancelMutation = useMutation({
     mutationFn: () => apiClient.cancelPaymentVoucher(voucherId),
     onSuccess: () => {
-      alert('Voucher cancelled')
+      addToast({ type: 'info', title: 'Voucher cancelled', message: 'Voucher cancelled' })
       queryClient.invalidateQueries({ queryKey: ['payment-voucher', voucherId] })
     },
     onError: (error: any) => {
-      alert(`Error: ${error.message || 'Failed to cancel voucher'}`)
+      addToast({ type: 'error', title: 'Could not cancel voucher', message: `Error: ${error.message || 'Failed to cancel voucher'}` })
     },
   })
 
@@ -245,7 +247,7 @@ export default function PaymentVoucherDetailPage() {
       document.body.removeChild(a)
     } catch (error) {
       console.error('Error generating PDF:', error)
-      alert(`Failed to generate PDF: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      addToast({ type: 'error', title: 'PDF generation failed', message: `Failed to generate PDF: ${error instanceof Error ? error.message : 'Unknown error'}` })
     }
   }
 
