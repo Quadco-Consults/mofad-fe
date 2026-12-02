@@ -1,25 +1,24 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Search,
   Plus,
   CheckCircle,
   XCircle,
   Banknote,
-  Eye,
   X,
   Loader2,
   Clock,
-  Receipt,
-  AlertTriangle,
 } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
-import { Card, CardContent } from '@/components/ui/Card'
 import { Pagination } from '@/components/ui/Pagination'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Money } from '@/components/ui/Money'
+import { useRouter } from 'next/navigation'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
@@ -47,12 +46,6 @@ interface ExpenseRow {
 
 const PAGE_SIZE = 20
 
-const STATUS_BADGE: Record<string, string> = {
-  pending: 'bg-amber-100 text-amber-800 border-amber-200',
-  approved: 'bg-blue-100 text-blue-800 border-blue-200',
-  paid: 'bg-green-100 text-green-800 border-green-200',
-  rejected: 'bg-red-100 text-red-800 border-red-200',
-}
 
 const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' },
@@ -80,6 +73,7 @@ export default function ExpensesPage() {
   const { addToast } = useToast()
   const can = useCan()
 
+  const router = useRouter()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [typeFilter, setTypeFilter] = useState('all')
@@ -102,7 +96,7 @@ export default function ExpensesPage() {
     ...(dateTo ? { expense_date__lte: dateTo } : {}),
   }
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['expenses', 'list', page, filters],
     queryFn: () => apiClient.get('/expenses/', { ...filters, page, size: PAGE_SIZE }),
   })
@@ -189,20 +183,14 @@ export default function ExpensesPage() {
 
   return (
     <AppLayout>
-      <div className="space-y-6 p-4 sm:p-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">Expenses Management</h1>
-            <p className="text-gray-600">Record company expenses and move them through approval and payment</p>
-          </div>
-          {can('accounts.add_expense') && (
-            <Button onClick={() => setShowAdd(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              Add Expense
-            </Button>
-          )}
-        </div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Expenses"
+          subtitle="Record company expenses and move them through approval and payment."
+          actions={can('accounts.add_expense') ? (
+            <Button onClick={() => setShowAdd(true)}><Plus className="mr-2 h-4 w-4" /> Add expense</Button>
+          ) : undefined}
+        />
 
         {/* Summary */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -213,7 +201,7 @@ export default function ExpensesPage() {
                 key={c.key}
                 type="button"
                 onClick={() => applyFilter(setStatusFilter)(statusFilter === c.key ? 'all' : c.key)}
-                className={`text-left rounded-lg border bg-white p-4 hover:shadow transition-shadow ${statusFilter === c.key ? 'ring-2 ring-orange-400' : 'border-gray-200'}`}
+                className={`text-left rounded-lg border bg-white p-4 hover:shadow transition-shadow ${statusFilter === c.key ? 'ring-2 ring-primary-500' : 'border-gray-200'}`}
               >
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-gray-600 flex items-center gap-1">{c.label} <StatHint /></p>
@@ -228,138 +216,72 @@ export default function ExpensesPage() {
           })}
         </div>
 
-        {/* Filters */}
-        <Card>
-          <CardContent className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
-            <div className="relative lg:col-span-2">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
-              <input
-                type="text"
-                placeholder="Search number, description, vendor, invoice..."
-                value={searchTerm}
-                onChange={(e) => applyFilter(setSearchTerm)(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500"
-              />
-            </div>
-            <select value={statusFilter} onChange={(e) => applyFilter(setStatusFilter)(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg">
-              <option value="all">All statuses</option>
-              <option value="pending">Pending</option>
-              <option value="approved">Approved</option>
-              <option value="paid">Paid</option>
-              <option value="rejected">Rejected</option>
-            </select>
-            <select value={typeFilter} onChange={(e) => applyFilter(setTypeFilter)(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg">
-              <option value="all">All types</option>
-              {expenseTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-            <select value={methodFilter} onChange={(e) => applyFilter(setMethodFilter)(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-lg">
-              <option value="all">All payment methods</option>
-              {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
-            <div className="flex gap-2 lg:col-span-1">
-              <input type="date" value={dateFrom} onChange={(e) => applyFilter(setDateFrom)(e.target.value)} className="w-1/2 px-2 py-2 border border-gray-300 rounded-lg text-sm" aria-label="From date" />
-              <input type="date" value={dateTo} onChange={(e) => applyFilter(setDateTo)(e.target.value)} className="w-1/2 px-2 py-2 border border-gray-300 rounded-lg text-sm" aria-label="To date" />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Table */}
-        <Card>
-          <CardContent className="p-0">
-            {isLoading ? (
-              <div className="flex items-center justify-center py-16 text-gray-500">
-                <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading expenses...
-              </div>
-            ) : error ? (
-              <div className="p-6 flex items-center gap-3 text-red-700">
-                <AlertTriangle className="h-5 w-5" />
-                <span>{(error as any)?.message || 'Failed to load expenses.'}</span>
-                <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button>
-              </div>
-            ) : expenses.length === 0 ? (
-              <div className="py-16 text-center text-gray-500">
-                <Receipt className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-                {Object.keys(filters).length ? 'No expenses match your filters.' : 'No expenses recorded yet.'}
-              </div>
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="bg-gradient-to-r from-orange-500 to-amber-500 text-white text-left">
-                        <th className="px-4 py-3 font-semibold">Expense</th>
-                        <th className="px-4 py-3 font-semibold">Requested by</th>
-                        <th className="px-4 py-3 font-semibold">Type</th>
-                        <th className="px-4 py-3 font-semibold text-right">Amount</th>
-                        <th className="px-4 py-3 font-semibold">Date</th>
-                        <th className="px-4 py-3 font-semibold text-center">Status</th>
-                        <th className="px-4 py-3 font-semibold">Approved by</th>
-                        <th className="px-4 py-3 font-semibold text-center">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200">
-                      {expenses.map((e) => (
-                        <tr key={e.id} className="hover:bg-gray-50">
-                          <td className="px-4 py-3">
-                            <div className="font-medium text-gray-900">{e.description || '-'}</div>
-                            <div className="text-xs text-gray-500">
-                              {e.expense_number}{e.vendor_name ? ` · ${e.vendor_name}` : ''}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-gray-700">{e.created_by_name || '-'}</td>
-                          <td className="px-4 py-3">
-                            {e.expense_type_name ? (
-                              <span className="inline-block px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-medium">{e.expense_type_name}</span>
-                            ) : '-'}
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold text-gray-900 whitespace-nowrap">{formatCurrency(Number(e.amount))}</td>
-                          <td className="px-4 py-3 text-gray-700 whitespace-nowrap">{e.expense_date ? formatDate(e.expense_date) : '-'}</td>
-                          <td className="px-4 py-3 text-center">
-                            <span className={`px-2 py-1 rounded-full text-xs font-medium border ${STATUS_BADGE[e.status] || ''}`}>
-                              {e.status.charAt(0).toUpperCase() + e.status.slice(1)}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-gray-700">{e.approved_by_name || '-'}</td>
-                          <td className="px-4 py-3">
-                            <div className="flex justify-center gap-1.5">
-                              <Link href={`/accounts/expenses/${e.id}`} className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50" title="View">
-                                <Eye className="w-4 h-4 text-gray-600" />
-                              </Link>
-                              {e.status === 'pending' && (
-                                <>
-                                  {can('accounts.approve_expense') && (
-                                    <button onClick={() => setAction({ kind: 'approve', expense: e })} className="p-2 bg-green-500 hover:bg-green-600 text-white rounded-lg" title="Approve">
-                                      <CheckCircle className="w-4 h-4" />
-                                    </button>
-                                  )}
-                                  {can('accounts.reject_expense') && (
-                                    <button onClick={() => { setRejectReason(''); setAction({ kind: 'reject', expense: e }) }} className="p-2 bg-red-500 hover:bg-red-600 text-white rounded-lg" title="Reject">
-                                      <XCircle className="w-4 h-4" />
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                              {e.status === 'approved' && can('accounts.pay_expense') && (
-                                <button onClick={() => setAction({ kind: 'mark_paid', expense: e })} className="p-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg" title="Mark as paid">
-                                  <Banknote className="w-4 h-4" />
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+        <DataTable<ExpenseRow>
+          caption="Expenses"
+          columns={[
+            {
+              key: 'description', header: 'Expense', sortable: true,
+              render: (e) => (
+                <div>
+                  <div className="font-medium text-gray-900">{e.description || '-'}</div>
+                  <div className="text-xs text-gray-600">{e.expense_number}{e.vendor_name ? ` · ${e.vendor_name}` : ''}</div>
                 </div>
-                {totalPages > 1 && (
-                  <div className="p-4 border-t">
-                    <Pagination currentPage={page} totalPages={totalPages} totalCount={totalCount} pageSize={PAGE_SIZE} onPageChange={setPage} />
-                  </div>
-                )}
-              </>
-            )}
-          </CardContent>
-        </Card>
+              ),
+            },
+            { key: 'created_by_name', header: 'Requested by', sortable: true },
+            { key: 'expense_type_name', header: 'Type', sortable: true },
+            { key: 'amount', header: 'Amount', align: 'right', sortable: true, value: (e) => Number(e.amount) || 0, render: (e) => <Money value={e.amount} className="font-semibold" /> },
+            { key: 'expense_date', header: 'Date', sortable: true, render: (e) => (e.expense_date ? formatDate(e.expense_date) : '-') },
+            { key: 'status', header: 'Status', render: (e) => <StatusBadge status={e.status} /> },
+            { key: 'approved_by_name', header: 'Approved by' },
+            {
+              key: 'actions', header: 'Actions', value: () => '',
+              render: (e) => (
+                <div className="flex gap-1.5" onClick={(ev) => ev.stopPropagation()}>
+                  {e.status === 'pending' && can('accounts.reject_expense') && (
+                    <Button variant="outline" size="sm" onClick={() => { setRejectReason(''); setAction({ kind: 'reject', expense: e }) }}>Reject</Button>
+                  )}
+                  {e.status === 'pending' && can('accounts.approve_expense') && (
+                    <Button size="sm" onClick={() => setAction({ kind: 'approve', expense: e })}>Approve</Button>
+                  )}
+                  {e.status === 'approved' && can('accounts.pay_expense') && (
+                    <Button size="sm" onClick={() => setAction({ kind: 'mark_paid', expense: e })}>Mark paid</Button>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+          rows={expenses}
+          rowKey={(e) => e.id}
+          loading={isLoading}
+          error={error ? ((error as any)?.message || 'Could not load expenses.') : null}
+          server={{ search: searchTerm, onSearch: applyFilter(setSearchTerm), filter: statusFilter === 'all' ? '' : statusFilter, onFilter: (v) => applyFilter(setStatusFilter)(v || 'all') }}
+          searchPlaceholder="Search number, description, vendor, invoice"
+          filters={[
+            { value: 'pending', label: 'Pending' },
+            { value: 'approved', label: 'Approved' },
+            { value: 'paid', label: 'Paid' },
+            { value: 'rejected', label: 'Rejected' },
+          ]}
+          toolbar={
+            <>
+              <select aria-label="Expense type" value={typeFilter} onChange={(e) => applyFilter(setTypeFilter)(e.target.value)} className="h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm">
+                <option value="all">All types</option>
+                {expenseTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              <select aria-label="Payment method" value={methodFilter} onChange={(e) => applyFilter(setMethodFilter)(e.target.value)} className="h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm">
+                <option value="all">All methods</option>
+                {PAYMENT_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+              <input type="date" aria-label="From date" value={dateFrom} onChange={(e) => applyFilter(setDateFrom)(e.target.value)} className="h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm" />
+              <input type="date" aria-label="To date" value={dateTo} onChange={(e) => applyFilter(setDateTo)(e.target.value)} className="h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm" />
+            </>
+          }
+          exportName="expenses"
+          onRowClick={(e) => router.push(`/accounts/expenses/${e.id}`)}
+          emptyTitle="No expenses recorded yet"
+          footer={totalPages > 1 ? <Pagination currentPage={page} totalPages={totalPages} totalCount={totalCount} pageSize={PAGE_SIZE} onPageChange={setPage} /> : undefined}
+        />
       </div>
 
       {/* Approve / mark paid */}

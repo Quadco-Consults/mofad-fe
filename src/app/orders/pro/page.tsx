@@ -1,38 +1,28 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Money, formatMoney } from '@/components/ui/Money'
 import { BulkActionBar } from '@/components/ui/BulkActionBar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
-import { formatCurrency, formatDateTime } from '@/lib/utils'
-import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { formatDateTime } from '@/lib/utils'
 import {
   Plus,
-  Search,
-  Download,
-  Eye,
   Edit,
   Trash2,
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertTriangle,
-  Truck,
-  Package,
-  Send,
-  FileCheck,
-  PackageCheck,
 } from 'lucide-react'
-import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
+import { csvDateStamp } from '@/lib/exportCsv'
 
 interface PRO {
   id: number
@@ -80,80 +70,8 @@ interface PROStats {
   pending_value: number
 }
 
-const getStatusIcon = (status: string) => {
-  switch (status) {
-    case 'draft':
-      return <Clock className="w-4 h-4 text-gray-500" />
-    case 'pending_review':
-      return <Clock className="w-4 h-4 text-yellow-500" />
-    case 'pending_approval':
-      return <Clock className="w-4 h-4 text-purple-500" />
-    case 'approved':
-      return <CheckCircle className="w-4 h-4 text-green-500" />
-    case 'rejected':
-      return <XCircle className="w-4 h-4 text-red-500" />
-    case 'sent':
-      return <Send className="w-4 h-4 text-indigo-500" />
-    case 'confirmed':
-      return <FileCheck className="w-4 h-4 text-teal-500" />
-    case 'partially_delivered':
-      return <Truck className="w-4 h-4 text-orange-500" />
-    case 'delivered':
-      return <PackageCheck className="w-4 h-4 text-emerald-500" />
-    case 'cancelled':
-      return <XCircle className="w-4 h-4 text-red-500" />
-    default:
-      return <Clock className="w-4 h-4 text-gray-500" />
-  }
-}
 
-const getStatusBadge = (status: string) => {
-  const colors: Record<string, string> = {
-    draft: 'bg-gray-100 text-gray-800',
-    pending_review: 'bg-yellow-100 text-yellow-800',
-    pending_approval: 'bg-purple-100 text-purple-800',
-    approved: 'bg-green-100 text-green-800',
-    rejected: 'bg-red-100 text-red-800',
-    sent: 'bg-indigo-100 text-indigo-800',
-    confirmed: 'bg-teal-100 text-teal-800',
-    partially_delivered: 'bg-orange-100 text-orange-800',
-    delivered: 'bg-emerald-100 text-emerald-800',
-    cancelled: 'bg-red-100 text-red-800'
-  }
 
-  const labels: Record<string, string> = {
-    draft: 'Draft',
-    pending_review: 'Pending Review',
-    pending_approval: 'Pending Approval',
-    approved: 'Approved',
-    rejected: 'Rejected',
-    sent: 'Sent',
-    confirmed: 'Confirmed',
-    partially_delivered: 'Partial',
-    delivered: 'Delivered',
-    cancelled: 'Cancelled'
-  }
-
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[status] || colors.draft}`}>
-      {labels[status] || status}
-    </span>
-  )
-}
-
-const getDeliveryBadge = (status: string) => {
-  const colors: Record<string, string> = {
-    pending: 'bg-yellow-100 text-yellow-800',
-    partial: 'bg-orange-100 text-orange-800',
-    completed: 'bg-green-100 text-green-800'
-  }
-
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[status] || colors.pending}`}>
-      {status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Pending'}
-    </span>
-  )
-}
 
 export default function PROPage() {
   const router = useRouter()
@@ -161,7 +79,6 @@ export default function PROPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'approved'>('all')
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [deliveryFilter, setDeliveryFilter] = useState('')
@@ -171,16 +88,6 @@ export default function PROPage() {
   const [proToDelete, setProToDelete] = useState<PRO | null>(null)
   const pageSize = 20
 
-  // Auto-update status filter when tab changes
-  useEffect(() => {
-    if (activeTab === 'pending') {
-      setStatusFilter('pending_review,reviewed,pending_approval')
-    } else if (activeTab === 'approved') {
-      setStatusFilter('approved,sent,confirmed,partially_delivered,delivered')
-    } else {
-      setStatusFilter('')
-    }
-  }, [activeTab])
 
   // Fetch PROs with pagination and filters
   const { data: proData, isLoading } = useQuery({
@@ -273,338 +180,33 @@ export default function PROPage() {
     setCurrentPage(1)
   }
 
+  const cards = [
+    { label: 'Waiting for goods', value: String((stats?.sent || 0) + (stats?.confirmed || 0) + (stats?.partially_delivered || 0)) },
+    { label: 'Value still to receive', value: formatMoney(stats?.pending_value || 0) },
+    { label: 'Drafts', value: String(stats?.draft || 0) },
+    { label: 'All purchase orders', value: String(stats?.total || 0) },
+  ]
+
   return (
     <AppLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Purchase Orders (PRO)</h1>
-            <p className="text-muted-foreground">Manage purchase orders and supplier communications</p>
-          </div>
-          <div className="flex items-center gap-2">
-            {can('orders.add_pro') && (
-            <Button
-              className="mofad-btn-primary"
-              onClick={() => router.push('/orders/pro/create')}
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              New PRO
-            </Button>
-            )}
-          </div>
-        </div>
+        <PageHeader
+          title="Purchase orders (PRO)"
+          subtitle="Orders to suppliers, through review and approval to goods received."
+          actions={can('orders.add_pro') ? (
+            <Button onClick={() => router.push('/orders/pro/create')}><Plus className="mr-2 h-4 w-4" /> New purchase order</Button>
+          ) : undefined}
+        />
 
-        {/* Tab Navigation */}
-        <Card>
-          <CardContent className="p-0">
-            <div className="flex border-b border-border">
-              <button
-                onClick={() => setActiveTab('all')}
-                className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 font-medium transition-colors ${
-                  activeTab === 'all'
-                    ? 'text-primary border-b-2 border-primary bg-primary/5'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-              >
-                <Package className="w-4 h-4" />
-                <span>All PROs</span>
-                <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                  activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                }`}>
-                  {stats?.total || 0}
-                </span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('pending')}
-                className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 font-medium transition-colors ${
-                  activeTab === 'pending'
-                    ? 'text-primary border-b-2 border-primary bg-primary/5'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-              >
-                <Clock className="w-4 h-4" />
-                <span>Pending Approval</span>
-                <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                  activeTab === 'pending' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                }`}>
-                  {(stats?.draft || 0)}
-                </span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('approved')}
-                className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 font-medium transition-colors ${
-                  activeTab === 'approved'
-                    ? 'text-primary border-b-2 border-primary bg-primary/5'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-              >
-                <PackageCheck className="w-4 h-4" />
-                <span>Approved</span>
-                <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                  activeTab === 'approved' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                }`}>
-                  {(stats?.sent || 0) + (stats?.confirmed || 0) + (stats?.partially_delivered || 0) + (stats?.delivered || 0)}
-                </span>
-              </button>
+        <section aria-label="Summary" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {cards.map((c) => (
+            <div key={c.label} className="rounded-xl border border-gray-200 bg-white p-4">
+              <p className="text-sm text-gray-600">{c.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{c.value}</p>
             </div>
-          </CardContent>
-        </Card>
+          ))}
+        </section>
 
-        {/* Stats Cards - Dynamic based on active tab */}
-        {activeTab === 'all' && (
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Total PROs</p>
-                    <p className="text-2xl font-bold text-primary">{stats?.total || 0}</p>
-                  </div>
-                  <Package className="w-8 h-8 text-primary/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Sent</p>
-                    <p className="text-2xl font-bold text-yellow-600">{stats?.sent || 0}</p>
-                  </div>
-                  <Send className="w-8 h-8 text-yellow-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Confirmed</p>
-                    <p className="text-2xl font-bold text-blue-600">{stats?.confirmed || 0}</p>
-                  </div>
-                  <FileCheck className="w-8 h-8 text-blue-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Delivered</p>
-                    <p className="text-2xl font-bold text-green-600">{stats?.delivered || 0}</p>
-                  </div>
-                  <PackageCheck className="w-8 h-8 text-green-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground flex items-center gap-1">Pending Value <StatHint /></p>
-                    <p className="text-2xl font-bold text-secondary">
-                      <StatValue value={stats?.pending_value || 0} />
-                    </p>
-                  </div>
-                  <AlertTriangle className="w-8 h-8 text-secondary/60" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {activeTab === 'pending' && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Draft</p>
-                    <p className="text-2xl font-bold text-gray-600">{stats?.draft || 0}</p>
-                  </div>
-                  <Clock className="w-8 h-8 text-gray-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground flex items-center gap-1">Total Value <StatHint /></p>
-                    <p className="text-2xl font-bold text-primary">
-                      <StatValue value={stats?.total_value || 0} />
-                    </p>
-                  </div>
-                  <Package className="w-8 h-8 text-primary/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground flex items-center gap-1">Pending Value <StatHint /></p>
-                    <p className="text-2xl font-bold text-orange-600">
-                      <StatValue value={stats?.pending_value || 0} />
-                    </p>
-                  </div>
-                  <AlertTriangle className="w-8 h-8 text-orange-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Count</p>
-                    <p className="text-2xl font-bold text-secondary">{totalCount}</p>
-                  </div>
-                  <Package className="w-8 h-8 text-secondary/60" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {activeTab === 'approved' && (
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Sent</p>
-                    <p className="text-2xl font-bold text-yellow-600">{stats?.sent || 0}</p>
-                  </div>
-                  <Send className="w-8 h-8 text-yellow-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Confirmed</p>
-                    <p className="text-2xl font-bold text-blue-600">{stats?.confirmed || 0}</p>
-                  </div>
-                  <FileCheck className="w-8 h-8 text-blue-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Partial</p>
-                    <p className="text-2xl font-bold text-orange-600">{stats?.partially_delivered || 0}</p>
-                  </div>
-                  <Truck className="w-8 h-8 text-orange-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Delivered</p>
-                    <p className="text-2xl font-bold text-green-600">{stats?.delivered || 0}</p>
-                  </div>
-                  <PackageCheck className="w-8 h-8 text-green-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Total Count</p>
-                    <p className="text-2xl font-bold text-primary">{totalCount}</p>
-                  </div>
-                  <Package className="w-8 h-8 text-primary/60" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {/* Filters and Search */}
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input
-                    type="text"
-                    placeholder="Search by PRO number, title, supplier..."
-                    className="w-full pl-10 pr-4 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                    value={searchTerm}
-                    onChange={(e) => handleSearch(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-2">
-                <select
-                  className="px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                  value={statusFilter}
-                  onChange={(e) => handleStatusFilter(e.target.value)}
-                >
-                  <option value="">All Status</option>
-                  <option value="draft">Draft</option>
-                  <option value="sent">Sent</option>
-                  <option value="confirmed">Confirmed</option>
-                  <option value="partially_delivered">Partially Delivered</option>
-                  <option value="delivered">Delivered</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-
-                <select
-                  className="px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                  value={deliveryFilter}
-                  onChange={(e) => handleDeliveryFilter(e.target.value)}
-                >
-                  <option value="">All Delivery</option>
-                  <option value="pending">Pending</option>
-                  <option value="partial">Partial</option>
-                  <option value="completed">Completed</option>
-                </select>
-
-                <Button
-                  variant="outline"
-                  disabled={pros.length === 0}
-                  onClick={() => downloadCsv(
-                    `pros-${csvDateStamp()}.csv`,
-                    ['PRO number', 'Created by', 'Reviewed by', 'Approved by', 'Supplier', 'Warehouse', 'Total amount', 'Received value', 'Pending value', 'Status', 'Delivery', 'Created'],
-                    pros.map((pro) => [
-                      pro.pro_number, pro.created_by_name, pro.reviewed_by_name, pro.approved_by_name, pro.supplier,
-                      pro.delivery_location_name, Number(pro.total_amount) || 0, Number((pro as any).received_value) || 0,
-                      Number((pro as any).pending_value) || 0, pro.status, pro.delivery_status, pro.created_at,
-                    ]),
-                  )}
-                >
-                  <Download className="w-4 h-4 mr-2" />
-                  Export
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Bulk Action Bar */}
         {selection.selectedCount > 0 && can('orders.delete_pro') && (
           <BulkActionBar
             selectedCount={selection.selectedCount}
@@ -615,175 +217,77 @@ export default function PROPage() {
           />
         )}
 
-        {/* PRO List */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Purchase Orders ({totalCount})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="space-y-4">
-                {[...Array(5)].map((_, i) => (
-                  <div key={i} className="animate-pulse">
-                    <div className="h-16 bg-muted rounded-md"></div>
-                  </div>
-                ))}
-              </div>
-            ) : pros.length === 0 ? (
-              <div className="text-center py-12">
-                <Package className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-foreground mb-2">No Purchase Orders</h3>
-                <p className="text-muted-foreground mb-4">Get started by creating your first PRO.</p>
-                {can('orders.add_pro') && (
-                <Button
-                  className="mofad-btn-primary"
-                  onClick={() => router.push('/orders/pro/create')}
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Create PRO
-                </Button>
-                )}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-border">
-                      <th className="text-left py-3 px-4">
-                        <input
-                          type="checkbox"
-                          checked={selection.isAllSelected(pros)}
-                          onChange={() => selection.toggleAll(pros)}
-                          className="rounded border-gray-300"
-                        />
-                      </th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">PRO Number</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Created By</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Reviewed By</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Approved By</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Supplier</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Warehouse</th>
-                      <th className="text-right py-3 px-4 font-medium text-muted-foreground">Total Amount</th>
-                      <th className="text-right py-3 px-4 font-medium text-muted-foreground">Received Value</th>
-                      <th className="text-right py-3 px-4 font-medium text-muted-foreground">Pending Value</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Status</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Delivery</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Created</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pros.map((pro) => {
-                      // Use received_value and pending_value from backend
-                      const totalOrderValue = Number(pro.total_amount) || 0
-                      const receivedValue = Number((pro as any).received_value) || 0
-                      const pendingValue = Number((pro as any).pending_value) || 0
-
-                      return (
-                        <tr key={pro.id} className="border-b border-border hover:bg-muted/50">
-                          <td className="py-3 px-4">
-                            <input
-                              type="checkbox"
-                              checked={selection.isSelected(pro.id)}
-                              onChange={() => selection.toggle(pro.id)}
-                              className="rounded border-gray-300"
-                            />
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center">
-                              {getStatusIcon(pro.status)}
-                              <span className="ml-2 font-medium">{pro.pro_number}</span>
-                            </div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="text-sm">{pro.created_by_name || '-'}</span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="text-sm">{pro.reviewed_by_name || '-'}</span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="text-sm">{pro.approved_by_name || '-'}</span>
-                          </td>
-                          <td className="py-3 px-4">{pro.supplier || '-'}</td>
-                          <td className="py-3 px-4">
-                            {pro.delivery_location_name ? (
-                              <span className="text-sm">{pro.delivery_location_name}</span>
-                            ) : (
-                              <span className="text-sm text-gray-400">Not specified</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-right font-medium">
-                            {formatCurrency(totalOrderValue)}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <span className="font-medium text-green-600">
-                              {formatCurrency(receivedValue)}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <span className={`font-medium ${pendingValue > 0 ? 'text-orange-600' : 'text-gray-400'}`}>
-                              {formatCurrency(pendingValue)}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4">{getStatusBadge(pro.status)}</td>
-                          <td className="py-3 px-4">{getDeliveryBadge(pro.delivery_status)}</td>
-                          <td className="py-3 px-4 text-sm text-muted-foreground">
-                            {formatDateTime(pro.created_at)}
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-1">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => router.push(`/orders/pro/${pro.id}`)}
-                                title="View Details"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </Button>
-                              {pro.status === 'draft' && can('orders.change_pro') && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => router.push(`/orders/pro/${pro.id}/edit`)}
-                                  title="Edit"
-                                >
-                                  <Edit className="w-4 h-4" />
-                                </Button>
-                              )}
-                              {pro.status === 'draft' && can('orders.delete_pro') && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleDelete(pro)}
-                                  title="Delete"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </Button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="mt-4">
-                <Pagination
-                  currentPage={currentPage}
-                  totalPages={totalPages}
-                  totalCount={totalCount}
-                  pageSize={pageSize}
-                  onPageChange={setCurrentPage}
-                />
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <DataTable<PRO>
+          caption="Purchase orders"
+          columns={[
+            { key: 'pro_number', header: 'Order', sortable: true, render: (pro) => <span className="font-mono font-semibold text-gray-900">{pro.pro_number}</span> },
+            {
+              key: 'supplier', header: 'Supplier', sortable: true, value: (pro) => pro.supplier || '',
+              render: (pro) => (
+                <div>
+                  <div className="font-medium text-gray-900">{pro.supplier || '—'}</div>
+                  <div className="text-xs text-gray-600">{pro.delivery_location_name || 'No warehouse set'}</div>
+                </div>
+              ),
+            },
+            { key: 'total_amount', header: 'Total', align: 'right', sortable: true, value: (pro) => Number(pro.total_amount) || 0, render: (pro) => <Money value={pro.total_amount} className="font-semibold" /> },
+            { key: 'received_value', header: 'Received', align: 'right', value: (pro: any) => Number(pro.received_value) || 0, render: (pro: any) => <Money value={pro.received_value || 0} /> },
+            {
+              key: 'pending_value', header: 'Still to receive', align: 'right', sortable: true, value: (pro: any) => Number(pro.pending_value) || 0,
+              render: (pro: any) => (Number(pro.pending_value) > 0 ? <Money value={pro.pending_value} className="font-medium" /> : <span className="text-gray-400">—</span>),
+            },
+            { key: 'status', header: 'Status', render: (pro) => <StatusBadge status={pro.status} /> },
+            {
+              key: 'people', header: 'Raised by', value: (pro) => pro.created_by_name || '',
+              render: (pro) => (
+                <div className="text-sm">
+                  <div>{pro.created_by_name || '—'}</div>
+                  {pro.approved_by_name && <div className="text-xs text-gray-600">Approved: {pro.approved_by_name}</div>}
+                </div>
+              ),
+            },
+            { key: 'created_at', header: 'Raised', sortable: true, render: (pro) => <span className="text-gray-600">{formatDateTime(pro.created_at)}</span> },
+            {
+              key: 'actions', header: 'Actions', value: () => '',
+              render: (pro) => (
+                <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                  {pro.status === 'draft' && can('orders.change_pro') && (
+                    <Button variant="ghost" size="sm" onClick={() => router.push(`/orders/pro/${pro.id}/edit`)} aria-label={`Edit ${pro.pro_number}`}><Edit className="h-4 w-4" /></Button>
+                  )}
+                  {pro.status === 'draft' && can('orders.delete_pro') && (
+                    <Button variant="ghost" size="sm" onClick={() => handleDelete(pro)} aria-label={`Delete ${pro.pro_number}`}><Trash2 className="h-4 w-4 text-red-600" /></Button>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+          rows={pros}
+          rowKey={(pro) => pro.id}
+          loading={isLoading}
+          server={{ search: searchTerm, onSearch: handleSearch, filter: statusFilter, onFilter: handleStatusFilter }}
+          searchPlaceholder="Search by number, title or supplier"
+          filters={[
+            { value: 'draft', label: 'Drafts' },
+            { value: 'pending_review,reviewed,pending_approval', label: 'Waiting for approval' },
+            { value: 'approved,sent,confirmed,partially_delivered', label: 'Waiting for goods' },
+            { value: 'delivered', label: 'Received' },
+            { value: 'rejected,cancelled', label: 'Rejected' },
+          ]}
+          toolbar={
+            <select aria-label="Delivery" value={deliveryFilter} onChange={(e) => handleDeliveryFilter(e.target.value)} className="h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm">
+              <option value="">All deliveries</option>
+              <option value="pending">Not delivered</option>
+              <option value="partial">Part delivered</option>
+              <option value="completed">Fully delivered</option>
+            </select>
+          }
+          exportName={`purchase-orders-${csvDateStamp()}`}
+          selection={can('orders.delete_pro') ? selection : undefined}
+          onRowClick={(pro) => router.push(`/orders/pro/${pro.id}`)}
+          emptyTitle="No purchase orders yet"
+          emptyAction={can('orders.add_pro') ? <Button onClick={() => router.push('/orders/pro/create')}><Plus className="mr-2 h-4 w-4" /> New purchase order</Button> : undefined}
+          footer={totalPages > 1 ? <Pagination currentPage={currentPage} totalPages={totalPages} totalCount={totalCount} pageSize={pageSize} onPageChange={setCurrentPage} /> : undefined}
+        />
       </div>
 
       {/* Delete Confirmation Modal */}

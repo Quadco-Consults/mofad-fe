@@ -449,10 +449,20 @@ export function Sidebar({ collapsed }: SidebarProps) {
     }
   }, [pathname])
 
-  const renderNavItem = (item: NavItem, depth = 0, siblings: NavItem[] = []) => {
-    const matches = (href: string) => pathname === href || pathname.startsWith(href + '/')
-    const isActive = matches(item.href) &&
-      !siblings.some((other) => other !== item && other.href.length > item.href.length && other.href.startsWith(item.href) && matches(other.href))
+  // The one menu link for this page: the longest href that matches it, across the whole menu
+  // (/accounts must not light up on /accounts/lodgements). A parent is active when it holds it.
+  const matchesPath = (href: string) => pathname === href || pathname.startsWith(href + '/')
+  const activeHref = useMemo(() => {
+    const all: NavItem[] = []
+    const walk = (items: NavItem[]) => items.forEach((i) => { all.push(i); if (i.children) walk(i.children) })
+    walk(navigation)
+    navigationSections.forEach((sec) => walk(sec.items))
+    return all.filter((i) => matchesPath(i.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
+
+  const renderNavItem = (item: NavItem, depth = 0, _siblings: NavItem[] = []) => {
+    const isActive = !!activeHref && (item.href === activeHref || !!item.children?.some((c) => c.href === activeHref))
     const hasChildren = item.children && item.children.length > 0
     const isExpanded = expandedItems.includes(item.href)
     const Icon = item.icon
@@ -582,7 +592,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
       <nav ref={navRef} className="flex-1 py-4 overflow-y-auto scrollbar-thin">
         <div className={cn(collapsed ? "px-2" : "px-3")}>
           {/* Render main navigation (Dashboard) */}
-          {navWithCounts.map((item) => renderNavItem(item))}
+          {navWithCounts.map((item) => renderNavItem(item, 0, navWithCounts))}
 
           {/* Render sectioned navigation */}
           {filteredNavigationSections.map((section, sectionIndex) => (
@@ -596,7 +606,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
 
               {/* Section Items */}
               <div>
-                {section.items.map((item: NavItem) => renderNavItem(item))}
+                {section.items.map((item: NavItem) => renderNavItem(item, 0, section.items))}
               </div>
             </div>
           ))}

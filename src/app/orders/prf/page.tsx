@@ -4,126 +4,40 @@ import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Checkbox } from '@/components/ui/Checkbox'
 import { Pagination } from '@/components/ui/Pagination'
 import { BulkActionBar } from '@/components/ui/BulkActionBar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
-import { formatCurrency, formatDateTime } from '@/lib/utils'
-import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { formatDateTime } from '@/lib/utils'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable, type Column } from '@/components/ui/DataTable'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Money } from '@/components/ui/Money'
 import { useToast } from '@/components/ui/Toast'
-import { PRF, Product, Customer } from '@/types/api'
+import { PRF } from '@/types/api'
 import PRFReversalModal from '@/components/orders/PRFReversalModal'
 import { canReversePRF } from '@/types/reversals'
 import {
   Plus,
-  Search,
-  Download,
-  Eye,
   Edit,
   Trash2,
   Clock,
   CheckCircle,
-  XCircle,
   AlertTriangle,
   X,
   Save,
-  Calendar,
-  User,
-  Building,
   Loader2,
-  RefreshCw,
-  Send,
   Check,
   Ban,
   RotateCcw,
 } from 'lucide-react'
-import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
+import { csvDateStamp } from '@/lib/exportCsv'
 
-const getStatusIcon = (status: string) => {
-  switch (status) {
-    case 'draft':
-      return <Edit className="w-4 h-4 text-gray-500" />
-    case 'pending_review':
-      return <Clock className="w-4 h-4 text-yellow-500" />
-    case 'pending_approval':
-      return <Clock className="w-4 h-4 text-orange-500" />
-    case 'approved':
-      return <CheckCircle className="w-4 h-4 text-green-500" />
-    case 'payment_confirmed':
-      return <CheckCircle className="w-4 h-4 text-green-600" />
-    case 'ready_for_issue':
-      return <CheckCircle className="w-4 h-4 text-blue-500" />
-    case 'goods_issued':
-      return <CheckCircle className="w-4 h-4 text-purple-500" />
-    case 'rejected':
-      return <XCircle className="w-4 h-4 text-red-500" />
-    case 'partially_fulfilled':
-      return <AlertTriangle className="w-4 h-4 text-blue-500" />
-    case 'fulfilled':
-      return <CheckCircle className="w-4 h-4 text-green-700" />
-    case 'cancelled':
-      return <Ban className="w-4 h-4 text-gray-500" />
-    default:
-      return <Clock className="w-4 h-4 text-gray-500" />
-  }
-}
 
-const getStatusBadge = (status: string) => {
-  const colors: Record<string, string> = {
-    draft: 'bg-gray-100 text-gray-800',
-    pending_review: 'bg-yellow-100 text-yellow-800',
-    pending_approval: 'bg-orange-100 text-orange-800',
-    approved: 'bg-green-100 text-green-800',
-    payment_confirmed: 'bg-green-200 text-green-900',
-    ready_for_issue: 'bg-blue-100 text-blue-800',
-    goods_issued: 'bg-purple-100 text-purple-800',
-    rejected: 'bg-red-100 text-red-800',
-    partially_fulfilled: 'bg-purple-100 text-purple-800',
-    fulfilled: 'bg-green-300 text-green-900',
-    cancelled: 'bg-gray-200 text-gray-700',
-  }
 
-  const labels: Record<string, string> = {
-    draft: 'Draft',
-    pending_review: 'Pending Review',
-    pending_approval: 'Pending Approval',
-    approved: 'Approved',
-    payment_confirmed: 'Payment Confirmed',
-    ready_for_issue: 'Ready for Issue',
-    goods_issued: 'Goods Issued',
-    rejected: 'Rejected',
-    partially_fulfilled: 'Partially Fulfilled',
-    fulfilled: 'Fulfilled',
-    cancelled: 'Cancelled',
-  }
-
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[status] || colors.draft}`}>
-      {labels[status] || status}
-    </span>
-  )
-}
-
-const getPriorityBadge = (priority: string) => {
-  const colors: Record<string, string> = {
-    low: 'bg-gray-100 text-gray-800',
-    medium: 'bg-yellow-100 text-yellow-800',
-    high: 'bg-orange-100 text-orange-800',
-    urgent: 'bg-red-100 text-red-800',
-  }
-
-  const displayPriority = priority || 'medium'
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[displayPriority] || colors.medium}`}>
-      {displayPriority.charAt(0).toUpperCase() + displayPriority.slice(1)}
-    </span>
-  )
-}
 
 const getPaymentStatusBadge = (prf: any) => {
   if (prf.payment_confirmed) {
@@ -240,13 +154,10 @@ export default function PRFPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'approved'>('all')
   const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [priorityFilter, setPriorityFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize] = useState(20)
-  const [showAddModal, setShowAddModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false)
@@ -259,78 +170,28 @@ export default function PRFPage() {
   const [formData, setFormData] = useState<PRFFormData>(initialFormData)
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
   // Searchable dropdown state
-  const [customerSearch, setCustomerSearch] = useState('')
-  const [debouncedCustomerSearch, setDebouncedCustomerSearch] = useState('')
-  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false)
-  const [productSearches, setProductSearches] = useState<Record<number, string>>({})
-  const [showProductDropdowns, setShowProductDropdowns] = useState<Record<number, boolean>>({})
 
   // Selection hook for bulk operations
   const selection = useSelection<PRF>()
 
-  // Reset page when filters or tab changes
+  // Back to page 1 when the search or filter changes
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchTerm, statusFilter, priorityFilter, activeTab])
+  }, [searchTerm, statusFilter])
 
-  // Update status filter when tab changes
-  useEffect(() => {
-    if (activeTab === 'pending') {
-      setStatusFilter('pending_review,pending_approval')
-    } else if (activeTab === 'approved') {
-      setStatusFilter('approved,partially_fulfilled,fulfilled')
-    } else {
-      setStatusFilter('all')
-    }
-  }, [activeTab])
-
-  // Debounce customer search to avoid API call on every keystroke
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedCustomerSearch(customerSearch)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [customerSearch])
 
   // Fetch PRFs from the backend. Errors surface in the UI - there is no fake-data fallback.
-  const { data: prfData, isLoading, error, refetch } = useQuery({
-    queryKey: ['prfs', searchTerm, statusFilter, priorityFilter, currentPage, pageSize],
+  const { data: prfData, isLoading, error } = useQuery({
+    queryKey: ['prfs', searchTerm, statusFilter, currentPage, pageSize],
     queryFn: () => apiClient.getPrfs({
       page: currentPage,
       page_size: pageSize,
-      status: statusFilter !== 'all' ? statusFilter : undefined,
-      priority: priorityFilter !== 'all' ? priorityFilter : undefined,
+      status: statusFilter || undefined,
       search: searchTerm || undefined,
     }),
   })
 
-  // Fetch customers for customer selection (server-side search with debounce)
-  const { data: allCustomersData, isLoading: isCustomersLoading } = useQuery({
-    queryKey: ['customers', debouncedCustomerSearch],
-    queryFn: async () => {
-      const params: Record<string, any> = {
-        page_size: 30,
-        ordering: 'name',
-        status: 'active',
-      }
-      if (debouncedCustomerSearch.trim()) {
-        params.search = debouncedCustomerSearch.trim()
-      }
-      return await apiClient.get<any[]>('/customers/', params)
-    },
-    staleTime: 1000 * 30, // 30 seconds
-  })
 
-  // Fetch products (global query - individual item searches handled via client-side filter)
-  // Uses apiClient.getProducts() which correctly passes 'size' (not 'page_size') matching products page
-  const { data: productsData, isLoading: isProductsLoading } = useQuery({
-    queryKey: ['products'],
-    queryFn: () => apiClient.getProducts({
-      size: 200,        // backend uses 'size', not 'page_size'
-      is_active: true,
-    }),
-    staleTime: 1000 * 60 * 5, // 5 minutes
-  })
 
   // Helper to extract array from API response (handles paginated and direct array responses)
   const extractResults = (data: any) => {
@@ -343,8 +204,6 @@ export default function PRFPage() {
   }
 
   const prfs = extractResults(prfData).filter(Boolean)
-  const customers = extractResults(allCustomersData)
-  const products = extractResults(productsData)
 
   // Pagination calculations (server-side pagination)
   const totalCount = (prfData as any)?.paginator?.count || (prfData as any)?.count || prfs.length
@@ -372,19 +231,7 @@ export default function PRFPage() {
     }
   }
 
-  const createMutation = useMutation({
-    mutationFn: (data: PRFFormData) => apiClient.createPrf(transformFormDataToApiFormat(data)),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['prfs'] })
-      setShowAddModal(false)
-      resetForm()
-      addToast({ type: 'success', title: 'Success', message: 'PRF created successfully' })
-    },
-    onError: (error: any) => {
-      addToast({ type: 'error', title: 'Error', message: error.message || 'Failed to create PRF' })
-      if (error.errors) setFormErrors(error.errors)
-    },
-  })
+
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: number; data: Partial<PRFFormData> }) =>
@@ -503,64 +350,6 @@ export default function PRFPage() {
   }
 
   // Helper functions for managing PRF items
-  const addItem = () => {
-    setFormData({
-      ...formData,
-      items: [
-        ...formData.items,
-        {
-          product: 0,
-          quantity: 1,
-          unit_price: 0,
-          total_amount: 0,
-        }
-      ]
-    })
-  }
-
-  const removeItem = (index: number) => {
-    const newItems = formData.items.filter((_, i) => i !== index)
-    const newTotal = newItems.reduce((sum, item) => sum + item.total_amount, 0)
-    setFormData({
-      ...formData,
-      items: newItems,
-      estimated_total: newTotal
-    })
-  }
-
-  const updateItem = (index: number, field: keyof PRFItem, value: any) => {
-    const newItems = [...formData.items]
-    const item = { ...newItems[index] }
-
-    if (field === 'product') {
-      const selectedProduct = products.find((p: any) => p.id === value)
-      if (selectedProduct) {
-        item.product = value
-        item.product_name = selectedProduct.name
-        item.product_code = selectedProduct.code
-        item.unit_price = selectedProduct.bulk_selling_price || 0 // Use direct sales price
-      }
-    } else if (field === 'quantity') {
-      item.quantity = value
-    } else {
-      (item as any)[field] = value
-    }
-
-    // Recalculate total amount for this item
-    item.total_amount = item.quantity * item.unit_price
-
-    newItems[index] = item
-
-    // Recalculate estimated total
-    const newTotal = newItems.reduce((sum, item) => sum + item.total_amount, 0)
-
-    setFormData({
-      ...formData,
-      items: newItems,
-      estimated_total: newTotal
-    })
-  }
-
   const generateOrderReference = (customerCode: string): string => {
     const now = new Date()
     const year = now.getFullYear()
@@ -569,25 +358,6 @@ export default function PRFPage() {
     const time = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0')
 
     return `ORD-${customerCode}-${year}${month}${day}-${time}`
-  }
-
-  const selectCustomer = (customerId: number) => {
-    const selectedCustomer = customers.find((c: any) => c.id === customerId)
-    if (selectedCustomer) {
-      const orderRef = generateOrderReference(selectedCustomer.customer_code || 'GEN')
-      const addressParts = [selectedCustomer.address, selectedCustomer.city].filter(Boolean)
-      const addressText = addressParts.join(', ') || ''
-      setFormData({
-        ...formData,
-        customer: customerId,
-        customer_name: selectedCustomer.name || selectedCustomer.business_name || '',
-        order_reference: orderRef,
-        customer_location: customerId, // use customer id as location ref
-        customer_location_name: addressText
-      })
-      setCustomerSearch(selectedCustomer.name || selectedCustomer.business_name || '')
-      setShowCustomerDropdown(false)
-    }
   }
 
   const handleAdd = () => {
@@ -639,10 +409,6 @@ export default function PRFPage() {
     setShowApprovalModal(true)
   }
 
-  const handleSaveNew = () => {
-    if (!validateForm()) return
-    createMutation.mutate(formData)
-  }
 
   const handleSaveEdit = () => {
     if (!validateForm() || !selectedPRF) return
@@ -664,799 +430,88 @@ export default function PRFPage() {
     }
   }
 
-  // Stats calculation
-  const totalPRFs = prfs.length
-  const pendingReviewPRFs = prfs.filter((p: any) => p.status === 'pending_review').length
-  const pendingApprovalPRFs = prfs.filter((p: any) => p.status === 'pending_approval').length
-  const pendingPRFs = pendingReviewPRFs + pendingApprovalPRFs
-  const approvedPRFs = prfs.filter((p: any) => p.status === 'approved').length
-  const partiallyFulfilledPRFs = prfs.filter((p: any) => p.status === 'partially_fulfilled').length
-  const fulfilledPRFs = prfs.filter((p: any) => p.status === 'fulfilled').length
-  const totalValue = prfs.reduce((sum: number, p: any) => {
-    const amount = parseFloat(p.estimated_total) || 0
-    return sum + amount
-  }, 0)
+  const columns: Column<PRF>[] = [
+    {
+      key: 'prf_number', header: 'Order', sortable: true,
+      render: (prf) => <span className="font-mono font-semibold text-gray-900">{prf.prf_number}</span>,
+    },
+    { key: 'customer_name', header: 'Customer', sortable: true, value: (prf: any) => prf.customer_name || '' },
+    {
+      key: 'estimated_total', header: 'Amount', align: 'right', sortable: true,
+      value: (prf) => Number(prf.estimated_total) || 0,
+      render: (prf) => <Money value={prf.estimated_total} className="font-medium" />,
+    },
+    { key: 'status', header: 'Status', render: (prf) => <StatusBadge status={prf.status} /> },
+    { key: 'payment', header: 'Payment', value: (prf: any) => (prf.payment_confirmed ? 'Confirmed' : 'Not confirmed'), render: (prf) => getPaymentStatusBadge(prf) },
+    { key: 'goods', header: 'Goods', value: (prf: any) => (prf.goods_issued ? 'Issued' : 'Not issued'), render: (prf) => getGoodsIssueStatusBadge(prf) },
+    {
+      key: 'created_at', header: 'Raised', sortable: true,
+      render: (prf) => <span className="text-gray-600">{formatDateTime(prf.created_at)}</span>,
+    },
+    {
+      key: 'actions', header: 'Actions', value: () => '',
+      render: (prf) => (
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          {prf.status === 'draft' && can('orders.change_prf') && (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => handleEdit(prf)} aria-label={`Edit ${prf.prf_number}`}><Edit className="h-4 w-4" /></Button>
+              <Button variant="outline" size="sm" onClick={() => handleSubmit(prf)} disabled={submitMutation.isPending}>Send</Button>
+            </>
+          )}
+          {prf.status === 'draft' && can('orders.delete_prf') && (
+            <Button variant="ghost" size="sm" onClick={() => handleDelete(prf)} aria-label={`Delete ${prf.prf_number}`}><Trash2 className="h-4 w-4 text-red-600" /></Button>
+          )}
+          {prf.status === 'pending_approval' && can('orders.approve_prf') && (
+            <>
+              <Button variant="outline" size="sm" onClick={() => handleApproval(prf, 'reject')}>Reject</Button>
+              <Button size="sm" onClick={() => handleApproval(prf, 'approve')}>Approve</Button>
+            </>
+          )}
+          {canReversePRF(prf.status) && !(prf as any).is_reversed && can('orders.reverse_prf') && (
+            <Button variant="ghost" size="sm" onClick={() => handleReverse(prf)} aria-label={`Reverse ${prf.prf_number}`} title="Reverse"><RotateCcw className="h-4 w-4 text-orange-600" /></Button>
+          )}
+        </div>
+      ),
+    },
+  ]
 
   return (
     <AppLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Purchase Requisitions (PRF)</h1>
-            <p className="text-muted-foreground">Manage purchase requisition forms and approvals</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => refetch()}>
-              <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
-              Refresh
-            </Button>
-            <Button
-              variant="outline"
-              disabled={prfs.length === 0}
-              onClick={() => downloadCsv(
-                `prfs-${csvDateStamp()}.csv`,
-                ['PRF number', 'Customer', 'Amount', 'Status', 'Total lodged', 'Payment confirmed', 'Goods issued', 'Created'],
-                prfs.map((prf: any) => [
-                  prf.prf_number, prf.customer_name, prf.estimated_total, prf.status, prf.total_lodged,
-                  prf.payment_confirmed ? 'Yes' : 'No', prf.goods_issued ? 'Yes' : 'No', prf.created_at,
-                ]),
-              )}
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Export
-            </Button>
-            {can('orders.add_prf') && (
-            <Button className="mofad-btn-primary" onClick={handleAdd}>
-              <Plus className="w-4 h-4 mr-2" />
-              New PRF
-            </Button>
-            )}
-          </div>
-        </div>
+        <PageHeader
+          title="Sales orders (PRF)"
+          subtitle="Orders from customers and stock requests for our bays. Open one to see payments and goods issue."
+          actions={can('orders.add_prf') ? (
+            <Button onClick={handleAdd}><Plus className="mr-2 h-4 w-4" /> New sales order</Button>
+          ) : undefined}
+        />
 
-        {/* Tab Navigation */}
-        <Card>
-          <CardContent className="p-0">
-            <div className="flex border-b border-border">
-              <button
-                onClick={() => setActiveTab('all')}
-                className={`flex-1 px-6 py-4 text-sm font-medium transition-colors ${
-                  activeTab === 'all'
-                    ? 'text-primary border-b-2 border-primary bg-primary/5'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-              >
-                <div className="flex items-center justify-center gap-2">
-                  <Clock className="w-4 h-4" />
-                  <span>All PRFs</span>
-                  <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-bold">
-                    {totalCount}
-                  </span>
-                </div>
-              </button>
-              <button
-                onClick={() => setActiveTab('pending')}
-                className={`flex-1 px-6 py-4 text-sm font-medium transition-colors ${
-                  activeTab === 'pending'
-                    ? 'text-primary border-b-2 border-primary bg-primary/5'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-              >
-                <div className="flex items-center justify-center gap-2">
-                  <AlertTriangle className="w-4 h-4" />
-                  <span>Pending Approval</span>
-                  <span className="px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-800 text-xs font-bold">
-                    {pendingPRFs}
-                  </span>
-                </div>
-              </button>
-              <button
-                onClick={() => setActiveTab('approved')}
-                className={`flex-1 px-6 py-4 text-sm font-medium transition-colors ${
-                  activeTab === 'approved'
-                    ? 'text-primary border-b-2 border-primary bg-primary/5'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                }`}
-              >
-                <div className="flex items-center justify-center gap-2">
-                  <CheckCircle className="w-4 h-4" />
-                  <span>Approved</span>
-                  <span className="px-2 py-0.5 rounded-full bg-green-100 text-green-800 text-xs font-bold">
-                    {approvedPRFs + partiallyFulfilledPRFs + fulfilledPRFs}
-                  </span>
-                </div>
-              </button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Stats Cards - Dynamic based on active tab */}
-        {activeTab === 'all' && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Total PRFs</p>
-                    <p className="text-2xl font-bold text-primary">{totalPRFs}</p>
-                  </div>
-                  <Clock className="w-8 h-8 text-primary/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Pending Approval</p>
-                    <p className="text-2xl font-bold text-yellow-600">{pendingPRFs}</p>
-                  </div>
-                  <AlertTriangle className="w-8 h-8 text-yellow-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Approved</p>
-                    <p className="text-2xl font-bold text-green-600">{approvedPRFs}</p>
-                  </div>
-                  <CheckCircle className="w-8 h-8 text-green-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground flex items-center gap-1">Total Value <StatHint /></p>
-                    <p className="text-2xl font-bold text-secondary"><StatValue value={totalValue} /></p>
-                  </div>
-                  <Download className="w-8 h-8 text-secondary/60" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {activeTab === 'pending' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Total Pending</p>
-                    <p className="text-2xl font-bold text-foreground">{totalPRFs}</p>
-                  </div>
-                  <Clock className="w-8 h-8 text-yellow-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Pending Review</p>
-                    <p className="text-2xl font-bold text-foreground">{pendingReviewPRFs}</p>
-                  </div>
-                  <Clock className="w-8 h-8 text-blue-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Pending Approval</p>
-                    <p className="text-2xl font-bold text-foreground">{pendingApprovalPRFs}</p>
-                  </div>
-                  <AlertTriangle className="w-8 h-8 text-orange-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {activeTab === 'approved' && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Total Approved</p>
-                    <p className="text-2xl font-bold text-foreground">{totalPRFs}</p>
-                  </div>
-                  <CheckCircle className="w-8 h-8 text-green-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Approved</p>
-                    <p className="text-2xl font-bold text-foreground">{approvedPRFs}</p>
-                  </div>
-                  <CheckCircle className="w-8 h-8 text-green-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Partially Fulfilled</p>
-                    <p className="text-2xl font-bold text-foreground">{partiallyFulfilledPRFs}</p>
-                  </div>
-                  <AlertTriangle className="w-8 h-8 text-orange-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Fulfilled</p>
-                    <p className="text-2xl font-bold text-foreground">{fulfilledPRFs}</p>
-                  </div>
-                  <CheckCircle className="w-8 h-8 text-blue-600/60" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {/* Filters and Search */}
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input
-                    type="text"
-                    placeholder="Search PRFs..."
-                    className="w-full pl-10 pr-4 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {activeTab === 'all' && (
-                <div className="flex gap-2">
-                  <select
-                    className="px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                  >
-                    <option value="all">All Status</option>
-                    <option value="draft">Draft</option>
-                    <option value="pending_review">Pending Review</option>
-                    <option value="reviewed">Reviewed</option>
-                    <option value="pending_approval">Pending Approval</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
-                    <option value="partially_fulfilled">Partially Fulfilled</option>
-                    <option value="fulfilled">Fulfilled</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
-
-                  <select
-                    className="px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                    value={priorityFilter}
-                    onChange={(e) => setPriorityFilter(e.target.value)}
-                  >
-                    <option value="all">All Priority</option>
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
-                  </select>
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Error State */}
-        {error && (
-          <Card className="border-red-200 bg-red-50">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <XCircle className="w-5 h-5 text-red-500" />
-                <div>
-                  <p className="font-medium text-red-800">Error loading PRFs</p>
-                  <p className="text-sm text-red-600">{(error as any).message || 'An unexpected error occurred'}</p>
-                </div>
-                <Button variant="outline" size="sm" className="ml-auto" onClick={() => refetch()}>
-                  Retry
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* PRF List */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Purchase Requisitions</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="space-y-4">
-                {[...Array(5)].map((_, i) => (
-                  <div key={i} className="animate-pulse">
-                    <div className="h-16 bg-muted rounded-md"></div>
-                  </div>
-                ))}
-              </div>
-            ) : prfs.length === 0 ? (
-              <div className="text-center py-12">
-                <Clock className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">No PRFs found</h3>
-                <p className="text-gray-500 mb-4">
-                  {searchTerm || statusFilter !== 'all' || priorityFilter !== 'all'
-                    ? 'Try adjusting your search or filters'
-                    : 'Get started by creating your first PRF'}
-                </p>
-                {can('orders.add_prf') && (
-                <Button className="mofad-btn-primary" onClick={handleAdd}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  Create PRF
-                </Button>
-                )}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-border">
-                      <th className="w-12 py-3 px-4">
-                        <Checkbox
-                          checked={selection.isAllSelected(prfs)}
-                          indeterminate={selection.isPartiallySelected(prfs)}
-                          onChange={() => selection.toggleAll(prfs)}
-                        />
-                      </th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">PRF Number</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Customer</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Amount</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Status</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Payment</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Goods Issue</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Date</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {prfs.map((prf: PRF) => (
-                      <tr key={prf.id} className={`border-b border-border hover:bg-muted/50 ${selection.isSelected(prf.id) ? 'bg-primary/5' : ''}`}>
-                        <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
-                          <Checkbox
-                            checked={selection.isSelected(prf.id)}
-                            onChange={() => selection.toggle(prf.id)}
-                          />
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center">
-                            {getStatusIcon(prf.status)}
-                            <span className="ml-2 font-medium font-mono">{prf.prf_number}</span>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">{(prf as any).customer_name || 'N/A'}</td>
-                        <td className="py-3 px-4 font-medium">{formatCurrency(Number(prf.estimated_total) || 0)}</td>
-                        <td className="py-3 px-4">{getStatusBadge(prf.status)}</td>
-                        <td className="py-3 px-4">{getPaymentStatusBadge(prf)}</td>
-                        <td className="py-3 px-4">{getGoodsIssueStatusBadge(prf)}</td>
-                        <td className="py-3 px-4 text-sm text-muted-foreground">
-                          {formatDateTime(prf.created_at)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-1">
-                            <Button variant="ghost" size="sm" onClick={() => handleView(prf)}>
-                              <Eye className="w-4 h-4" />
-                            </Button>
-                            {prf.status === 'draft' && (
-                              <>
-                                {can('orders.change_prf') && (
-                                <Button variant="ghost" size="sm" onClick={() => handleEdit(prf)}>
-                                  <Edit className="w-4 h-4" />
-                                </Button>
-                                )}
-                                {can('orders.change_prf') && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleSubmit(prf)}
-                                  disabled={submitMutation.isPending}
-                                  title="Submit for approval"
-                                >
-                                  <Send className="w-4 h-4 text-blue-500" />
-                                </Button>
-                                )}
-                                {can('orders.delete_prf') && (
-                                <Button variant="ghost" size="sm" onClick={() => handleDelete(prf)}>
-                                  <Trash2 className="w-4 h-4 text-red-500" />
-                                </Button>
-                                )}
-                              </>
-                            )}
-                            {prf.status === 'pending_approval' && can('orders.approve_prf') && (
-                              <>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleApproval(prf, 'approve')}
-                                  title="Approve"
-                                >
-                                  <Check className="w-4 h-4 text-green-500" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleApproval(prf, 'reject')}
-                                  title="Reject"
-                                >
-                                  <Ban className="w-4 h-4 text-red-500" />
-                                </Button>
-                              </>
-                            )}
-                            {canReversePRF(prf.status) && !(prf as any).is_reversed && can('orders.reverse_prf') && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleReverse(prf)}
-                                title="Reverse PRF"
-                              >
-                                <RotateCcw className="w-4 h-4 text-orange-600" />
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                {/* Pagination */}
-                {totalCount > 0 && (
-                  <Pagination
-                    currentPage={currentPage}
-                    totalPages={totalPages}
-                    totalCount={totalCount}
-                    pageSize={pageSize}
-                    onPageChange={setCurrentPage}
-                    className="border-t border-border"
-                  />
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Add PRF Modal */}
-        {showAddModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg max-w-2xl w-full m-4 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between p-6 border-b sticky top-0 bg-white">
-                <h2 className="text-xl font-semibold">Create Customer Order PRF</h2>
-                <Button variant="ghost" onClick={() => setShowAddModal(false)}>
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
-              <div className="p-6 space-y-4">
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-                  <label className="block text-sm font-medium text-blue-700 mb-1">PRF Number</label>
-                  <div className="text-lg font-bold text-blue-900 font-mono">
-                    {formData.prf_number || 'Auto-generated'}
-                  </div>
-                  <p className="text-xs text-blue-600 mt-1">This number is automatically generated</p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Customer <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <div className="relative">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                      <input
-                        type="text"
-                        className={`w-full pl-9 pr-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary ${
-                          formErrors.customer ? 'border-red-500' : 'border-gray-300'
-                        }`}
-                        placeholder="Search customer by name or code..."
-                        value={customerSearch}
-                        onChange={(e) => {
-                          setCustomerSearch(e.target.value)
-                          setShowCustomerDropdown(true)
-                          if (!e.target.value) {
-                            setFormData({ ...formData, customer: 0, customer_name: '', customer_location: 0, customer_location_name: '' })
-                          }
-                        }}
-                        onFocus={() => setShowCustomerDropdown(true)}
-                        onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
-                      />
-                      {(customerSearch !== debouncedCustomerSearch || isCustomersLoading) && (
-                        <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 animate-spin" />
-                      )}
-                    </div>
-                    {showCustomerDropdown && customers.length > 0 && (
-                      <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg max-h-60 overflow-y-auto">
-                        {customers.map((customer: any) => (
-                          <button
-                            key={customer.id}
-                            type="button"
-                            className="w-full text-left px-3 py-2 hover:bg-blue-50 focus:bg-blue-50 border-b border-gray-100 last:border-0"
-                            onMouseDown={() => selectCustomer(customer.id)}
-                          >
-                            <div className="font-medium text-sm text-gray-900">{customer.name || customer.business_name}</div>
-                            <div className="text-xs text-gray-500 flex gap-2">
-                              <span>{customer.customer_code}</span>
-                              {customer.city && <span>· {customer.city}</span>}
-                              {customer.phone && <span>· {customer.phone}</span>}
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {showCustomerDropdown && !isCustomersLoading && customerSearch === debouncedCustomerSearch && customers.length === 0 && debouncedCustomerSearch && (
-                      <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-md shadow-lg px-3 py-4 text-center text-sm text-gray-500">
-                        No customers found for &quot;{debouncedCustomerSearch}&quot;
-                      </div>
-                    )}
-                  </div>
-                  {formErrors.customer && <p className="text-red-500 text-xs mt-1">{formErrors.customer}</p>}
-                </div>
-
-                {formData.customer > 0 && (
-                  <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-                    <h4 className="font-medium text-blue-800 mb-2">Customer Details</h4>
-                    {(() => {
-                      const customer = customers.find((c: any) => c.id === formData.customer)
-                      return (
-                        <div className="text-sm text-blue-700 grid grid-cols-2 gap-x-4 gap-y-1">
-                          <p><strong>Code:</strong> {customer?.customer_code || '—'}</p>
-                          <p><strong>Phone:</strong> {customer?.phone || '—'}</p>
-                          <p><strong>Email:</strong> {customer?.email || '—'}</p>
-                          <p><strong>Credit Limit:</strong> {formatCurrency(customer?.credit_limit || 0)}</p>
-                          {(customer?.address || customer?.city) && (
-                            <p className="col-span-2"><strong>Address:</strong> {[customer?.address, customer?.city].filter(Boolean).join(', ')}</p>
-                          )}
-                        </div>
-                      )
-                    })()}
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Order Reference</label>
-                  <input
-                    type="text"
-                    className="w-full px-3 py-2 border border-gray-200 rounded-md bg-gray-50 font-mono text-sm"
-                    value={formData.order_reference}
-                    readOnly
-                    placeholder="Auto-generated when customer is selected"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">Automatically generated based on customer and timestamp</p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-                  <textarea
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-                    rows={2}
-                    value={formData.notes}
-                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                    placeholder="Additional notes about this order"
-                  />
-                </div>
-
-                {/* Product Items Section */}
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <label className="block text-sm font-medium text-gray-700">
-                      Product Items <span className="text-red-500">*</span>
-                    </label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={addItem}
-                    >
-                      <Plus className="w-4 h-4 mr-1" />
-                      Add Product
-                    </Button>
-                  </div>
-
-                  {formErrors.items && <p className="text-red-500 text-xs mb-2">{formErrors.items}</p>}
-
-                  <div className="space-y-3 max-h-60 overflow-y-auto">
-                    {formData.items.map((item, index) => (
-                      <div key={index} className="p-4 border border-gray-200 rounded-lg">
-                        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-                          <div className="md:col-span-2">
-                            <label className="block text-xs font-medium text-gray-600 mb-1">Product</label>
-                            <div className="relative">
-                              <div className="relative">
-                                <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-gray-400 pointer-events-none" />
-                                <input
-                                  type="text"
-                                  className={`w-full pl-6 pr-2 py-1 text-sm border rounded focus:outline-none focus:ring-1 focus:ring-primary ${
-                                    formErrors[`items.${index}.product`] ? 'border-red-500' : 'border-gray-300'
-                                  }`}
-                                  placeholder={isProductsLoading ? 'Loading...' : 'Search product...'}
-                                  value={productSearches[index] ?? (item.product ? (products.find((p: any) => p.id === item.product)?.name || '') : '')}
-                                  onChange={(e) => {
-                                    setProductSearches(prev => ({ ...prev, [index]: e.target.value }))
-                                    setShowProductDropdowns(prev => ({ ...prev, [index]: true }))
-                                    if (!e.target.value) updateItem(index, 'product', 0)
-                                  }}
-                                  onFocus={() => setShowProductDropdowns(prev => ({ ...prev, [index]: true }))}
-                                  onBlur={() => setTimeout(() => setShowProductDropdowns(prev => ({ ...prev, [index]: false })), 200)}
-                                />
-                              </div>
-                              {showProductDropdowns[index] && (
-                                <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded shadow-lg max-h-48 overflow-y-auto">
-                                  {products
-                                    .filter((p: any) => {
-                                      const q = (productSearches[index] || '').toLowerCase()
-                                      return !q || p.name?.toLowerCase().includes(q) || p.code?.toLowerCase().includes(q)
-                                    })
-                                    .slice(0, 20)
-                                    .map((product: any) => (
-                                      <button
-                                        key={product.id}
-                                        type="button"
-                                        className="w-full text-left px-2 py-1.5 hover:bg-blue-50 text-sm border-b border-gray-100 last:border-0"
-                                        onMouseDown={() => {
-                                          updateItem(index, 'product', product.id)
-                                          setProductSearches(prev => ({ ...prev, [index]: product.name }))
-                                          setShowProductDropdowns(prev => ({ ...prev, [index]: false }))
-                                        }}
-                                      >
-                                        <div className="font-medium text-gray-900 truncate">{product.name || product.code}</div>
-                                        <div className="text-xs text-gray-500">
-                                          {product.code} · ₦{formatCurrency(product.bulk_selling_price || 0)}/unit
-                                        </div>
-                                      </button>
-                                    ))
-                                  }
-                                  {products.filter((p: any) => {
-                                    const q = (productSearches[index] || '').toLowerCase()
-                                    return !q || p.name?.toLowerCase().includes(q) || p.code?.toLowerCase().includes(q)
-                                  }).length === 0 && (
-                                    <div className="px-2 py-3 text-sm text-gray-500 text-center">No products found</div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                            {formErrors[`items.${index}.product`] && (
-                              <p className="text-red-500 text-xs mt-1">{formErrors[`items.${index}.product`]}</p>
-                            )}
-                          </div>
-                          <div>
-                            <label className="block text-xs font-medium text-gray-600 mb-1">Qty</label>
-                            <input
-                              type="number"
-                              className={`w-full px-2 py-1 text-sm border rounded focus:outline-none focus:ring-1 focus:ring-primary ${
-                                formErrors[`items.${index}.quantity`] ? 'border-red-500' : 'border-gray-300'
-                              }`}
-                              value={item.quantity}
-                              onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value) || 0)}
-                              min="1"
-                            />
-                            {formErrors[`items.${index}.quantity`] && (
-                              <p className="text-red-500 text-xs mt-1">{formErrors[`items.${index}.quantity`]}</p>
-                            )}
-                          </div>
-                          <div>
-                            <label className="block text-xs font-medium text-gray-600 mb-1">Unit Price</label>
-                            <input
-                              type="text"
-                              className="w-full px-2 py-1 text-sm border border-gray-200 rounded bg-gray-50"
-                              value={formatCurrency(item.unit_price)}
-                              readOnly
-                            />
-                          </div>
-                          <div className="flex items-end">
-                            <div className="flex-1">
-                              <label className="block text-xs font-medium text-gray-600 mb-1">Total</label>
-                              <div className="text-sm font-medium text-green-600 px-2 py-1 bg-green-50 rounded">
-                                {formatCurrency(item.total_amount)}
-                              </div>
-                            </div>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => removeItem(index)}
-                              className="text-red-500 hover:bg-red-50 ml-2"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {formData.items.length === 0 && (
-                    <div className="text-center py-6 text-gray-500 border-2 border-dashed border-gray-200 rounded-lg">
-                      <p>No products added yet</p>
-                      <p className="text-sm">Click &quot;Add Product&quot; to get started</p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Delivery Address
-                    </label>
-                    <input
-                      type="text"
-                      className="w-full px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-600"
-                      value={formData.customer_location_name || ''}
-                      onChange={(e) => setFormData({ ...formData, customer_location_name: e.target.value })}
-                      placeholder={formData.customer ? 'Auto-filled from customer address' : 'Select a customer first'}
-                      readOnly={!!formData.customer_location_name && !!formData.customer}
-                    />
-                    <p className="text-xs text-gray-400 mt-1">Auto-filled from customer record</p>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Order Date
-                    </label>
-                    <input
-                      type="date"
-                      className="w-full px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-gray-600"
-                      value={formData.order_date}
-                      readOnly
-                    />
-                    <p className="text-xs text-gray-500 mt-1">Automatically set to today&apos;s date</p>
-                  </div>
-                </div>
-
-                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-lg font-medium text-green-800">Total Order Amount</span>
-                    <span className="text-2xl font-bold text-green-600">
-                      {formatCurrency(formData.estimated_total)}
-                    </span>
-                  </div>
-                  <p className="text-sm text-green-600 mt-1">
-                    {formData.items.length} item(s) • Direct sales pricing applied
-                  </p>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 p-6 border-t sticky bottom-0 bg-white">
-                <Button variant="outline" onClick={() => setShowAddModal(false)}>
-                  Cancel
-                </Button>
-                <Button className="mofad-btn-primary" onClick={handleSaveNew} disabled={createMutation.isPending}>
-                  {createMutation.isPending ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  ) : (
-                    <Save className="w-4 h-4 mr-2" />
-                  )}
-                  Create PRF
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
+        <DataTable<PRF>
+          caption="Sales orders"
+          columns={columns}
+          rows={prfs}
+          rowKey={(prf) => prf.id}
+          loading={isLoading}
+          error={error ? ((error as any).message || 'Could not load sales orders.') : null}
+          server={{ search: searchTerm, onSearch: setSearchTerm, filter: statusFilter, onFilter: setStatusFilter }}
+          searchPlaceholder="Search by order number, customer or title"
+          filters={[
+            { value: 'draft', label: 'Drafts' },
+            { value: 'pending_review,pending_approval', label: 'Waiting for approval' },
+            { value: 'approved,payment_pending,payment_confirmed,ready_for_issue,partially_fulfilled', label: 'Approved' },
+            { value: 'fulfilled', label: 'Completed' },
+            { value: 'rejected,cancelled', label: 'Rejected' },
+          ]}
+          exportName={`sales-orders-${csvDateStamp()}`}
+          selection={selection}
+          onRowClick={handleView}
+          emptyTitle="No sales orders yet"
+          emptyText="Raise the first one for a customer or a lube bay."
+          emptyAction={can('orders.add_prf') ? <Button onClick={handleAdd}><Plus className="mr-2 h-4 w-4" /> New sales order</Button> : undefined}
+          footer={totalCount > pageSize ? (
+            <Pagination currentPage={currentPage} totalPages={totalPages} totalCount={totalCount} pageSize={pageSize} onPageChange={setCurrentPage} />
+          ) : undefined}
+        />
 
         {/* Edit PRF Modal */}
         {showEditModal && selectedPRF && (

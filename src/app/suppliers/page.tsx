@@ -1,38 +1,32 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { Button } from '@/components/ui/Button'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Money, formatMoney } from '@/components/ui/Money'
 import { useRouter } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
-import { formatCurrency, formatDateTime } from '@/lib/utils'
-import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { formatCurrency } from '@/lib/utils'
 import {
-  Search,
   Plus,
-  Building,
   Phone,
   Mail,
   MapPin,
-  Eye,
   Edit,
-  Trash2,
   DollarSign,
   TrendingUp,
   TrendingDown,
-  Clock,
-  CheckCircle,
-  AlertTriangle,
-  FileText,
   Calculator,
   CreditCard,
   Package,
   Loader2,
   X,
   Save,
-  Filter,
-  Download
 } from 'lucide-react'
 import { useToast } from '@/components/ui/Toast'
 
@@ -178,8 +172,9 @@ export default function SuppliersPage() {
 
   // Fetch suppliers from API
   const { data: suppliersResponse, isLoading, error } = useQuery({
-    queryKey: ['suppliers', searchTerm],
-    queryFn: () => api.getSuppliers({ search: searchTerm, page_size: 100 })
+    // All suppliers at once; the table searches and filters them on the page.
+    queryKey: ['suppliers', 'all'],
+    queryFn: () => api.getSuppliers({ page_size: 500 })
   })
 
   const suppliers = suppliersResponse?.results || []
@@ -187,7 +182,6 @@ export default function SuppliersPage() {
   // Calculate summary statistics
   const totalSuppliers = suppliers.length
   const activeSuppliers = suppliers.filter((s: Supplier) => s.status === 'active').length
-  const totalOutstanding = suppliers.reduce((sum: number, s: Supplier) => sum + Math.abs(s.current_balance || 0), 0)
   const totalOrders = suppliers.reduce((sum: number, s: Supplier) => sum + (s.total_orders_ytd || 0), 0)
 
   // Filtered suppliers based on search (search now done on backend)
@@ -226,21 +220,6 @@ export default function SuppliersPage() {
     router.push(`/suppliers/${supplier.id}`)
   }
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return <span className="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">Completed</span>
-      case 'partial':
-        return <span className="px-2 py-1 text-xs rounded-full bg-yellow-100 text-yellow-800">Partial</span>
-      case 'pending':
-        return <span className="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-800">Pending</span>
-      case 'cancelled':
-        return <span className="px-2 py-1 text-xs rounded-full bg-red-100 text-red-800">Cancelled</span>
-      default:
-        return <span className="px-2 py-1 text-xs rounded-full bg-gray-100 text-gray-800">{status}</span>
-    }
-  }
-
   const getBalanceDisplay = (balance: number) => {
     if (balance === 0) {
       return <span className="text-gray-600">Balanced</span>
@@ -261,218 +240,102 @@ export default function SuppliersPage() {
     }
   }
 
+  const weOwe = suppliers.reduce((sum: number, sp: Supplier) => sum + Math.max(0, -(sp.current_balance || 0)), 0)
+  const cards = [
+    { label: 'Suppliers', value: `${totalSuppliers}`, note: `${activeSuppliers} active` },
+    { label: 'We owe suppliers', value: formatMoney(weOwe, { whole: true }), note: 'Across all suppliers' },
+    { label: 'Orders this year', value: `${totalOrders}`, note: 'Purchase orders placed' },
+  ]
+
   return (
     <AppLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Supplier Management</h1>
-            <p className="text-gray-600">Manage suppliers, track orders, payments, and balances</p>
-          </div>
-          <div className="flex gap-3">
-            <button className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2">
-              <Download className="w-4 h-4" />
-              Export
-            </button>
-            {can('suppliers.add_supplier') && (
-            <button
-              onClick={handleAddSupplier}
-              className="bg-gradient-to-r from-orange-500 to-amber-500 text-white px-4 py-2 rounded-lg hover:from-orange-600 hover:to-amber-600 transition-all flex items-center gap-2"
-            >
-              <Plus className="h-4 w-4" />
-              Add Supplier
-            </button>
-            )}
-          </div>
-        </div>
+        <PageHeader
+          title="Suppliers"
+          subtitle="Who we buy from: orders this year and what we owe them."
+          actions={can('suppliers.add_supplier') ? (
+            <Button onClick={handleAddSupplier}><Plus className="mr-2 h-4 w-4" /> Add supplier</Button>
+          ) : undefined}
+        />
 
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="bg-white p-6 rounded-lg shadow-lg">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Total Suppliers</p>
-                <p className="text-2xl font-bold text-gray-900">{totalSuppliers}</p>
-                <p className="text-xs text-gray-500">{activeSuppliers} active</p>
-              </div>
-              <Building className="h-8 w-8 text-blue-600" />
+        <section aria-label="Summary" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {cards.map((c) => (
+            <div key={c.label} className="rounded-xl border border-gray-200 bg-white p-4">
+              <p className="text-sm text-gray-600">{c.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{c.value}</p>
+              <p className="text-xs text-gray-600">{c.note}</p>
             </div>
-          </div>
-          <div className="bg-white p-6 rounded-lg shadow-lg">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600 flex items-center gap-1">Outstanding Balances <StatHint /></p>
-                <p className="text-2xl font-bold text-gray-900"><StatValue value={totalOutstanding} /></p>
-                <p className="text-xs text-yellow-600">Pending amounts</p>
-              </div>
-              <AlertTriangle className="h-8 w-8 text-yellow-600" />
-            </div>
-          </div>
-          <div className="bg-white p-6 rounded-lg shadow-lg">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Total Orders</p>
-                <p className="text-2xl font-bold text-gray-900">{totalOrders}</p>
-                <p className="text-xs text-blue-600">Orders placed YTD</p>
-              </div>
-              <Package className="h-8 w-8 text-blue-600" />
-            </div>
-          </div>
-        </div>
+          ))}
+        </section>
 
-        {/* Search and Filters */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                <input
-                  type="text"
-                  placeholder="Search suppliers..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-12 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-colors"
-                />
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <select className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500">
-                <option>All Suppliers</option>
-                <option>Active Only</option>
-                <option>Inactive Only</option>
-              </select>
-              <button className="px-4 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2">
-                <Filter className="w-4 h-4" />
-                More Filters
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Suppliers Table */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="bg-gradient-to-r from-orange-500 to-amber-500">
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-white">Supplier</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-white">Contact</th>
-                  <th className="px-6 py-4 text-right text-sm font-semibold text-white">Orders</th>
-                  <th className="px-6 py-4 text-right text-sm font-semibold text-white">Total Value</th>
-                  <th className="px-6 py-4 text-right text-sm font-semibold text-white">Balance</th>
-                  <th className="px-6 py-4 text-right text-sm font-semibold text-white">Deposits</th>
-                  <th className="px-6 py-4 text-center text-sm font-semibold text-white">Status</th>
-                  <th className="px-6 py-4 text-center text-sm font-semibold text-white">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {isLoading ? (
-                  <tr>
-                    <td colSpan={8} className="px-6 py-12 text-center">
-                      <div className="flex items-center justify-center gap-2 text-gray-500">
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                        Loading suppliers...
-                      </div>
-                    </td>
-                  </tr>
-                ) : error ? (
-                  <tr>
-                    <td colSpan={8} className="px-6 py-12 text-center text-red-500">
-                      Failed to load suppliers. Please try again.
-                    </td>
-                  </tr>
-                ) : filteredSuppliers.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-6 py-12 text-center text-gray-500">
-                      {searchTerm ? 'No suppliers found matching your search.' : 'No suppliers available. Click "Add Supplier" to create one.'}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredSuppliers.map((supplier: Supplier, index: number) => (
-                    <tr key={supplier.id} className={`hover:bg-gray-50 transition-colors ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center">
-                            <Building className="w-5 h-5 text-orange-600" />
-                          </div>
-                          <div>
-                            <div className="font-medium text-gray-900">{supplier.name}</div>
-                            <div className="text-sm text-gray-500">{supplier.contact_person}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-gray-700">
-                        <div className="text-sm">
-                          {supplier.email && (
-                            <div className="flex items-center gap-1">
-                              <Mail className="w-3 h-3 text-gray-400" />
-                              {supplier.email}
-                            </div>
-                          )}
-                          {supplier.phone && (
-                            <div className="flex items-center gap-1 mt-1">
-                              <Phone className="w-3 h-3 text-gray-400" />
-                              {supplier.phone}
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="font-medium text-gray-900">{supplier.total_orders_ytd || 0}</div>
-                        <div className="text-xs text-gray-500">
-                          {supplier.last_order_date ? `Last: ${new Date(supplier.last_order_date).toLocaleDateString()}` : 'No orders'}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-right font-medium text-gray-900">
-                        {formatCurrency(supplier.total_value_ytd || 0)}
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        {getBalanceDisplay(supplier.current_balance || 0)}
-                      </td>
-                      <td className="px-6 py-4 text-right font-medium text-green-600">
-                        {formatCurrency(0)}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                          supplier.status === 'active'
-                            ? 'bg-green-100 text-green-800'
-                            : supplier.status === 'suspended'
-                            ? 'bg-yellow-100 text-yellow-800'
-                            : supplier.status === 'blacklisted'
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-gray-100 text-gray-800'
-                        }`}>
-                          {supplier.status ? supplier.status.charAt(0).toUpperCase() + supplier.status.slice(1) : 'Unknown'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex justify-center gap-2">
-                          <button
-                            onClick={() => handleViewSupplier(supplier)}
-                            className="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors"
-                            title="View Details"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          {can('suppliers.change_supplier') && (
-                          <button
-                            onClick={() => handleEditSupplier(supplier)}
-                            className="p-2 text-orange-600 hover:text-orange-800 hover:bg-orange-50 rounded-lg transition-colors"
-                            title="Edit"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <DataTable<Supplier>
+          caption="Suppliers"
+          columns={[
+            {
+              key: 'name', header: 'Supplier', sortable: true,
+              render: (sp) => (
+                <div>
+                  <div className="font-medium text-gray-900">{sp.name}</div>
+                  {sp.contact_person && <div className="text-xs text-gray-600">{sp.contact_person}</div>}
+                </div>
+              ),
+            },
+            {
+              key: 'contact', header: 'Contact', value: (sp) => [sp.phone, sp.email].filter(Boolean).join(' '),
+              render: (sp) => (
+                <div className="text-sm">
+                  {sp.phone && <div>{sp.phone}</div>}
+                  {sp.email && <div className="text-gray-600">{sp.email}</div>}
+                </div>
+              ),
+            },
+            {
+              key: 'total_orders_ytd', header: 'Orders this year', align: 'right', sortable: true, value: (sp) => sp.total_orders_ytd || 0,
+              render: (sp) => (
+                <div>
+                  <div className="font-medium">{sp.total_orders_ytd || 0}</div>
+                  <div className="text-xs text-gray-600">{sp.last_order_date ? `Last ${new Date(sp.last_order_date).toLocaleDateString('en-GB')}` : 'No orders'}</div>
+                </div>
+              ),
+            },
+            { key: 'total_value_ytd', header: 'Value this year', align: 'right', sortable: true, value: (sp) => sp.total_value_ytd || 0, render: (sp) => <Money value={sp.total_value_ytd || 0} /> },
+            {
+              key: 'current_balance', header: 'Balance', align: 'right', sortable: true, value: (sp) => sp.current_balance || 0,
+              render: (sp) => {
+                const b = sp.current_balance || 0
+                return b < 0 ? <span>We owe <Money value={-b} className="font-semibold" /></span>
+                  : b > 0 ? <span className="text-gray-600">They owe us <Money value={b} /></span>
+                  : <span className="text-gray-400">—</span>
+              },
+            },
+            {
+              key: 'status', header: 'Status', value: (sp) => sp.status || '',
+              render: (sp) => <StatusBadge status={sp.status === 'blacklisted' ? 'rejected' : sp.status === 'suspended' ? 'pending' : sp.status} label={sp.status ? sp.status.charAt(0).toUpperCase() + sp.status.slice(1) : 'Unknown'} />,
+            },
+            {
+              key: 'actions', header: 'Actions', value: () => '',
+              render: (sp) => can('suppliers.change_supplier') ? (
+                <div onClick={(e) => e.stopPropagation()}>
+                  <Button variant="ghost" size="sm" onClick={() => handleEditSupplier(sp)} aria-label={`Edit ${sp.name}`}><Edit className="h-4 w-4" /></Button>
+                </div>
+              ) : null,
+            },
+          ]}
+          rows={filteredSuppliers}
+          rowKey={(sp) => sp.id}
+          loading={isLoading}
+          error={error ? 'Could not load suppliers. Please try again.' : null}
+          searchText={(sp) => `${sp.name} ${sp.contact_person || ''} ${sp.email || ''} ${sp.phone || ''}`}
+          searchPlaceholder="Search by name, contact, phone or email"
+          filters={[
+            { value: 'active', label: 'Active', test: (sp) => sp.status === 'active' },
+            { value: 'other', label: 'Inactive or suspended', test: (sp) => sp.status !== 'active' },
+          ]}
+          exportName="suppliers"
+          onRowClick={handleViewSupplier}
+          emptyTitle="No suppliers yet"
+          emptyAction={can('suppliers.add_supplier') ? <Button onClick={handleAddSupplier}><Plus className="mr-2 h-4 w-4" /> Add supplier</Button> : undefined}
+        />
 
         {/* Add/Edit Supplier Modal */}
         {showAddModal && (

@@ -3,26 +3,20 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Search,
   Plus,
-  Eye,
   CheckCircle,
-  AlertCircle,
   XCircle,
-  DollarSign,
   X,
   ArrowDownLeft,
-  ChevronLeft,
-  ChevronRight,
-  RefreshCw,
   FileText,
-  CreditCard,
-  TrendingDown,
-  TrendingUp,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Card, CardContent } from '@/components/ui/Card'
 import { AppLayout } from '@/components/layout/AppLayout'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Money } from '@/components/ui/Money'
+import { Pagination } from '@/components/ui/Pagination'
 import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
@@ -115,6 +109,7 @@ function LodgementsPage() {
   // Filter state
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [lodgementStatus, setLodgementStatus] = useState('')
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<string>('all')
 
   // Modal state
@@ -150,7 +145,7 @@ function LodgementsPage() {
 
   // Fetch lodgements
   const { data: lodgementsData, isLoading: lodgementsLoading, refetch: refetchLodgements } = useQuery({
-    queryKey: ['customer-lodgements', lodgementPage, pageSize, searchTerm],
+    queryKey: ['customer-lodgements', lodgementPage, pageSize, searchTerm, lodgementStatus],
     queryFn: async () => {
       const params: Record<string, any> = {
         page: lodgementPage,
@@ -158,6 +153,7 @@ function LodgementsPage() {
         // Remove lodgement_type filter to show all lodgements
       }
       if (searchTerm) params.search = searchTerm
+      if (lodgementStatus) params.approval_status = lodgementStatus
       return apiClient.getLodgements(params)
     },
     enabled: activeTab === 'lodgements',
@@ -359,377 +355,140 @@ function LodgementsPage() {
 
   return (
     <AppLayout>
-      <div className="p-6 space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">PRF Lodgements & Payments</h1>
-            <p className="text-gray-600">Match customer payments to their PRF invoices</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => activeTab === 'prfs' ? refetchPRFs() : refetchLodgements()}>
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Refresh
-            </Button>
-          </div>
-        </div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Lodgements"
+          subtitle="Match customer payments to their approved orders, and approve lodgements."
+        />
 
-        {/* Tab Navigation */}
-        <div className="border-b border-gray-200">
-          <nav className="-mb-px flex space-x-8">
-            <button
-              className={`py-2 px-1 border-b-2 font-medium text-sm ${
-                activeTab === 'prfs'
-                  ? 'border-primary-500 text-primary-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-              onClick={() => setActiveTab('prfs')}
-            >
-              <FileText className="w-4 h-4 inline mr-2" />
-              PRF Invoices
+        <div role="tablist" aria-label="View" className="inline-flex rounded-lg border border-gray-300 bg-white p-1">
+          {([['prfs', 'Orders to collect'], ['lodgements', 'Lodgement history']] as const).map(([key, label]) => (
+            <button key={key} role="tab" type="button" aria-selected={activeTab === key}
+              onClick={() => { setActiveTab(key); setSearchTerm('') }}
+              className={`rounded-md px-4 py-2 text-sm ${activeTab === key ? 'bg-primary-600 font-semibold text-white' : 'text-gray-700 hover:bg-gray-50'}`}>
+              {label}
             </button>
-            <button
-              className={`py-2 px-1 border-b-2 font-medium text-sm ${
-                activeTab === 'lodgements'
-                  ? 'border-primary-500 text-primary-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-              onClick={() => setActiveTab('lodgements')}
-            >
-              <CreditCard className="w-4 h-4 inline mr-2" />
-              Lodgement History
-            </button>
-          </nav>
+          ))}
         </div>
 
-        {/* Search and Filters */}
-        <div className="flex flex-wrap gap-4 items-center">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder={activeTab === 'prfs' ? 'Search PRFs...' : 'Search lodgements...'}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value)
-                setprfPage(1)
-                setLodgementPage(1)
-              }}
-            />
-          </div>
-        </div>
-
-        {/* PRF Invoices Tab */}
         {activeTab === 'prfs' && (
-          <Card>
-            <CardContent className="p-0">
-              {prfsLoading ? (
-                <div className="p-6">
-                  <div className="animate-pulse space-y-3">
-                    {[...Array(5)].map((_, i) => (
-                      <div key={i} className="flex items-center space-x-4 py-3">
-                        <div className="w-8 h-8 bg-gray-200 rounded-full"></div>
-                        <div className="flex-1">
-                          <div className="h-4 bg-gray-200 rounded w-1/3"></div>
-                          <div className="h-3 bg-gray-200 rounded w-1/4 mt-2"></div>
-                        </div>
-                        <div className="w-20 h-4 bg-gray-200 rounded"></div>
-                      </div>
-                    ))}
+          <DataTable<any>
+            key="prfs"
+            caption="Approved orders and what has been paid"
+            columns={[
+              {
+                key: 'prf_number', header: 'Order', sortable: true,
+                render: (prf) => (
+                  <div>
+                    <div className="font-mono font-semibold text-gray-900">{prf.prf_number}</div>
+                    <div className="text-xs text-gray-600">{prf.title}</div>
                   </div>
-                </div>
-              ) : prfs.length === 0 ? (
-                <div className="p-12 text-center">
-                  <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                  <h3 className="text-lg font-medium text-gray-900 mb-2">No PRFs found</h3>
-                  <p className="text-gray-500">No approved PRF invoices available for payment matching.</p>
-                </div>
-              ) : (
-                <>
-                  <div className="overflow-x-auto">
-                    <table className="w-full">
-                      <thead className="bg-gray-50 border-b">
-                        <tr>
-                          <th className="text-left py-3 px-4 font-medium text-gray-900">PRF Invoice</th>
-                          <th className="text-left py-3 px-4 font-medium text-gray-900">Customer</th>
-                          <th className="text-right py-3 px-4 font-medium text-gray-900">Invoice Total</th>
-                          <th className="text-right py-3 px-4 font-medium text-gray-900">Amount Paid</th>
-                          <th className="text-right py-3 px-4 font-medium text-gray-900">Outstanding</th>
-                          <th className="text-center py-3 px-4 font-medium text-gray-900">Payment Status</th>
-                          <th className="text-center py-3 px-4 font-medium text-gray-900">Created</th>
-                          <th className="text-center py-3 px-4 font-medium text-gray-900">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-200">
-                        {prfs.map((prf: PRF) => {
-                          const prfWithStatus = getPRFWithPaymentStatus(prf)
-                          const canCreateLodgement = prfWithStatus.payment_status !== 'paid' && prf.client_id
-
-                          return (
-                            <tr key={prf.id} className="hover:bg-gray-50">
-                              <td className="py-3 px-4">
-                                <div className="flex items-center gap-3">
-                                  <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                                    <FileText className="w-4 h-4 text-blue-600" />
-                                  </div>
-                                  <div>
-                                    <div className="font-medium text-gray-900">{prf.prf_number}</div>
-                                    <div className="text-sm text-gray-500">{prf.title}</div>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="py-3 px-4">
-                                <span className="text-sm text-gray-900">{prf.customer_name || 'N/A'}</span>
-                              </td>
-                              <td className="py-3 px-4 text-right">
-                                <span className="font-bold text-gray-900">{formatCurrency(Number(prf.estimated_total || 0))}</span>
-                              </td>
-                              <td className="py-3 px-4 text-right">
-                                <span className="font-medium text-green-600">{formatCurrency(prfWithStatus.total_lodged || 0)}</span>
-                              </td>
-                              <td className="py-3 px-4 text-right">
-                                <span className={`font-medium ${prfWithStatus.outstanding_balance! > 0 ? 'text-red-600' : prfWithStatus.outstanding_balance! < 0 ? 'text-blue-600' : 'text-gray-600'}`}>
-                                  {formatCurrency(prfWithStatus.outstanding_balance || 0)}
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-center">
-                                <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getPaymentStatusBadge(prfWithStatus.payment_status!)}`}>
-                                  {prfWithStatus.payment_status === 'paid' ? <CheckCircle className="w-3 h-3" /> :
-                                   prfWithStatus.payment_status === 'unpaid' ? <XCircle className="w-3 h-3" /> :
-                                   <AlertCircle className="w-3 h-3" />}
-                                  {getPaymentStatusLabel(prfWithStatus.payment_status!)}
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-center">
-                                <span className="text-sm text-gray-600">{formatDate(prf.created_at)}</span>
-                              </td>
-                              <td className="py-3 px-4">
-                                <div className="flex items-center justify-center gap-2">
-                                  <button
-                                    onClick={() => { setSelectedPRF(prfWithStatus); setShowViewModal(true) }}
-                                    className="p-1 text-gray-600 hover:text-primary-600 hover:bg-gray-100 rounded"
-                                    title="View Details"
-                                  >
-                                    <Eye className="h-4 w-4" />
-                                  </button>
-                                  {canCreateLodgement && can('accounts.add_lodgement') && (
-                                    <Button
-                                      size="sm"
-                                      className="mofad-btn-primary"
-                                      onClick={() => handleCreateLodgement(prf)}
-                                      title="Create Lodgement"
-                                    >
-                                      <Plus className="h-3 w-3 mr-1" />
-                                      Pay
-                                    </Button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Pagination */}
-                  <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-                    <div className="text-sm text-gray-600">
-                      Showing {((prfPage - 1) * pageSize) + 1} to {Math.min(prfPage * pageSize, prfTotalCount)} of {prfTotalCount} PRFs
+                ),
+              },
+              { key: 'customer_name', header: 'Customer', sortable: true, value: (prf) => prf.customer_name || '' },
+              { key: 'estimated_total', header: 'Order total', align: 'right', sortable: true, value: (prf) => Number(prf.estimated_total || 0), render: (prf) => <Money value={prf.estimated_total} className="font-semibold" /> },
+              { key: 'paid', header: 'Paid', align: 'right', value: (prf) => getPRFWithPaymentStatus(prf).total_lodged || 0, render: (prf) => <Money value={getPRFWithPaymentStatus(prf).total_lodged || 0} /> },
+              {
+                key: 'outstanding', header: 'Outstanding', align: 'right', sortable: true, value: (prf) => getPRFWithPaymentStatus(prf).outstanding_balance || 0,
+                render: (prf) => {
+                  const o = getPRFWithPaymentStatus(prf).outstanding_balance || 0
+                  return o > 0 ? <Money value={o} className="font-semibold text-red-700" /> : o < 0 ? <span className="text-sm text-blue-700">Overpaid <Money value={-o} /></span> : <span className="text-gray-400">—</span>
+                },
+              },
+              {
+                key: 'payment_status', header: 'Payment', value: (prf) => getPaymentStatusLabel(getPRFWithPaymentStatus(prf).payment_status!),
+                render: (prf) => {
+                  const st = getPRFWithPaymentStatus(prf).payment_status!
+                  const tone = st === 'paid' ? 'paid' : st === 'partially_paid' ? 'partially_paid' : st === 'overpaid' ? 'approved' : 'pending'
+                  return <StatusBadge status={tone} label={getPaymentStatusLabel(st)} />
+                },
+              },
+              { key: 'created_at', header: 'Raised', sortable: true, render: (prf) => formatDate(prf.created_at) },
+              {
+                key: 'actions', header: 'Actions', value: () => '',
+                render: (prf) => {
+                  const withStatus = getPRFWithPaymentStatus(prf)
+                  return (
+                    <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      {withStatus.payment_status !== 'paid' && prf.client_id && can('accounts.add_lodgement') && (
+                        <Button size="sm" onClick={() => handleCreateLodgement(prf)}>Record payment</Button>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setprfPage(p => Math.max(1, p - 1))}
-                        disabled={prfPage === 1}
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                        Previous
-                      </Button>
-                      <span className="text-sm font-medium px-3">
-                        Page {prfPage} of {prfTotalPages}
-                      </span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setprfPage(p => Math.min(prfTotalPages, p + 1))}
-                        disabled={prfPage === prfTotalPages}
-                      >
-                        Next
-                        <ChevronRight className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
+                  )
+                },
+              },
+            ]}
+            rows={prfs}
+            rowKey={(prf) => prf.id}
+            loading={prfsLoading}
+            server={{ search: searchTerm, onSearch: (v) => { setSearchTerm(v); setprfPage(1) }, filter: '', onFilter: () => {} }}
+            searchPlaceholder="Search by order number, customer or title"
+            exportName="orders-to-collect"
+            onRowClick={(prf) => { setSelectedPRF(getPRFWithPaymentStatus(prf)); setShowViewModal(true) }}
+            emptyTitle="No approved orders to collect"
+            footer={prfTotalPages > 1 ? <Pagination currentPage={prfPage} totalPages={prfTotalPages} totalCount={prfTotalCount} pageSize={pageSize} onPageChange={setprfPage} /> : undefined}
+          />
         )}
 
-        {/* Lodgements History Tab */}
         {activeTab === 'lodgements' && (
-          <Card>
-            <CardContent className="p-0">
-              {lodgementsLoading ? (
-                <div className="p-6">
-                  <div className="animate-pulse space-y-3">
-                    {[...Array(5)].map((_, i) => (
-                      <div key={i} className="flex items-center space-x-4 py-3">
-                        <div className="w-8 h-8 bg-gray-200 rounded-full"></div>
-                        <div className="flex-1">
-                          <div className="h-4 bg-gray-200 rounded w-1/3"></div>
-                          <div className="h-3 bg-gray-200 rounded w-1/4 mt-2"></div>
-                        </div>
-                      </div>
-                    ))}
+          <DataTable<Lodgement>
+            key="lodgements"
+            caption="Lodgements"
+            columns={[
+              {
+                key: 'lodgement_number', header: 'Lodgement', sortable: true,
+                render: (l) => <span className="font-mono font-semibold text-gray-900">{l.lodgement_number}</span>,
+              },
+              {
+                key: 'who', header: 'From', sortable: true, value: (l) => l.entity_name || l.customer_name || l.lodged_by_name || '',
+                render: (l) => (
+                  <div>
+                    <div className="font-medium text-gray-900">{l.entity_name || l.customer_name || l.lodged_by_name || 'Unknown'}</div>
+                    {l.lodgement_type && <div className="text-xs capitalize text-gray-600">{l.lodgement_type.replace('_', ' ')}{l.prf_number ? ` · ${l.prf_number}` : ''}</div>}
                   </div>
-                </div>
-              ) : lodgements.length === 0 ? (
-                <div className="p-12 text-center">
-                  <ArrowDownLeft className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                  <h3 className="text-lg font-medium text-gray-900 mb-2">No lodgements found</h3>
-                  <p className="text-gray-500">No customer lodgements have been recorded yet.</p>
-                </div>
-              ) : (
-                <>
-                  <div className="overflow-x-auto">
-                    <table className="w-full">
-                      <thead className="bg-gray-50 border-b">
-                        <tr>
-                          <th className="text-left py-3 px-4 font-medium text-gray-900">Lodgement</th>
-                          <th className="text-left py-3 px-4 font-medium text-gray-900">Customer Details</th>
-                          <th className="text-left py-3 px-4 font-medium text-gray-900">PRF Number</th>
-                          <th className="text-right py-3 px-4 font-medium text-gray-900">Amount</th>
-                          <th className="text-left py-3 px-4 font-medium text-gray-900">Method</th>
-                          <th className="text-center py-3 px-4 font-medium text-gray-900">Date</th>
-                          <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
-                          <th className="text-center py-3 px-4 font-medium text-gray-900">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-200">
-                        {lodgements.map((lodgement: Lodgement) => (
-                          <tr key={lodgement.id} className="hover:bg-gray-50">
-                            <td className="py-3 px-4">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
-                                  <ArrowDownLeft className="w-4 h-4 text-green-600" />
-                                </div>
-                                <div>
-                                  <div className="font-medium text-gray-900">{lodgement.lodgement_number}</div>
-                                  <div className="text-xs text-gray-500">
-                                    {new Date(lodgement.created_at).toLocaleDateString()}
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-3 px-4">
-                              <div className="text-sm text-gray-900 font-medium">
-                                {lodgement.entity_name || lodgement.customer_name || lodgement.lodged_by_name || 'Unknown'}
-                              </div>
-                              {lodgement.lodgement_type && (
-                                <div className="text-xs text-gray-500 capitalize">
-                                  {lodgement.lodgement_type.replace('_', ' ')}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-900">{lodgement.prf_number || 'N/A'}</span>
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              <span className="font-bold text-green-600">{formatCurrency(lodgement.amount_lodged)}</span>
-                              {lodgement.variance !== 0 && (
-                                <div className={`text-xs ${lodgement.variance < 0 ? 'text-red-500' : 'text-blue-500'}`}>
-                                  Var: {formatCurrency(lodgement.variance)}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="text-sm text-gray-700">{getPaymentMethodLabel(lodgement.payment_method)}</span>
-                            </td>
-                            <td className="py-3 px-4 text-center">
-                              <span className="text-sm text-gray-600">{formatDate(lodgement.lodgement_date)}</span>
-                            </td>
-                            <td className="py-3 px-4 text-center">
-                              <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
-                                lodgement.approval_status === 'approved' ? 'bg-green-100 text-green-800' :
-                                lodgement.approval_status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                                'bg-red-100 text-red-800'
-                              }`}>
-                                {lodgement.approval_status}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <div className="flex items-center justify-center gap-2">
-                                <button
-                                  onClick={() => { setSelectedLodgement(lodgement); setShowViewModal(true) }}
-                                  className="p-1 text-gray-600 hover:text-primary-600 hover:bg-gray-100 rounded"
-                                  title="View Details"
-                                >
-                                  <Eye className="h-4 w-4" />
-                                </button>
-                                {(lodgement.approval_status === 'pending' || lodgement.approval_status === 'awaiting_approval') && can('accounts.approve_lodgement') && (
-                                  <>
-                                    <button
-                                      onClick={() => handleApproveLodgement(lodgement)}
-                                      className="p-1 text-green-600 hover:text-green-700 hover:bg-green-50 rounded"
-                                      title="Approve"
-                                      disabled={approveMutation.isPending}
-                                    >
-                                      <CheckCircle className="h-4 w-4" />
-                                    </button>
-                                    <button
-                                      onClick={() => handleRejectLodgement(lodgement)}
-                                      className="p-1 text-red-600 hover:text-red-700 hover:bg-red-50 rounded"
-                                      title="Reject"
-                                      disabled={rejectMutation.isPending}
-                                    >
-                                      <XCircle className="h-4 w-4" />
-                                    </button>
-                                  </>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                ),
+              },
+              {
+                key: 'amount_lodged', header: 'Amount', align: 'right', sortable: true, value: (l) => Number(l.amount_lodged || 0),
+                render: (l) => (
+                  <div>
+                    <Money value={l.amount_lodged} className="font-semibold" />
+                    {Number(l.variance) !== 0 && <div className="text-xs text-gray-600">Variance <Money value={l.variance} /></div>}
                   </div>
-
-                  {/* Pagination */}
-                  <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-                    <div className="text-sm text-gray-600">
-                      Showing {((lodgementPage - 1) * pageSize) + 1} to {Math.min(lodgementPage * pageSize, lodgementTotalCount)} of {lodgementTotalCount} lodgements
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setLodgementPage(p => Math.max(1, p - 1))}
-                        disabled={lodgementPage === 1}
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                        Previous
-                      </Button>
-                      <span className="text-sm font-medium px-3">
-                        Page {lodgementPage} of {lodgementTotalPages}
-                      </span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setLodgementPage(p => Math.min(lodgementTotalPages, p + 1))}
-                        disabled={lodgementPage === lodgementTotalPages}
-                      >
-                        Next
-                        <ChevronRight className="h-4 w-4" />
-                      </Button>
-                    </div>
+                ),
+              },
+              { key: 'payment_method', header: 'Method', value: (l) => getPaymentMethodLabel(l.payment_method) },
+              { key: 'lodgement_date', header: 'Date', sortable: true, render: (l) => formatDate(l.lodgement_date) },
+              { key: 'approval_status', header: 'Status', render: (l) => <StatusBadge status={l.approval_status} /> },
+              {
+                key: 'actions', header: 'Actions', value: () => '',
+                render: (l) => (
+                  <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    {(l.approval_status === 'pending' || l.approval_status === 'awaiting_approval') && can('accounts.approve_lodgement') && (
+                      <>
+                        <Button variant="outline" size="sm" onClick={() => handleRejectLodgement(l)} disabled={rejectMutation.isPending}>Reject</Button>
+                        <Button size="sm" onClick={() => handleApproveLodgement(l)} disabled={approveMutation.isPending}>Approve</Button>
+                      </>
+                    )}
                   </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
+                ),
+              },
+            ]}
+            rows={lodgements}
+            rowKey={(l) => l.id}
+            loading={lodgementsLoading}
+            server={{ search: searchTerm, onSearch: (v) => { setSearchTerm(v); setLodgementPage(1) }, filter: lodgementStatus, onFilter: (v) => { setLodgementStatus(v); setLodgementPage(1) } }}
+            searchPlaceholder="Search by number, customer or reference"
+            filters={[
+              { value: 'pending', label: 'Waiting for approval' },
+              { value: 'approved', label: 'Approved' },
+              { value: 'rejected', label: 'Rejected' },
+            ]}
+            exportName="lodgements"
+            onRowClick={(l) => { setSelectedLodgement(l); setShowViewModal(true) }}
+            emptyTitle="No lodgements recorded yet"
+            footer={lodgementTotalPages > 1 ? <Pagination currentPage={lodgementPage} totalPages={lodgementTotalPages} totalCount={lodgementTotalCount} pageSize={pageSize} onPageChange={setLodgementPage} /> : undefined}
+          />
         )}
 
         {/* Create Lodgement Modal */}

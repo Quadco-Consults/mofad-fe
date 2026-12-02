@@ -6,18 +6,17 @@ import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
+import { Button } from '@/components/ui/Button'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Money } from '@/components/ui/Money'
+import { Pagination } from '@/components/ui/Pagination'
 import {
-  Search,
   Plus,
-  ChevronLeft,
-  ChevronRight,
   CheckCircle,
-  Download,
-  Eye,
   X,
-  Filter,
   Loader2,
-  AlertCircle
 } from 'lucide-react'
 
 interface Customer {
@@ -123,23 +122,7 @@ export default function CustomersPage() {
   const totalCount = customersResponse?.paginator?.count || customersResponse?.data?.paginator?.count || customersResponse?.count || 0
   const totalPages = customersResponse?.paginator?.total_pages || customersResponse?.data?.paginator?.total_pages || Math.ceil(totalCount / itemsPerPage)
 
-  const filteredCustomers = customers
   const paginatedCustomers = customers
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: 'NGN',
-      minimumFractionDigits: 2,
-    }).format(amount)
-  }
-
-  const getStatusBadge = (status: string) => {
-    const baseClasses = "px-3 py-1 rounded-full text-sm font-medium"
-    return status === 'active'
-      ? `${baseClasses} bg-green-100 text-green-800 border border-green-200`
-      : `${baseClasses} bg-gray-100 text-gray-800 border border-gray-200`
-  }
 
   const handleAddCustomer = () => {
     setShowAddModal(true)
@@ -163,190 +146,65 @@ export default function CustomersPage() {
 
   return (
     <AppLayout>
-      <div className="space-y-6 p-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Customers</h1>
-            <p className="text-gray-600">Manage customer information and relationships</p>
-          </div>
-          <div className="flex gap-3">
-            <button className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2">
-              <Download className="w-4 h-4" />
-              Export
-            </button>
-            {can('customers.add_customer') && (
-            <button
-              onClick={handleAddCustomer}
-              className="px-6 py-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white rounded-lg font-medium transition-all duration-200 shadow-lg flex items-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              Add Customer
-            </button>
-            )}
-          </div>
-        </div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Customers"
+          subtitle="Direct-sale customers: what they owe, their credit and their orders."
+          actions={can('customers.add_customer') ? (
+            <Button onClick={handleAddCustomer}><Plus className="mr-2 h-4 w-4" /> Add customer</Button>
+          ) : undefined}
+        />
 
-        {/* Search and Filters */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                <input
-                  type="text"
-                  placeholder="Search customers..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-12 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-colors"
-                />
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <select className="px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500">
-                <option>Last 30 days</option>
-                <option>Last 60 days</option>
-                <option>Last 90 days</option>
-              </select>
-              <button className="px-4 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2">
-                <Filter className="w-4 h-4" />
-                Filter by
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Customers Table */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-          {customersLoading && (
-            <div className="flex items-center justify-center p-12">
-              <div className="text-center">
-                <Loader2 className="h-8 w-8 animate-spin mx-auto text-orange-500 mb-4" />
-                <p className="text-gray-600">Loading customers...</p>
-              </div>
-            </div>
-          )}
-
-          {customersError && (
-            <div className="flex items-center justify-center p-12">
-              <div className="text-center">
-                <AlertCircle className="h-8 w-8 mx-auto text-red-500 mb-4" />
-                <p className="text-gray-600">Error loading customers. Please try again.</p>
-              </div>
-            </div>
-          )}
-
-          {!customersLoading && !customersError && (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="bg-gradient-to-r from-orange-500 to-amber-500">
-                    <th className="px-6 py-4 text-left text-sm font-semibold text-white">Customer Name</th>
-                    <th className="px-6 py-4 text-left text-sm font-semibold text-white">Customer Type</th>
-                    <th className="px-6 py-4 text-left text-sm font-semibold text-white">Contact</th>
-                    <th className="px-6 py-4 text-right text-sm font-semibold text-white">Balance</th>
-                    <th className="px-6 py-4 text-center text-sm font-semibold text-white">Orders</th>
-                    <th className="px-6 py-4 text-center text-sm font-semibold text-white">Verified</th>
-                    <th className="px-6 py-4 text-center text-sm font-semibold text-white">Status</th>
-                    <th className="px-6 py-4 text-center text-sm font-semibold text-white">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {paginatedCustomers.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="px-6 py-12 text-center text-gray-500">
-                        {searchTerm ? 'No customers found matching your search.' : 'No customers available.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedCustomers.map((customer: any, index: number) => (
-                      <tr key={customer.id} className={`hover:bg-gray-50 transition-colors ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
-                        <td className="px-6 py-4">
-                          <div className="font-medium text-gray-900">{customer.name}</div>
-                          {customer.contact_person && (
-                            <div className="text-sm text-gray-500">Contact: {customer.contact_person}</div>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 text-gray-700">
-                          {customer.customer_type?.name || customer.customer_type_name || 'N/A'}
-                        </td>
-                        <td className="px-6 py-4 text-gray-700">
-                          <div className="text-sm">
-                            {customer.email && <div>{customer.email}</div>}
-                            {customer.phone_number && <div>{customer.phone_number}</div>}
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 text-right font-semibold text-gray-900">
-                          {formatCurrency(customer.current_balance || 0)}
-                        </td>
-                        <td className="px-6 py-4 text-center">
-                          <button className="text-orange-600 hover:text-orange-800 font-medium text-sm">
-                            View ({customer.total_orders || 0})
-                          </button>
-                        </td>
-                        <td className="px-6 py-4 text-center">
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            customer.is_verified
-                              ? 'bg-green-100 text-green-800 border border-green-200'
-                              : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
-                          }`}>
-                            {customer.is_verified ? 'Verified' : 'Pending'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-center">
-                          <span className={getStatusBadge(customer.status)}>
-                            {customer.status.charAt(0).toUpperCase() + customer.status.slice(1)}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="flex justify-center gap-2">
-                            <button
-                              onClick={() => router.push(`/customers/${customer.id}`)}
-                              className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-                              title="View Customer"
-                            >
-                              <Eye className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {/* Pagination */}
-          {!customersLoading && !customersError && totalPages > 1 && (
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
-              <div className="text-sm text-gray-700">
-                {((currentPage - 1) * itemsPerPage) + 1}-{Math.min(currentPage * itemsPerPage, totalCount)} of {totalCount} items
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                  disabled={currentPage === 1}
-                  className="px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="px-4 py-2 text-sm font-medium text-gray-700">
-                  {currentPage}
-                </span>
-                <button
-                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                  disabled={currentPage === totalPages}
-                  className="px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <span className="text-sm text-gray-700 ml-2">
-                  of {totalPages}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
+        <DataTable<any>
+          caption="Customers"
+          columns={[
+            {
+              key: 'name', header: 'Customer', sortable: true,
+              render: (c) => (
+                <div>
+                  <div className="font-medium text-gray-900">{c.name}</div>
+                  <div className="text-xs text-gray-600">{[c.customer_code, c.contact_person].filter(Boolean).join(' · ')}</div>
+                </div>
+              ),
+            },
+            { key: 'type', header: 'Type', sortable: true, value: (c) => c.customer_type?.name || c.customer_type_name || '' },
+            {
+              key: 'contact', header: 'Contact', value: (c) => [c.phone_number, c.email].filter(Boolean).join(' '),
+              render: (c) => (
+                <div className="text-sm text-gray-700">
+                  {c.phone_number && <div>{c.phone_number}</div>}
+                  {c.email && <div className="text-gray-600">{c.email}</div>}
+                </div>
+              ),
+            },
+            {
+              key: 'owes', header: 'Owes us', align: 'right', sortable: true,
+              value: (c) => Math.max(0, -Number(c.current_balance || 0)),
+              render: (c) => {
+                const bal = Number(c.current_balance || 0)
+                return bal < 0 ? <Money value={-bal} className="font-semibold" />
+                  : bal > 0 ? <span className="text-sm text-gray-600">In credit <Money value={bal} /></span>
+                  : <span className="text-gray-400">—</span>
+              },
+            },
+            { key: 'credit_limit', header: 'Credit limit', align: 'right', sortable: true, value: (c) => Number(c.credit_limit || 0), render: (c) => (Number(c.credit_limit) ? <Money value={c.credit_limit} whole /> : <span className="text-gray-400">—</span>) },
+            { key: 'total_orders', header: 'Orders', align: 'right', sortable: true, value: (c) => Number(c.total_orders || 0) },
+            { key: 'status', header: 'Status', value: (c) => c.status, render: (c) => <StatusBadge status={c.status === 'suspended' ? 'rejected' : c.status} label={c.status ? c.status.charAt(0).toUpperCase() + c.status.slice(1) : ''} /> },
+          ]}
+          rows={paginatedCustomers}
+          rowKey={(c) => c.id}
+          loading={customersLoading}
+          error={customersError ? 'Could not load customers. Please try again.' : null}
+          server={{ search: searchTerm, onSearch: (v) => { setSearchTerm(v); setCurrentPage(1) }, filter: '', onFilter: () => {} }}
+          searchPlaceholder="Search by name, code, phone or email"
+          exportName="customers"
+          onRowClick={(c) => router.push(`/customers/${c.id}`)}
+          emptyTitle="No customers yet"
+          emptyAction={can('customers.add_customer') ? <Button onClick={handleAddCustomer}><Plus className="mr-2 h-4 w-4" /> Add customer</Button> : undefined}
+          footer={totalPages > 1 ? (
+            <Pagination currentPage={currentPage} totalPages={totalPages} totalCount={totalCount} pageSize={itemsPerPage} onPageChange={setCurrentPage} />
+          ) : undefined}
+        />
       </div>
 
       {/* Add Customer Modal */}

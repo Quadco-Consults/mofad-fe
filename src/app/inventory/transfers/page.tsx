@@ -7,6 +7,10 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { useRouter } from 'next/navigation'
 import { BulkActionBar } from '@/components/ui/BulkActionBar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
@@ -16,24 +20,14 @@ import apiClient from '@/lib/apiClient'
 import { formatDateTime } from '@/lib/utils'
 import {
   Plus,
-  Search,
-  Download,
-  Eye,
   Trash2,
-  CheckCircle,
-  XCircle,
-  Clock,
   ArrowLeftRight,
   Package,
   Building,
-  User,
-  Truck,
   AlertCircle,
-  Send,
   MapPin,
-  FileCheck,
 } from 'lucide-react'
-import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
+import { csvDateStamp } from '@/lib/exportCsv'
 
 interface StockTransferItem {
   id: number
@@ -123,27 +117,6 @@ const getStatusBadge = (status: string) => {
       {labels[status] || status}
     </span>
   )
-}
-
-const getStatusIcon = (status: string) => {
-  switch (status) {
-    case 'draft':
-      return <Clock className="w-4 h-4 text-gray-500" />
-    case 'pending':
-      return <Send className="w-4 h-4 text-yellow-500" />
-    case 'approved':
-      return <FileCheck className="w-4 h-4 text-blue-500" />
-    case 'in_transit':
-      return <Truck className="w-4 h-4 text-purple-500" />
-    case 'partially_received':
-      return <Package className="w-4 h-4 text-orange-500" />
-    case 'completed':
-      return <CheckCircle className="w-4 h-4 text-green-500" />
-    case 'cancelled':
-      return <XCircle className="w-4 h-4 text-red-500" />
-    default:
-      return <Package className="w-4 h-4 text-gray-500" />
-  }
 }
 
 // View Transfer Details Modal Component
@@ -306,6 +279,7 @@ export default function StockTransfersPage() {
   const { addToast } = useToast()
   const can = useCan()
 
+  const router = useRouter()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
@@ -340,15 +314,6 @@ export default function StockTransfersPage() {
 
   // Selection hook
   const selection = useSelection<StockTransfer>()
-
-  const handleExport = () => downloadCsv(
-    `stock-transfers-${csvDateStamp()}.csv`,
-    ['Transfer #', 'From', 'To', 'Items', 'Total quantity', 'Status', 'Requested by', 'Created', 'Transfer date', 'Expected date'],
-    transfers.map((t) => [
-      t.transfer_number, t.from_warehouse_name || `Warehouse ${t.from_warehouse}`, t.to_warehouse_name || `Warehouse ${t.to_warehouse}`,
-      t.total_items || 0, t.total_quantity, t.status, t.requested_by_name, t.created_at, t.transfer_date, t.expected_date,
-    ]),
-  )
 
   // Workflow mutations
   const submitMutation = useMutation({
@@ -467,146 +432,33 @@ export default function StockTransfersPage() {
     setCurrentPage(1)
   }
 
+  const cards = [
+    { label: 'Waiting for approval', value: stats?.pending || 0 },
+    { label: 'Approved, to ship', value: stats?.approved || 0 },
+    { label: 'On the way', value: (stats?.in_transit || 0) + (stats?.partially_received || 0) },
+    { label: 'Completed', value: stats?.completed || 0 },
+  ]
+
   return (
     <AppLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Stock Transfers</h1>
-            <p className="text-muted-foreground">Manage inventory transfers between warehouses</p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              disabled={transfers.length === 0}
-              onClick={handleExport}
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Export
-            </Button>
-            {can('inventory.add_stocktransfer') && (
-            <Button
-              className="mofad-btn-primary"
-              onClick={() => window.location.href = '/inventory/transfers/create'}
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              New Transfer
-            </Button>
-            )}
-          </div>
-        </div>
+        <PageHeader
+          title="Stock transfers"
+          subtitle="Moving stock between warehouses and bay stores: approve, ship, then receive."
+          actions={can('inventory.add_stocktransfer') ? (
+            <Button onClick={() => router.push('/inventory/transfers/create')}><Plus className="mr-2 h-4 w-4" /> New transfer</Button>
+          ) : undefined}
+        />
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Total Transfers</p>
-                  <p className="text-2xl font-bold text-primary">{stats?.total || 0}</p>
-                </div>
-                <ArrowLeftRight className="w-8 h-8 text-primary/60" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Pending</p>
-                  <p className="text-2xl font-bold text-yellow-600">{stats?.pending || 0}</p>
-                </div>
-                <Clock className="w-8 h-8 text-yellow-600/60" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">In Transit</p>
-                  <p className="text-2xl font-bold text-purple-600">{stats?.in_transit || 0}</p>
-                </div>
-                <Truck className="w-8 h-8 text-purple-600/60" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Completed</p>
-                  <p className="text-2xl font-bold text-green-600">{stats?.completed || 0}</p>
-                </div>
-                <CheckCircle className="w-8 h-8 text-green-600/60" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Cancelled</p>
-                  <p className="text-2xl font-bold text-red-600">{stats?.cancelled || 0}</p>
-                </div>
-                <XCircle className="w-8 h-8 text-red-600/60" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Filters and Search */}
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input
-                    type="text"
-                    placeholder="Search by transfer number, reason..."
-                    className="w-full pl-10 pr-4 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                    value={searchTerm}
-                    onChange={(e) => handleSearch(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-2">
-                <select
-                  className="px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                  value={statusFilter}
-                  onChange={(e) => handleStatusFilter(e.target.value)}
-                >
-                  <option value="">All Status</option>
-                  <option value="draft">Draft</option>
-                  <option value="pending">Pending</option>
-                  <option value="approved">Approved</option>
-                  <option value="in_transit">In Transit</option>
-                  <option value="partially_received">Partially Received</option>
-                  <option value="completed">Completed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-
-                <Button
-                  variant="outline"
-                  disabled={transfers.length === 0}
-                  onClick={handleExport}
-                >
-                  <Download className="w-4 h-4 mr-2" />
-                  Export
-                </Button>
-              </div>
+        <section aria-label="Summary" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {cards.map((c) => (
+            <div key={c.label} className="rounded-xl border border-gray-200 bg-white p-4">
+              <p className="text-sm text-gray-600">{c.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{c.value}</p>
             </div>
-          </CardContent>
-        </Card>
+          ))}
+        </section>
 
-        {/* Bulk Action Bar */}
         {selection.selectedCount > 0 && can('inventory.delete_stocktransfer') && (
           <BulkActionBar
             selectedCount={selection.selectedCount}
@@ -617,196 +469,65 @@ export default function StockTransfersPage() {
           />
         )}
 
-        {/* Transfers Table */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Stock Transfers ({totalCount})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="space-y-4">
-                {[...Array(5)].map((_, i) => (
-                  <div key={i} className="animate-pulse">
-                    <div className="h-16 bg-muted rounded-md"></div>
-                  </div>
-                ))}
-              </div>
-            ) : transfers.length === 0 ? (
-              <div className="text-center py-12">
-                <Truck className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-foreground mb-2">No Stock Transfers</h3>
-                <p className="text-muted-foreground mb-4">Get started by creating your first transfer.</p>
-                {can('inventory.add_stocktransfer') && (
-                <Button
-                  className="mofad-btn-primary"
-                  onClick={() => window.location.href = '/inventory/transfers/create'}
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Create Transfer
-                </Button>
-                )}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-border">
-                      <th className="text-left py-3 px-4">
-                        <input
-                          type="checkbox"
-                          checked={selection.isAllSelected(transfers)}
-                          onChange={() => selection.toggleAll(transfers)}
-                          className="rounded border-gray-300"
-                        />
-                      </th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Transfer #</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Route</th>
-                      <th className="text-center py-3 px-4 font-medium text-muted-foreground">Items</th>
-                      <th className="text-center py-3 px-4 font-medium text-muted-foreground">Status</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Requested By</th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Created</th>
-                      <th className="text-center py-3 px-4 font-medium text-muted-foreground">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {transfers.map((transfer) => (
-                      <tr key={transfer.id} className="border-b border-border hover:bg-muted/50">
-                        <td className="py-3 px-4">
-                          <input
-                            type="checkbox"
-                            checked={selection.isSelected(transfer.id)}
-                            onChange={() => selection.toggle(transfer.id)}
-                            className="rounded border-gray-300"
-                          />
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2">
-                            {getStatusIcon(transfer.status)}
-                            <span className="font-medium">{transfer.transfer_number}</span>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="text-sm">
-                            <div className="flex items-center gap-1 text-blue-600">
-                              <Building className="w-3 h-3" />
-                              <span className="font-medium">{transfer.from_warehouse_name || `Warehouse ${transfer.from_warehouse}`}</span>
-                            </div>
-                            <div className="flex items-center gap-1 mt-1 text-green-600">
-                              <ArrowLeftRight className="w-3 h-3" />
-                              <span>{transfer.to_warehouse_name || `Warehouse ${transfer.to_warehouse}`}</span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          <span className="font-medium">{transfer.total_items || 0}</span>
-                          <span className="text-xs text-muted-foreground ml-1">items</span>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          {getStatusBadge(transfer.status)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-1">
-                            <User className="w-3 h-3 text-gray-400" />
-                            <span className="text-sm">{transfer.requested_by_name || '-'}</span>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-sm text-muted-foreground">
-                          {formatDateTime(transfer.created_at)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex gap-1 justify-center">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleViewTransfer(transfer.id)}
-                              title="View Details"
-                            >
-                              <Eye className="w-4 h-4" />
-                            </Button>
-
-                            {transfer.status === 'draft' && (
-                              <>
-                                {can('inventory.submit_stocktransfer') && (
-                                <Button
-                                  size="sm"
-                                  className="bg-yellow-600 hover:bg-yellow-700 text-white"
-                                  onClick={() => submitMutation.mutate(transfer.id)}
-                                  disabled={submitMutation.isPending}
-                                  title="Submit for Approval"
-                                >
-                                  <Send className="w-4 h-4" />
-                                </Button>
-                                )}
-                                {can('inventory.delete_stocktransfer') && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => handleDelete(transfer)}
-                                  title="Delete"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </Button>
-                                )}
-                              </>
-                            )}
-
-                            {transfer.status === 'pending' && can('inventory.approve_stocktransfer') && (
-                              <>
-                                <Button
-                                  size="sm"
-                                  className="bg-green-600 hover:bg-green-700 text-white"
-                                  onClick={() => approveMutation.mutate(transfer.id)}
-                                  disabled={approveMutation.isPending}
-                                  title="Approve"
-                                >
-                                  <CheckCircle className="w-4 h-4" />
-                                </Button>
-                                <Button
-                                  variant="destructive"
-                                  size="sm"
-                                  onClick={() => rejectMutation.mutate(transfer.id)}
-                                  disabled={rejectMutation.isPending}
-                                  title="Reject"
-                                >
-                                  <XCircle className="w-4 h-4" />
-                                </Button>
-                              </>
-                            )}
-
-                            {transfer.status === 'approved' && can('inventory.ship_stocktransfer') && (
-                              <Button
-                                size="sm"
-                                className="bg-purple-600 hover:bg-purple-700 text-white"
-                                onClick={() => shipMutation.mutate(transfer.id)}
-                                disabled={shipMutation.isPending}
-                                title="Mark as Shipped"
-                              >
-                                <Truck className="w-4 h-4" />
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="mt-4">
-                <Pagination
-                  currentPage={currentPage}
-                  totalPages={totalPages}
-                  totalCount={totalCount}
-                  pageSize={pageSize}
-                  onPageChange={setCurrentPage}
-                />
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <DataTable<StockTransfer>
+          caption="Stock transfers"
+          columns={[
+            { key: 'transfer_number', header: 'Transfer', sortable: true, render: (t) => <span className="font-mono font-semibold text-gray-900">{t.transfer_number}</span> },
+            {
+              key: 'route', header: 'From → to', value: (t) => `${t.from_warehouse_name || ''} → ${t.to_warehouse_name || ''}`,
+              render: (t) => (
+                <div className="text-sm">
+                  <div className="font-medium text-gray-900">{t.from_warehouse_name || `Warehouse ${t.from_warehouse}`}</div>
+                  <div className="text-gray-600">→ {t.to_warehouse_name || `Warehouse ${t.to_warehouse}`}</div>
+                </div>
+              ),
+            },
+            { key: 'total_items', header: 'Items', align: 'right', sortable: true, value: (t) => t.total_items || 0 },
+            { key: 'status', header: 'Status', render: (t) => <StatusBadge status={t.status} /> },
+            { key: 'requested_by_name', header: 'Requested by', sortable: true, value: (t) => t.requested_by_name || '' },
+            { key: 'created_at', header: 'Raised', sortable: true, render: (t) => <span className="text-gray-600">{formatDateTime(t.created_at)}</span> },
+            {
+              key: 'actions', header: 'Actions', value: () => '',
+              render: (t) => (
+                <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                  {t.status === 'draft' && can('inventory.submit_stocktransfer') && (
+                    <Button variant="outline" size="sm" onClick={() => submitMutation.mutate(t.id)} disabled={submitMutation.isPending}>Send for approval</Button>
+                  )}
+                  {t.status === 'draft' && can('inventory.delete_stocktransfer') && (
+                    <Button variant="ghost" size="sm" onClick={() => handleDelete(t)} aria-label={`Delete ${t.transfer_number}`}><Trash2 className="h-4 w-4 text-red-600" /></Button>
+                  )}
+                  {t.status === 'pending' && can('inventory.approve_stocktransfer') && (
+                    <>
+                      <Button variant="outline" size="sm" onClick={() => rejectMutation.mutate(t.id)} disabled={rejectMutation.isPending}>Reject</Button>
+                      <Button size="sm" onClick={() => approveMutation.mutate(t.id)} disabled={approveMutation.isPending}>Approve</Button>
+                    </>
+                  )}
+                  {t.status === 'approved' && can('inventory.ship_stocktransfer') && (
+                    <Button size="sm" onClick={() => shipMutation.mutate(t.id)} disabled={shipMutation.isPending}>Mark shipped</Button>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+          rows={transfers}
+          rowKey={(t) => t.id}
+          loading={isLoading}
+          server={{ search: searchTerm, onSearch: handleSearch, filter: statusFilter, onFilter: handleStatusFilter }}
+          searchPlaceholder="Search by transfer number or reason"
+          filters={[
+            { value: 'draft', label: 'Drafts' },
+            { value: 'pending', label: 'Waiting for approval' },
+            { value: 'approved', label: 'To ship' },
+            { value: 'in_transit', label: 'On the way' },
+            { value: 'completed', label: 'Completed' },
+          ]}
+          exportName={`stock-transfers-${csvDateStamp()}`}
+          selection={can('inventory.delete_stocktransfer') ? selection : undefined}
+          onRowClick={(t) => handleViewTransfer(t.id)}
+          emptyTitle="No stock transfers yet"
+          emptyAction={can('inventory.add_stocktransfer') ? <Button onClick={() => router.push('/inventory/transfers/create')}><Plus className="mr-2 h-4 w-4" /> New transfer</Button> : undefined}
+          footer={totalPages > 1 ? <Pagination currentPage={currentPage} totalPages={totalPages} totalCount={totalCount} pageSize={pageSize} onPageChange={setCurrentPage} /> : undefined}
+        />
 
         {/* View Transfer Modal */}
         <ViewTransferModal

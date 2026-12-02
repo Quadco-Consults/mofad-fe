@@ -4,36 +4,30 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
 import { AppLayout } from '@/components/layout/AppLayout'
-import { Card, CardContent } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Checkbox } from '@/components/ui/Checkbox'
 import { Pagination } from '@/components/ui/Pagination'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
+import { StatusBadge } from '@/components/ui/StatusBadge'
+import { Money, formatMoney } from '@/components/ui/Money'
+import { useRouter } from 'next/navigation'
 import { BulkActionBar } from '@/components/ui/BulkActionBar'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useSelection } from '@/hooks/useSelection'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
-import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
-import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
+import { csvDateStamp } from '@/lib/exportCsv'
 import { RecordSaleModal, type LubebaySalePayload } from './RecordSaleModal'
 import {
-  Search,
-  Download,
   Plus,
   DollarSign,
   Wrench,
-  Eye,
   X,
-  RefreshCw,
-  CheckCircle,
-  XCircle,
-  Clock,
   Loader2,
   Trash2,
   Check,
   Ban,
-  AlertTriangle,
   CreditCard,
   Banknote,
 } from 'lucide-react'
@@ -325,6 +319,7 @@ export default function LubebayServiceTransactionsPage() {
   const { addToast } = useToast()
   const can = useCan()
 
+  const router = useRouter()
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [lubebayFilter, setLubebayFilter] = useState<string>('all')
@@ -339,7 +334,7 @@ export default function LubebayServiceTransactionsPage() {
   const selection = useSelection<LubebayServiceTransaction>()
 
   // Fetch transactions with pagination
-  const { data: transactionsData, isLoading, error, refetch } = useQuery({
+  const { data: transactionsData, isLoading, error } = useQuery({
     queryKey: ['lst-transactions', searchTerm, statusFilter, lubebayFilter, currentPage, pageSize],
     queryFn: () => apiClient.getLsts({
       search: searchTerm || undefined,
@@ -512,377 +507,111 @@ export default function LubebayServiceTransactionsPage() {
     bulkDeleteMutation.mutate(selection.selectedIds)
   }
 
-  const getStatusBadge = (status: string) => {
-    const normalizedStatus = status.toLowerCase()
-    const styles: Record<string, string> = {
-      confirmed: 'bg-green-100 text-green-800',
-      pending: 'bg-yellow-100 text-yellow-800',
-      awaiting_confirmation: 'bg-blue-100 text-blue-800',
-      rejected: 'bg-red-100 text-red-800',
-    }
-    return styles[normalizedStatus] || 'bg-gray-100 text-gray-800'
-  }
-
-  const getStatusIcon = (status: string) => {
-    const normalizedStatus = status.toLowerCase()
-    switch (normalizedStatus) {
-      case 'confirmed':
-        return <CheckCircle className="w-4 h-4 text-green-600" />
-      case 'pending':
-        return <Clock className="w-4 h-4 text-yellow-600" />
-      case 'awaiting_confirmation':
-        return <AlertTriangle className="w-4 h-4 text-blue-600" />
-      case 'rejected':
-        return <XCircle className="w-4 h-4 text-red-600" />
-      default:
-        return null
-    }
-  }
-
   const normalizeStatus = (status: string) => {
     return status.toLowerCase().replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
   }
 
-  const handleExport = () => {
-    downloadCsv(
-      `lubebay-transactions-${csvDateStamp()}.csv`,
-      ['Transaction #', 'Lubebay', 'Lubebay Code', 'Amount', 'Payment Method', 'Bank Reference', 'Status', 'Date', 'Created By'],
-      transactions.map((transaction: LubebayServiceTransaction) => [
-        transaction.transaction_number,
-        transaction.lubebay_name || `Lubebay #${transaction.lubebay}`,
-        transaction.lubebay_code,
-        Number(transaction.total_amount),
-        transaction.payment_method,
-        transaction.bank_reference,
-        normalizeStatus(transaction.approval_status),
-        transaction.created_datetime,
-        transaction.created_by_name,
-      ]),
-    )
-  }
+
+  const cards = [
+    { label: 'Waiting for confirmation', value: String((stats.pending || 0) + (stats.awaiting_confirmation || 0)) },
+    { label: 'Confirmed', value: String(stats.confirmed || 0) },
+    { label: 'Rejected', value: String(stats.rejected || 0) },
+    { label: 'Confirmed sales value', value: formatMoney(stats.total_value || 0, { whole: true }) },
+  ]
+  const canDelete = can('lubebays.delete_lubebayservicetransaction')
 
   return (
     <AppLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Lubebay Service Transactions</h1>
-            <p className="text-muted-foreground">Manage service sales transactions at lubebays</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => refetch()}>
-              <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
-              Refresh
-            </Button>
-            <Button variant="outline" onClick={handleExport} disabled={transactions.length === 0}>
-              <Download className="h-4 w-4 mr-2" />
-              Export
-            </Button>
-            {can('lubebays.add_lubebayservicetransaction') && (
-              <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
-                <Plus className="h-4 w-4 mr-2" />
-                Record Sale
-              </Button>
-            )}
-          </div>
-        </div>
+        <PageHeader
+          title="Lube bay sales"
+          subtitle="Services, lubricants and filters sold at the bays. Each sale is confirmed before it counts."
+          actions={can('lubebays.add_lubebayservicetransaction') ? (
+            <>
+              <Button variant="outline" onClick={() => setShowCreateModal(true)}>Record on this screen</Button>
+              <Button onClick={() => router.push('/channels/lubebays/sell')}><Plus className="mr-2 h-4 w-4" /> New sale</Button>
+            </>
+          ) : undefined}
+        />
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Total Transactions</p>
-                  <p className="text-2xl font-bold text-primary">{stats.total}</p>
-                </div>
-                <Wrench className="w-8 h-8 text-primary/60" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Pending</p>
-                  <p className="text-2xl font-bold text-yellow-600">{stats.pending}</p>
-                </div>
-                <Clock className="w-8 h-8 text-yellow-600/60" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Awaiting Confirm</p>
-                  <p className="text-2xl font-bold text-blue-600">{stats.awaiting_confirmation}</p>
-                </div>
-                <AlertTriangle className="w-8 h-8 text-blue-600/60" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Confirmed</p>
-                  <p className="text-2xl font-bold text-green-600">{stats.confirmed}</p>
-                </div>
-                <CheckCircle className="w-8 h-8 text-green-600/60" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground flex items-center gap-1">Total Value <StatHint /></p>
-                  <p className="text-2xl font-bold text-primary"><StatValue value={stats.total_value} /></p>
-                </div>
-                <DollarSign className="w-8 h-8 text-primary/60" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Filters and Search */}
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex flex-col md:flex-row gap-4">
-              <div className="flex-1">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <input
-                    type="text"
-                    placeholder="Search transactions..."
-                    className="w-full pl-10 pr-4 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                    value={searchTerm}
-                    onChange={(e) => handleSearchChange(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-2 flex-wrap">
-                <select
-                  className="px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                  value={lubebayFilter}
-                  onChange={(e) => handleLubebayChange(e.target.value)}
-                >
-                  <option value="all">All Lubebays</option>
-                  {lubebays.map((lubebay: any) => (
-                    <option key={lubebay.id} value={lubebay.id}>
-                      {lubebay.name}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  className="px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-                  value={statusFilter}
-                  onChange={(e) => handleStatusChange(e.target.value)}
-                >
-                  <option value="all">All Status</option>
-                  <option value="pending">Pending</option>
-                  <option value="awaiting_confirmation">Awaiting Confirmation</option>
-                  <option value="confirmed">Confirmed</option>
-                  <option value="rejected">Rejected</option>
-                </select>
-              </div>
+        <section aria-label="Summary" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {cards.map((c) => (
+            <div key={c.label} className="rounded-xl border border-gray-200 bg-white p-4">
+              <p className="text-sm text-gray-600">{c.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{c.value}</p>
             </div>
-          </CardContent>
-        </Card>
+          ))}
+        </section>
 
-        {/* Error State */}
-        {error && (
-          <Card className="border-red-200 bg-red-50">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <XCircle className="w-5 h-5 text-red-500" />
+        <DataTable<LubebayServiceTransaction>
+          caption="Lube bay sales"
+          columns={[
+            {
+              key: 'transaction_number', header: 'Sale', sortable: true,
+              render: (t) => (
                 <div>
-                  <p className="font-medium text-red-800">Error loading transactions</p>
-                  <p className="text-sm text-red-600">{(error as any).message || 'An unexpected error occurred'}</p>
+                  <div className="font-mono font-semibold text-gray-900">{t.transaction_number}</div>
+                  {t.bank_reference && <div className="font-mono text-xs text-gray-600">{t.bank_reference}</div>}
                 </div>
-                <Button variant="outline" size="sm" className="ml-auto" onClick={() => refetch()}>
-                  Retry
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Transactions Table */}
-        <Card>
-          <CardContent className="p-0">
-            {isLoading ? (
-              <div className="p-6">
-                <div className="animate-pulse space-y-3">
-                  {[...Array(5)].map((_, i) => (
-                    <div key={i} className="flex items-center space-x-4 py-3">
-                      <div className="w-8 h-8 bg-gray-200 rounded"></div>
-                      <div className="flex-1">
-                        <div className="h-4 bg-gray-200 rounded w-1/3"></div>
-                        <div className="h-3 bg-gray-200 rounded w-1/4 mt-2"></div>
-                      </div>
-                      <div className="w-24 h-4 bg-gray-200 rounded"></div>
-                      <div className="w-20 h-4 bg-gray-200 rounded"></div>
-                    </div>
-                  ))}
+              ),
+            },
+            { key: 'lubebay_name', header: 'Bay', sortable: true, value: (t) => t.lubebay_name || `Lubebay #${t.lubebay}` },
+            { key: 'total_amount', header: 'Amount', align: 'right', sortable: true, value: (t) => Number(t.total_amount) || 0, render: (t) => <Money value={t.total_amount} className="font-semibold" /> },
+            { key: 'payment_method', header: 'Paid by', value: (t) => (t.payment_method || '').replace('_', ' '), render: (t) => <span className="capitalize">{(t.payment_method || '').replace('_', ' ')}</span> },
+            { key: 'approval_status', header: 'Status', value: (t) => normalizeStatus(t.approval_status), render: (t) => <StatusBadge status={t.approval_status.toLowerCase()} label={normalizeStatus(t.approval_status)} /> },
+            {
+              key: 'created_datetime', header: 'When', sortable: true,
+              render: (t) => (
+                <div>
+                  <div>{t.created_datetime ? formatDateTime(t.created_datetime).split(',')[0] : '-'}</div>
+                  <div className="text-xs text-gray-600">{t.created_by_name}</div>
                 </div>
-              </div>
-            ) : transactions.length === 0 ? (
-              <div className="p-12 text-center">
-                <Wrench className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">No transactions found</h3>
-                <p className="text-gray-500 mb-4">
-                  {searchTerm || statusFilter !== 'all' || lubebayFilter !== 'all'
-                    ? 'Try adjusting your search or filters'
-                    : 'No service transactions have been recorded yet'}
-                </p>
-                {can('lubebays.add_lubebayservicetransaction') && (
-                  <Button className="mofad-btn-primary" onClick={() => setShowCreateModal(true)}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    Record Sale
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-gray-50 border-b">
-                    <tr>
-                      <th className="w-12 py-3 px-4">
-                        <Checkbox
-                          checked={selection.isAllSelected(transactions)}
-                          indeterminate={selection.isPartiallySelected(transactions)}
-                          onChange={() => selection.toggleAll(transactions)}
-                        />
-                      </th>
-                      <th className="text-left py-3 px-4 font-medium text-gray-900">Transaction #</th>
-                      <th className="text-left py-3 px-4 font-medium text-gray-900">Lubebay</th>
-                      <th className="text-right py-3 px-4 font-medium text-gray-900">Amount</th>
-                      <th className="text-center py-3 px-4 font-medium text-gray-900">Payment</th>
-                      <th className="text-center py-3 px-4 font-medium text-gray-900">Status</th>
-                      <th className="text-left py-3 px-4 font-medium text-gray-900">Date</th>
-                      <th className="text-center py-3 px-4 font-medium text-gray-900">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {transactions.map((transaction) => (
-                      <tr
-                        key={transaction.id}
-                        className={`hover:bg-gray-50 ${selection.isSelected(transaction.id) ? 'bg-primary-50' : ''}`}
-                      >
-                        <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
-                          <Checkbox
-                            checked={selection.isSelected(transaction.id)}
-                            onChange={() => selection.toggle(transaction.id)}
-                          />
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-primary">{transaction.transaction_number}</div>
-                          {transaction.bank_reference && (
-                            <div className="text-sm text-gray-500 font-mono">{transaction.bank_reference}</div>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
-                              <Wrench className="w-4 h-4 text-primary" />
-                            </div>
-                            <div>
-                              <div className="font-semibold text-gray-900">
-                                {transaction.lubebay_name || `Lubebay #${transaction.lubebay}`}
-                              </div>
-                              {transaction.lubebay_code && (
-                                <div className="text-sm text-gray-500 font-mono">{transaction.lubebay_code}</div>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <span className="font-bold text-primary">
-                            {formatCurrency(Number(transaction.total_amount))}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800 capitalize">
-                            {transaction.payment_method.replace('_', ' ')}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${getStatusBadge(
-                              transaction.approval_status
-                            )}`}
-                          >
-                            {getStatusIcon(transaction.approval_status)}
-                            {normalizeStatus(transaction.approval_status)}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="text-sm text-gray-900">
-                            {transaction.created_datetime
-                              ? formatDateTime(transaction.created_datetime).split(',')[0]
-                              : '-'}
-                          </div>
-                          <div className="text-xs text-gray-500">
-                            {transaction.created_datetime
-                              ? formatDateTime(transaction.created_datetime).split(',')[1]?.trim()
-                              : ''}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          <div className="flex gap-1 justify-center">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              title="View Details"
-                              onClick={() => handleViewTransaction(transaction)}
-                            >
-                              <Eye className="w-4 h-4" />
-                            </Button>
-                            {(transaction.approval_status.toLowerCase() === 'pending' ||
-                              transaction.approval_status.toLowerCase() === 'rejected') && can('lubebays.delete_lubebayservicetransaction') && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                title="Delete"
-                                onClick={() => {
-                                  selection.toggle(transaction.id)
-                                  setTimeout(() => setShowBulkDeleteModal(true), 100)
-                                }}
-                              >
-                                <Trash2 className="w-4 h-4 text-red-500" />
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Pagination */}
-            {totalCount > 0 && (
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                totalCount={totalCount}
-                pageSize={pageSize}
-                onPageChange={setCurrentPage}
-                className="border-t"
-              />
-            )}
-          </CardContent>
-        </Card>
+              ),
+            },
+            {
+              key: 'actions', header: 'Actions', value: () => '',
+              render: (t) => {
+                const st = t.approval_status.toLowerCase()
+                return (
+                  <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    {st === 'pending' && can('lubebays.approve_lst_l1') && (
+                      <Button size="sm" onClick={() => handleConfirm(t.id)} disabled={confirmMutation.isPending}>Confirm</Button>
+                    )}
+                    {(st === 'pending' || st === 'rejected') && canDelete && (
+                      <Button variant="ghost" size="sm" aria-label={`Delete ${t.transaction_number}`}
+                        onClick={() => { selection.toggle(t.id); setTimeout(() => setShowBulkDeleteModal(true), 100) }}>
+                        <Trash2 className="h-4 w-4 text-red-600" />
+                      </Button>
+                    )}
+                  </div>
+                )
+              },
+            },
+          ]}
+          rows={transactions}
+          rowKey={(t) => t.id}
+          loading={isLoading}
+          error={error ? ((error as any).message || 'Could not load sales.') : null}
+          server={{ search: searchTerm, onSearch: handleSearchChange, filter: statusFilter === 'all' ? '' : statusFilter, onFilter: (v) => handleStatusChange(v || 'all') }}
+          searchPlaceholder="Search by sale number, reference or comment"
+          filters={[
+            { value: 'pending', label: 'Waiting for confirmation' },
+            { value: 'confirmed', label: 'Confirmed' },
+            { value: 'rejected', label: 'Rejected' },
+          ]}
+          toolbar={lubebays.length > 1 ? (
+            <select aria-label="Lube bay" value={lubebayFilter} onChange={(e) => handleLubebayChange(e.target.value)} className="h-10 rounded-lg border border-gray-300 bg-white px-2 text-sm">
+              <option value="all">All bays</option>
+              {lubebays.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          ) : undefined}
+          exportName={`lubebay-sales-${csvDateStamp()}`}
+          selection={canDelete ? selection : undefined}
+          onRowClick={handleViewTransaction}
+          emptyTitle="No sales recorded yet"
+          emptyAction={can('lubebays.add_lubebayservicetransaction') ? <Button onClick={() => router.push('/channels/lubebays/sell')}><Plus className="mr-2 h-4 w-4" /> New sale</Button> : undefined}
+          footer={totalPages > 1 ? <Pagination currentPage={currentPage} totalPages={totalPages} totalCount={totalCount} pageSize={pageSize} onPageChange={setCurrentPage} /> : undefined}
+        />
 
         {/* Record Sale Modal */}
         <RecordSaleModal
