@@ -91,12 +91,20 @@ export default function LubebaysPage() {
   })
   const locations = locationsData?.results || (Array.isArray(locationsData) ? locationsData : [])
 
-  // Fetch users (for manager selection)
+  // Bay managers to pick from: active users holding the Lube Bay Manager role. The manager set
+  // here works only at this bay (and any others he manages); the server enforces it.
   const { data: usersData } = useQuery({
-    queryKey: ['users'],
-    queryFn: () => apiClient.get('/users/')
+    queryKey: ['users', 'lubebay-managers'],
+    queryFn: () => apiClient.get('/users/', { is_active: true, page_size: 500 }),
+    enabled: showCreateModal || showEditModal,
   })
-  const users = usersData?.results || (Array.isArray(usersData) ? usersData : [])
+  const allUsers = usersData?.results || (Array.isArray(usersData) ? usersData : [])
+  // The bay's current manager stays listed even without the role, so saving doesn't clear him.
+  const users = allUsers.filter((user: any) => user.id === formData.manager ||
+    (user.roles || []).some((role: any) =>
+      String(typeof role === 'string' ? role : role?.name).toLowerCase() === 'lubebay_manager'
+    )
+  )
 
   // Lube bay stores, for linking a bay to the warehouse that holds its stock
   const { data: bayWarehousesData } = useQuery({
@@ -749,7 +757,9 @@ export default function LubebaysPage() {
                         value={formData.manager || ''}
                         onChange={(e) => setFormData(prev => ({ ...prev, manager: e.target.value ? Number(e.target.value) : null }))}
                       >
-                        <option value="">Select Manager (Optional)</option>
+                        <option value="">
+                          {users.length ? 'Select the bay manager' : 'No user holds the Lube Bay Manager role yet'}
+                        </option>
                         {users.map((user: any) => (
                           <option key={user.id} value={user.id}>
                             {user.full_name || user.email}
