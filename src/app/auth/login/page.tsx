@@ -69,7 +69,7 @@ export default function LoginPage() {
       // Get redirect path and ensure it's not landing page
       const redirectPath = getRedirectPath()
       const finalPath = redirectPath === '/landing' || redirectPath === '/'
-        ? '/dashboard'
+        ? '/my-work'
         : redirectPath
 
       router.push(finalPath)

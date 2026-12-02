@@ -9,7 +9,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary-600 text-white hover:bg-primary-700 active:bg-primary-800',
-        destructive: 'bg-red-600 text-white hover:bg-red-700 active:bg-red-800',
+        // Can't be undone (void, delete, reject): red outline, never a filled red main button.
+        destructive: 'border border-red-300 bg-white text-red-700 font-semibold hover:bg-red-50 active:bg-red-100',
         outline: 'border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 active:bg-gray-100',
         secondary: 'bg-gray-100 text-gray-900 hover:bg-gray-200 active:bg-gray-300',
         ghost: 'hover:bg-gray-100 text-gray-700 active:bg-gray-200',

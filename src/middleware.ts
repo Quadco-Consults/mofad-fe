@@ -52,7 +52,7 @@ export function middleware(request: NextRequest) {
 
   // Redirect to dashboard if already authenticated and trying to access auth routes
   if (isAuthRoute && token) {
-    return NextResponse.redirect(new URL('/dashboard', request.url))
+    return NextResponse.redirect(new URL('/my-work', request.url))
   }
 
   // Redirect to login if trying to access protected route without token

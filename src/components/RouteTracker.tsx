@@ -52,7 +52,7 @@ export function clearLastVisitedPath() {
 export function getRedirectPath(): string {
   const lastPath = getLastVisitedPath()
   clearLastVisitedPath() // Clear after reading so it's only used once
-  return lastPath || '/dashboard'
+  return lastPath || '/my-work'
 }
 
 /**

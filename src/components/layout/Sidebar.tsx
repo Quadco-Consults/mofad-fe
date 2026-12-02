@@ -5,8 +5,11 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
+import { useQuery } from '@tanstack/react-query'
+import apiClient from '@/lib/apiClient'
 import {
   LayoutDashboard,
+  Inbox,
   FileText,
   Users,
   Package,
@@ -69,6 +72,13 @@ interface NavItem {
 }
 
 const navigation: NavItem[] = [
+  {
+    // Everyone's home (MOFAD redesign): what is waiting for them, from every module.
+    label: 'My work',
+    href: '/my-work',
+    icon: Inbox,
+    color: 'from-green-600 to-green-700',
+  },
   {
     label: 'Dashboard',
     href: '/dashboard',
@@ -469,6 +479,21 @@ export function Sidebar({ collapsed }: SidebarProps) {
   const userPermissions = useMemo(() => new Set<string>(user?.permission_codenames || []), [user])
 
   const filteredNavigation = useMemo(() => filterNavigation(navigation, userPermissions), [userPermissions])
+  // Live count on "My work" (shares the inbox's cache).
+  const { data: myWork } = useQuery({
+    queryKey: ['my-work'],
+    queryFn: async () => {
+      const d: any = await apiClient.get('/my-work/')
+      return d && 'data' in d && !('items' in d) ? d.data : d
+    },
+    refetchInterval: 60000,
+    enabled: !!user,
+  })
+  const navWithCounts = useMemo(
+    () => filteredNavigation.map((item) =>
+      item.href === '/my-work' && myWork?.total ? { ...item, badge: String(myWork.total) } : item),
+    [filteredNavigation, myWork]
+  )
 
   const filteredNavigationSections = useMemo(
     () => filterNavigationSections(navigationSections, userPermissions),
@@ -650,7 +675,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
       <nav ref={navRef} className="flex-1 py-4 overflow-y-auto scrollbar-thin">
         <div className={cn(collapsed ? "px-2" : "px-3")}>
           {/* Render main navigation (Dashboard) */}
-          {filteredNavigation.map((item) => renderNavItem(item))}
+          {navWithCounts.map((item) => renderNavItem(item))}
 
           {/* Render sectioned navigation */}
           {!collapsed && filteredNavigationSections.map((section, sectionIndex) => (
