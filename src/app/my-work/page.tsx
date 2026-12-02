@@ -139,7 +139,15 @@ export default function MyWorkPage() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-6xl space-y-6 p-6">
-        <PageHeader title={headline} subtitle={today} />
+        <PageHeader
+          title={headline}
+          subtitle={today}
+          actions={can('lubebays.add_lubebayservicetransaction') ? (
+            <Link href="/channels/lubebays/sell" className="inline-flex min-h-[44px] items-center rounded-md bg-primary-600 px-4 text-sm font-semibold text-white hover:bg-primary-700">
+              New bay sale
+            </Link>
+          ) : undefined}
+        />
 
         {showMoney && (
           <section aria-label="Money at a glance" className="grid grid-cols-2 gap-4 lg:grid-cols-4">

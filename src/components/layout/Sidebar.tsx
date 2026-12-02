@@ -142,8 +142,9 @@ const navigationSections: NavSection[] = [
         label: 'Lube bays',
         href: '/channels/lubebays',
         icon: Car,
-        permissions: ['lubebays.view_lubebay', 'lubebays.view_lubebayservicetransaction', 'lubebays.view_lubebayexpense'],
+        permissions: ['lubebays.view_lubebay', 'lubebays.view_lubebayservicetransaction', 'lubebays.view_lubebayexpense', 'lubebays.add_lubebayservicetransaction'],
         children: [
+          { label: 'New sale', href: '/channels/lubebays/sell', icon: Plus, permissions: ['lubebays.add_lubebayservicetransaction'] },
           { label: 'Bays', href: '/channels/lubebays', icon: Car, permissions: ['lubebays.view_lubebay'] },
           { label: 'Sales', href: '/channels/lubebays/transactions', icon: ArrowLeftRight, permissions: ['lubebays.view_lubebayservicetransaction'] },
           { label: 'Bay stock', href: '/channels/lubebays/inventory', icon: Package, permissions: ['inventory.view_warehouseinventory', 'lubebays.view_lubebay'] },
@@ -448,8 +449,10 @@ export function Sidebar({ collapsed }: SidebarProps) {
     }
   }, [pathname])
 
-  const renderNavItem = (item: NavItem, depth = 0) => {
-    const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
+  const renderNavItem = (item: NavItem, depth = 0, siblings: NavItem[] = []) => {
+    const matches = (href: string) => pathname === href || pathname.startsWith(href + '/')
+    const isActive = matches(item.href) &&
+      !siblings.some((other) => other !== item && other.href.length > item.href.length && other.href.startsWith(item.href) && matches(other.href))
     const hasChildren = item.children && item.children.length > 0
     const isExpanded = expandedItems.includes(item.href)
     const Icon = item.icon
@@ -535,7 +538,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
         {/* Submenu */}
         {hasChildren && isExpanded && !collapsed && (
           <div className="mt-0.5 mb-1">
-            {item.children?.map((child) => renderNavItem(child, depth + 1))}
+            {item.children?.map((child) => renderNavItem(child, depth + 1, item.children))}
           </div>
         )}
       </div>

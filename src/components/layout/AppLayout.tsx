@@ -20,6 +20,13 @@ export function AppLayout({ children }: AppLayoutProps) {
   const pathname = usePathname()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
+  // Phones and small tablets: the menu starts closed and closes again after each page change,
+  // so the page gets the whole screen (the menu opens over it from the header button).
+  const isSmall = () => typeof window !== 'undefined' && window.innerWidth < 1024
+  useEffect(() => {
+    if (isSmall()) setSidebarCollapsed(true)
+  }, [pathname])
+
   // Re-validate on every route change, not just on mount: clicking through to
   // another page has to notice an expired session too.
   useEffect(() => {
@@ -86,7 +93,9 @@ export function AppLayout({ children }: AppLayoutProps) {
       <SkipToContent />
 
       {/* Sidebar */}
-      <Sidebar collapsed={sidebarCollapsed} />
+      <div className={sidebarCollapsed ? 'hidden lg:flex' : 'fixed inset-y-0 left-0 z-40 flex lg:static'}>
+        <Sidebar collapsed={sidebarCollapsed} />
+      </div>
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -95,7 +104,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
         {/* Main Content - Clean & Simple */}
         <main id="main-content" className="flex-1 overflow-y-auto bg-gray-50" role="main">
-          <div className="p-6 lg:p-8 max-w-[1600px] mx-auto">
+          <div className="p-3 sm:p-6 lg:p-8 max-w-[1600px] mx-auto">
             {/* Content with subtle fade-in animation */}
             <div className="animate-fade-in">
               {children}
