@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter, useParams } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -10,6 +10,10 @@ import apiClient from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
+import { useToast } from '@/components/ui/Toast'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
+import type { ProductFormData } from '@/types/api'
+import { ProductForm, initialFormData } from '../components'
 import {
   ArrowLeft,
   Package,
@@ -113,6 +117,11 @@ export default function ProductDetailPage() {
   const params = useParams()
   const can = useCan()
   const productId = parseInt(params.id as string)
+  const queryClient = useQueryClient()
+  const { addToast } = useToast()
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [formData, setFormData] = useState<ProductFormData>(initialFormData)
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({})
 
   // Fetch product details
   const { data: product, isLoading: productLoading, error, refetch } = useQuery({
@@ -145,6 +154,115 @@ export default function ProductDetailPage() {
       }
     },
   })
+
+  // Suppliers for the edit form's dropdown (same query as the products list page)
+  const { data: suppliersData } = useQuery({
+    queryKey: ['suppliers-for-products'],
+    queryFn: () => apiClient.getSuppliers({ status: 'active' }),
+    enabled: showEditModal,
+  })
+  const suppliers = Array.isArray(suppliersData) ? suppliersData : (suppliersData as any)?.results || []
+
+  const updateMutation = useMutation({
+    mutationFn: (data: Record<string, any>) => apiClient.patch(`/products/${productId}/`, data),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['products'] })
+      await refetch()
+      setShowEditModal(false)
+      addToast({ type: 'success', title: 'Success', message: 'Product updated successfully' })
+    },
+    onError: (error: any) => {
+      addToast({ type: 'error', title: 'Error', message: error.message || 'Failed to update product' })
+      if (error.errors) setFormErrors(error.errors)
+    },
+  })
+
+  // Same form mapping and validation as the products list page's edit modal
+  const handleEdit = () => {
+    if (!product) return
+    const p = product as any
+    setFormData({
+      name: p.name,
+      description: p.description || '',
+      category: p.category,
+      subcategory: p.subcategory || '',
+      brand: p.brand || '',
+      code: p.code || '',
+      package_size: p.retail_size || p.bulk_size || null,
+      unit_of_measure: p.unit_of_measure,
+      cost_price: p.cost_price,
+      direct_sales_price: p.bulk_selling_price || 0,
+      retail_sales_price: p.retail_selling_price || 0,
+      tax_rate: p.tax_rate,
+      tax_inclusive: p.tax_inclusive,
+      track_inventory: p.track_inventory,
+      minimum_stock_level: p.minimum_stock_level,
+      maximum_stock_level: p.maximum_stock_level || 0,
+      reorder_point: p.reorder_point || 0,
+      is_active: p.is_active,
+      is_sellable: p.is_sellable,
+      is_purchasable: p.is_purchasable,
+      primary_supplier: p.primary_supplier || '',
+    })
+    setFormErrors({})
+    setShowEditModal(true)
+  }
+
+  const validateForm = (): boolean => {
+    const errors: Record<string, string> = {}
+    if (!formData.name.trim()) errors.name = 'Product name is required'
+    if (!formData.code?.trim()) errors.code = 'Product code is required'
+    if (!formData.category) errors.category = 'Category is required'
+    if (!formData.unit_of_measure) errors.unit_of_measure = 'Unit of measure is required'
+    if (formData.cost_price < 0) errors.cost_price = 'Cost price cannot be negative'
+    if (formData.direct_sales_price < 0) errors.direct_sales_price = 'Direct Sales Price cannot be negative'
+    if (formData.direct_sales_price < formData.cost_price) {
+      errors.direct_sales_price = 'Direct Sales Price should be greater than cost price'
+    }
+    if (formData.package_size != null && formData.package_size <= 0) {
+      errors.package_size = 'Package size must be greater than 0'
+    }
+    setFormErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  const handleSaveEdit = () => {
+    if (!validateForm()) return
+    const backendData: Record<string, any> = {
+      ...formData,
+      bulk_selling_price: formData.direct_sales_price,
+      retail_selling_price: formData.retail_sales_price,
+    }
+    delete backendData.direct_sales_price
+    delete backendData.retail_sales_price
+    updateMutation.mutate(backendData)
+  }
+
+  const handleExport = () => {
+    if (!product) return
+    const p = product as any
+    downloadCsv(
+      `product-${p.code || productId}-${csvDateStamp()}.csv`,
+      ['Field', 'Value'],
+      [
+        ['Name', p.name],
+        ['Code', p.code],
+        ['Category', p.category],
+        ['Brand', p.brand],
+        ['Unit of Measure', p.unit_of_measure],
+        ['Cost Price', p.cost_price],
+        ['Selling Price', p.selling_price],
+        ['Status', p.is_active ? 'Active' : 'Inactive'],
+        ['Total Stock', totalStock],
+        ['Reserved', totalReserved],
+        ['Available', totalAvailable],
+        ...warehouseStock.map((ws: any) => [
+          `Stock - ${ws.warehouse_name || `Warehouse #${ws.warehouse}`}`,
+          ws.quantity_on_hand,
+        ]),
+      ],
+    )
+  }
 
   // Calculate totals
   const totalStock = warehouseStock.reduce((sum: number, ws: WarehouseStock) => sum + (ws.quantity_on_hand || 0), 0)
@@ -228,12 +346,12 @@ export default function ProductDetailPage() {
               <RefreshCw className="w-4 h-4 mr-2" />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button variant="outline" onClick={handleExport}>
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
             {can('products.change_product') && (
-            <Button className="mofad-btn-primary">
+            <Button className="mofad-btn-primary" onClick={handleEdit}>
               <Edit className="w-4 h-4 mr-2" />
               Edit Product
             </Button>
@@ -591,6 +709,19 @@ export default function ProductDetailPage() {
             )}
           </CardContent>
         </Card>
+
+        {showEditModal && (
+          <ProductForm
+            mode="edit"
+            formData={formData}
+            formErrors={formErrors}
+            isSaving={updateMutation.isPending}
+            suppliers={suppliers}
+            onChange={(field, value) => setFormData(prev => ({ ...prev, [field]: value }))}
+            onSubmit={handleSaveEdit}
+            onCancel={() => setShowEditModal(false)}
+          />
+        )}
       </div>
     </AppLayout>
   )

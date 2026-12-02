@@ -35,6 +35,7 @@ import {
   Store,
   Users,
 } from 'lucide-react'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 
 interface CustomerOrderFormData {
   client_type: 'customer' | 'lubebay' | 'substore'
@@ -153,6 +154,7 @@ interface MofadProduct {
 }
 
 export default function CreateCustomerOrderPage() {
+  const confirmAction = useConfirm()
   const router = useRouter()
   const queryClient = useQueryClient()
 
@@ -1156,13 +1158,16 @@ export default function CreateCustomerOrderPage() {
                           </label>
                           <select
                             value={warehouseForOrder}
-                            onChange={(e) => {
+                            onChange={async (e) => {
                               if (formData.items.length > 0) {
-                                const confirmChange = window.confirm(
-                                  'Changing the warehouse will clear your current order items. Continue?'
-                                )
+                                const value = e.target.value
+                                const confirmChange = await confirmAction({
+                                  title: 'Change warehouse',
+                                  message: 'Changing the warehouse will clear your current order items. Continue?',
+                                  confirmText: 'Change warehouse',
+                                })
                                 if (confirmChange) {
-                                  setWarehouseForOrder(e.target.value)
+                                  setWarehouseForOrder(value)
                                   setFormData(prev => ({ ...prev, items: [] }))
                                   setSelectedProduct(null)
                                 }

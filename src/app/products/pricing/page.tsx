@@ -27,6 +27,7 @@ import {
   Edit,
   Trash2,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface Product {
   id: number
@@ -107,7 +108,7 @@ export default function PricingPage() {
 
   // CRUD Mutations
   const createProductMutation = useMutation({
-    mutationFn: (data: Partial<Product>) => apiClient.post('/products', data),
+    mutationFn: (data: Partial<Product>) => apiClient.post('/products/', data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['products-pricing'] })
       setShowCreateModal(false)
@@ -400,7 +401,19 @@ export default function PricingPage() {
               <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={filteredProducts.length === 0}
+              onClick={() => downloadCsv(
+                `product-pricing-${csvDateStamp()}.csv`,
+                ['Product', 'Code', 'Brand', 'Category', 'Unit', 'Cost price', 'Direct sales price', 'Retail price', 'Direct margin %', 'Retail margin %', 'Status'],
+                filteredProducts.map((p: Product) => [
+                  p.name, p.code, p.brand, getCategoryLabel(p.category), p.unit_of_measure, p.cost_price, p.direct_sales_price,
+                  p.retail_selling_price, calculateMargin(p.direct_sales_price, p.cost_price).toFixed(1),
+                  calculateMargin(p.retail_selling_price || 0, p.cost_price).toFixed(1), p.is_active ? 'Active' : 'Inactive',
+                ]),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>

@@ -15,6 +15,7 @@ import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 import { RecordSaleModal, type LubebaySalePayload } from './RecordSaleModal'
 import {
   Search,
@@ -542,6 +543,24 @@ export default function LubebayServiceTransactionsPage() {
     return status.toLowerCase().replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())
   }
 
+  const handleExport = () => {
+    downloadCsv(
+      `lubebay-transactions-${csvDateStamp()}.csv`,
+      ['Transaction #', 'Lubebay', 'Lubebay Code', 'Amount', 'Payment Method', 'Bank Reference', 'Status', 'Date', 'Created By'],
+      transactions.map((transaction: LubebayServiceTransaction) => [
+        transaction.transaction_number,
+        transaction.lubebay_name || `Lubebay #${transaction.lubebay}`,
+        transaction.lubebay_code,
+        Number(transaction.total_amount),
+        transaction.payment_method,
+        transaction.bank_reference,
+        normalizeStatus(transaction.approval_status),
+        transaction.created_datetime,
+        transaction.created_by_name,
+      ]),
+    )
+  }
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -556,7 +575,7 @@ export default function LubebayServiceTransactionsPage() {
               <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button variant="outline" onClick={handleExport} disabled={transactions.length === 0}>
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>

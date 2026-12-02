@@ -122,7 +122,7 @@ export default function SuppliersPage() {
     phone: '',
     address: '',
     tax_number: '',
-    payment_terms: 'Net 30 days',
+    payment_terms: 'Net 30',
     credit_limit: null
   })
 
@@ -140,7 +140,7 @@ export default function SuppliersPage() {
         phone: '',
         address: '',
         tax_number: '',
-        payment_terms: 'Net 30 days',
+        payment_terms: 'Net 30',
         credit_limit: null
       })
     },
@@ -164,7 +164,7 @@ export default function SuppliersPage() {
         phone: '',
         address: '',
         tax_number: '',
-        payment_terms: 'Net 30 days',
+        payment_terms: 'Net 30',
         credit_limit: null
       })
     },
@@ -199,7 +199,7 @@ export default function SuppliersPage() {
       phone: '',
       address: '',
       tax_number: '',
-      payment_terms: 'Net 30 days',
+      payment_terms: 'Net 30',
       credit_limit: null
     })
     setShowAddModal(true)
@@ -213,7 +213,7 @@ export default function SuppliersPage() {
       phone: supplier.phone || '',
       address: supplier.address || '',
       tax_number: supplier.tax_id || '',
-      payment_terms: supplier.payment_terms || 'Net 30 days',
+      payment_terms: supplier.payment_terms || 'Net 30',
       credit_limit: supplier.credit_limit || null
     })
     setSelectedSupplier(supplier)
@@ -556,13 +556,16 @@ export default function SuppliersPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Payment Terms</label>
-                    <input
-                      type="text"
-                      value={formData.payment_terms || ''}
-                      onChange={(e) => setFormData({ ...formData, payment_terms: e.target.value || null })}
+                    {/* The backend accepts only these choices (Supplier.PAYMENT_TERMS_CHOICES). */}
+                    <select
+                      value={formData.payment_terms || 'Net 30'}
+                      onChange={(e) => setFormData({ ...formData, payment_terms: e.target.value })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
-                      placeholder="Net 30 days"
-                    />
+                    >
+                      {['Net 30', 'Net 60', 'Net 90', 'Cash on Delivery', 'Advance Payment'].map(term => (
+                        <option key={term} value={term}>{term}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="md:col-span-2">
                     <label className="block text-sm font-medium text-gray-700 mb-1">Credit Limit (₦)</label>
@@ -604,7 +607,7 @@ export default function SuppliersPage() {
                       phone: formData.phone,
                       address: formData.address || '',
                       tax_id: formData.tax_number || '',
-                      payment_terms: formData.payment_terms ? `Net ${formData.payment_terms}` : 'Net 30',
+                      payment_terms: formData.payment_terms || 'Net 30',
                       credit_limit: formData.credit_limit || 0,
                     }
 

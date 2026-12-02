@@ -32,6 +32,7 @@ import {
   FileCheck,
   PackageCheck,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface PRO {
   id: number
@@ -582,7 +583,19 @@ export default function PROPage() {
                   <option value="completed">Completed</option>
                 </select>
 
-                <Button variant="outline">
+                <Button
+                  variant="outline"
+                  disabled={pros.length === 0}
+                  onClick={() => downloadCsv(
+                    `pros-${csvDateStamp()}.csv`,
+                    ['PRO number', 'Created by', 'Reviewed by', 'Approved by', 'Supplier', 'Warehouse', 'Total amount', 'Received value', 'Pending value', 'Status', 'Delivery', 'Created'],
+                    pros.map((pro) => [
+                      pro.pro_number, pro.created_by_name, pro.reviewed_by_name, pro.approved_by_name, pro.supplier,
+                      pro.delivery_location_name, Number(pro.total_amount) || 0, Number((pro as any).received_value) || 0,
+                      Number((pro as any).pending_value) || 0, pro.status, pro.delivery_status, pro.created_at,
+                    ]),
+                  )}
+                >
                   <Download className="w-4 h-4 mr-2" />
                   Export
                 </Button>

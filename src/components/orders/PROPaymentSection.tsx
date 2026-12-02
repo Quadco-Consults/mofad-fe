@@ -20,6 +20,7 @@ import {
   Receipt
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 
 interface PROPaymentSectionProps {
   proId: number | string
@@ -51,6 +52,7 @@ export function PROPaymentSection({
 
   const { addToast } = useToast()
   const can = useCan()
+  const confirmAction = useConfirm()
   const queryClient = useQueryClient()
   const router = useRouter()
 
@@ -99,7 +101,7 @@ export function PROPaymentSection({
     }
   })
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
     if (!formData.amount || parseFloat(formData.amount) <= 0) {
@@ -117,7 +119,7 @@ export function PROPaymentSection({
 
     if (wouldOverpay) {
       const overpaymentAmt = (paidAmount + paymentAmount) - totalAmount
-      if (!confirm(`This payment will result in an overpayment of ₦${overpaymentAmt.toLocaleString('en-NG', { minimumFractionDigits: 2 })}. This amount will be added to the supplier's credit balance for future orders. Continue?`)) {
+      if (!(await confirmAction({ title: 'Overpayment', message: `This payment will result in an overpayment of ₦${overpaymentAmt.toLocaleString('en-NG', { minimumFractionDigits: 2 })}. This amount will be added to the supplier's credit balance for future orders. Continue?`, confirmText: 'Continue' }))) {
         return
       }
     }

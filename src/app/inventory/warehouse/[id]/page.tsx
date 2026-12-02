@@ -75,10 +75,9 @@ export default function WarehouseInventoryPage() {
   const warehouseId = Number(params?.id)
 
 
-  const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null)
-  const [showSuccessModal, setShowSuccessModal] = useState(false)
-  const [showDeclineModal, setShowDeclineModal] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
+  const emptyAddProductForm = { product: '', minimum_level: '', reorder_point: '', maximum_level: '', bin_location: '', zone: '' }
+  const [addProductForm, setAddProductForm] = useState(emptyAddProductForm)
   const [activeTab, setActiveTab] = useState<'inventory' | 'receipts' | 'pending_issues' | 'grn_history' | 'inbound_transfers'>('inventory')
   const [selectedReceipt, setSelectedReceipt] = useState<PendingReceipt | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
@@ -300,21 +299,38 @@ export default function WarehouseInventoryPage() {
     return true
   })
 
-  const handleSuccess = () => {
-    if (selectedItem) {
-      // Logic for approving stock adjustment
-      setShowSuccessModal(false)
-      setSelectedItem(null)
-    }
+  // Products not yet on this warehouse's stock list (candidates for "Add Product")
+  const stockedProductIds = new Set(warehouseInventory.map((item: any) => item.product))
+  const addableProducts = allProducts.filter((p: any) => !stockedProductIds.has(p.id))
+
+  const closeAddProductModal = () => {
+    setShowAddModal(false)
+    setAddProductForm(emptyAddProductForm)
   }
 
-  const handleDecline = () => {
-    if (selectedItem) {
-      // Logic for declining stock adjustment
-      setShowDeclineModal(false)
-      setSelectedItem(null)
-    }
-  }
+  // Adds a product to this warehouse's stock list. Quantities are read-only on the backend:
+  // the row starts at zero and stock arrives only through receipts, transfers or adjustments.
+  const addProductMutation = useMutation({
+    mutationFn: () => {
+      const toNum = (v: string) => (v === '' ? null : Number(v))
+      return api.post('/warehouse-inventory/', {
+        warehouse: warehouseId,
+        product: Number(addProductForm.product),
+        minimum_level: toNum(addProductForm.minimum_level),
+        reorder_point: toNum(addProductForm.reorder_point),
+        maximum_level: toNum(addProductForm.maximum_level),
+        bin_location: addProductForm.bin_location.trim() || null,
+        zone: addProductForm.zone.trim() || null,
+      })
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['warehouse-inventory', warehouseId] })
+      closeAddProductModal()
+    },
+    onError: (error: any) => {
+      alert(`Failed to add product: ${error?.message || 'Unknown error'}`)
+    },
+  })
 
   const viewDetails = (item: InventoryItem) => {
     if (item.product?.id) {
@@ -713,24 +729,6 @@ export default function WarehouseInventoryPage() {
                           >
                             <Eye className="h-4 w-4" />
                           </button>
-                          {item.status === 'low-stock' && can('inventory.change_warehouseinventory') && (
-                            <>
-                              <button
-                                onClick={() => { setSelectedItem(item); setShowSuccessModal(true) }}
-                                className="text-green-600 hover:text-green-800 p-1"
-                                title="Approve Restock"
-                              >
-                                <CheckCircle className="h-4 w-4" />
-                              </button>
-                              <button
-                                onClick={() => { setSelectedItem(item); setShowDeclineModal(true) }}
-                                className="text-red-600 hover:text-red-800 p-1"
-                                title="Mark as Reviewed"
-                              >
-                                <XCircle className="h-4 w-4" />
-                              </button>
-                            </>
-                          )}
                         </div>
                       </td>
                     </tr>
@@ -1104,64 +1102,6 @@ export default function WarehouseInventoryPage() {
                     )}
                   </tbody>
                 </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Success Modal */}
-        {showSuccessModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4">
-              <div className="text-center">
-                <CheckCircle className="mx-auto h-16 w-16 text-green-500 mb-4" />
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">Approve Restock</h3>
-                <p className="text-gray-600 mb-6">
-                  Are you sure you want to approve restocking for this item?
-                </p>
-                <div className="flex space-x-4">
-                  <button
-                    onClick={() => setShowSuccessModal(false)}
-                    className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleSuccess}
-                    className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
-                  >
-                    Approve Restock
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Decline Modal */}
-        {showDeclineModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full mx-4">
-              <div className="text-center">
-                <XCircle className="mx-auto h-16 w-16 text-red-500 mb-4" />
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">Mark as Reviewed</h3>
-                <p className="text-gray-600 mb-6">
-                  Mark this low stock item as reviewed?
-                </p>
-                <div className="flex space-x-4">
-                  <button
-                    onClick={() => setShowDeclineModal(false)}
-                    className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleDecline}
-                    className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
-                  >
-                    Mark Reviewed
-                  </button>
-                </div>
               </div>
             </div>
           </div>
@@ -1736,69 +1676,111 @@ export default function WarehouseInventoryPage() {
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white p-6 rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-center mb-6">
-                <h3 className="text-lg font-semibold text-gray-900">Add New Product</h3>
+                <h3 className="text-lg font-semibold text-gray-900">Add Product to Warehouse</h3>
                 <button
-                  onClick={() => setShowAddModal(false)}
+                  onClick={closeAddProductModal}
                   className="text-gray-400 hover:text-gray-600"
                 >
                   <XCircle className="h-6 w-6" />
                 </button>
               </div>
 
-              <form className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <form
+                className="space-y-4"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!addProductForm.product) return
+                  addProductMutation.mutate()
+                }}
+              >
+                <p className="text-sm text-gray-600">
+                  Adds the product to this warehouse&apos;s stock list at zero quantity. Stock is brought in through
+                  receipts, transfers or the Upload Stock action.
+                </p>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Product *</label>
+                  <select
+                    required
+                    value={addProductForm.product}
+                    onChange={(e) => setAddProductForm({ ...addProductForm, product: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  >
+                    <option value="">{productsLoading ? 'Loading products...' : 'Select Product'}</option>
+                    {addableProducts.map((p: any) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code ? `${p.code} - ` : ''}{p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Product Code</label>
-                    <input type="text" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500" />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Minimum Level</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={addProductForm.minimum_level}
+                      onChange={(e) => setAddProductForm({ ...addProductForm, minimum_level: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Product Name</label>
-                    <input type="text" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500" />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Reorder Point</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={addProductForm.reorder_point}
+                      onChange={(e) => setAddProductForm({ ...addProductForm, reorder_point: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
-                    <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500">
-                      <option value="">Select Category</option>
-                      <option value="Petroleum">Petroleum</option>
-                      <option value="Lubricants">Lubricants</option>
-                      <option value="Additives">Additives</option>
-                      <option value="Equipment">Equipment</option>
-                    </select>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Maximum Level</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={addProductForm.maximum_level}
+                      onChange={(e) => setAddProductForm({ ...addProductForm, maximum_level: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Warehouse Location</label>
-                    <input type="text" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500" />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Bin Location</label>
+                    <input
+                      type="text"
+                      value={addProductForm.bin_location}
+                      onChange={(e) => setAddProductForm({ ...addProductForm, bin_location: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Current Stock</label>
-                    <input type="number" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Reorder Level</label>
-                    <input type="number" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Unit Price (₦)</label>
-                    <input type="number" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Supplier</label>
-                    <input type="text" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500" />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Zone</label>
+                    <input
+                      type="text"
+                      value={addProductForm.zone}
+                      onChange={(e) => setAddProductForm({ ...addProductForm, zone: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
                   </div>
                 </div>
 
                 <div className="flex space-x-4 pt-4">
                   <button
                     type="button"
-                    onClick={() => setShowAddModal(false)}
+                    onClick={closeAddProductModal}
                     className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 px-4 py-2 bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-lg hover:from-orange-600 hover:to-amber-600"
+                    disabled={!addProductForm.product || addProductMutation.isPending}
+                    className="flex-1 px-4 py-2 bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-lg hover:from-orange-600 hover:to-amber-600 disabled:opacity-50 flex items-center justify-center gap-2"
                   >
+                    {addProductMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                     Add Product
                   </button>
                 </div>

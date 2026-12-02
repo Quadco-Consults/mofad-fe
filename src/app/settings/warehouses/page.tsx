@@ -83,6 +83,38 @@ const getTypeBadge = (type: string) => {
   )
 }
 
+interface WarehouseFormState {
+  name: string
+  code: string
+  warehouse_type: string
+  location: string
+  manager: string
+  phone: string
+  email: string
+  total_capacity: string
+  is_active: boolean
+  is_receiving_enabled: boolean
+  is_shipping_enabled: boolean
+  has_fire_suppression: boolean
+  has_spill_containment: boolean
+}
+
+const emptyWarehouseForm: WarehouseFormState = {
+  name: '',
+  code: '',
+  warehouse_type: 'MAIN',
+  location: '',
+  manager: '',
+  phone: '',
+  email: '',
+  total_capacity: '',
+  is_active: true,
+  is_receiving_enabled: true,
+  is_shipping_enabled: true,
+  has_fire_suppression: false,
+  has_spill_containment: false,
+}
+
 const getUtilizationColor = (percentage: number) => {
   if (percentage >= 90) return 'text-red-600'
   if (percentage >= 75) return 'text-yellow-600'
@@ -106,6 +138,7 @@ function WarehousesPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false)
   const [selectedWarehouse, setSelectedWarehouse] = useState<WarehouseData | null>(null)
+  const [form, setForm] = useState<WarehouseFormState>(emptyWarehouseForm)
 
   // Selection hook
   const selection = useSelection<WarehouseData>()
@@ -121,6 +154,83 @@ function WarehousesPage() {
       is_active: statusFilter === 'active' ? 'true' : statusFilter === 'inactive' ? 'false' : undefined,
     }),
   })
+
+  const isFormOpen = showAddModal || showEditModal
+
+  // Lookups for the add/edit form (only loaded while the form is open)
+  const { data: locationsData } = useQuery({
+    queryKey: ['warehouse-form-locations'],
+    queryFn: () => apiClient.getLocations({ is_active: true }),
+    enabled: isFormOpen,
+  })
+  const locations: any[] = Array.isArray(locationsData)
+    ? locationsData
+    : locationsData?.results || locationsData?.data?.results || []
+
+  const { data: usersData } = useQuery({
+    queryKey: ['warehouse-form-users'],
+    queryFn: () => apiClient.getUsers({ is_active: true, page_size: 200 }),
+    enabled: isFormOpen,
+  })
+  const users: any[] = usersData?.results || (Array.isArray(usersData) ? usersData : [])
+
+  const closeForm = () => {
+    setShowAddModal(false)
+    setShowEditModal(false)
+    setSelectedWarehouse(null)
+    setForm(emptyWarehouseForm)
+  }
+
+  const buildPayload = () => ({
+    name: form.name.trim(),
+    code: form.code.trim() || null,
+    warehouse_type: form.warehouse_type,
+    location: form.location ? Number(form.location) : null,
+    manager: form.manager ? Number(form.manager) : null,
+    phone: form.phone.trim() || null,
+    email: form.email.trim() || null,
+    total_capacity: form.total_capacity === '' ? 0 : Number(form.total_capacity),
+    is_active: form.is_active,
+    is_receiving_enabled: form.is_receiving_enabled,
+    is_shipping_enabled: form.is_shipping_enabled,
+    has_fire_suppression: form.has_fire_suppression,
+    has_spill_containment: form.has_spill_containment,
+  })
+
+  // Create / update mutation
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const payload = buildPayload()
+      if (showEditModal && selectedWarehouse) {
+        return apiClient.updateWarehouse(selectedWarehouse.id, payload)
+      }
+      // A new warehouse starts empty, so all of its capacity is available.
+      return apiClient.post('/warehouses/', { ...payload, available_capacity: payload.total_capacity })
+    },
+    onSuccess: () => {
+      const wasEdit = showEditModal
+      queryClient.invalidateQueries({ queryKey: ['warehouses-settings'] })
+      closeForm()
+      addToast({
+        type: 'success',
+        title: wasEdit ? 'Warehouse Updated' : 'Warehouse Created',
+        message: wasEdit ? 'Warehouse updated successfully' : 'Warehouse created successfully',
+      })
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Save Failed',
+        message: error.message || 'Failed to save warehouse',
+      })
+    },
+  })
+
+  const handleAdd = () => {
+    setSelectedWarehouse(null)
+    setForm(emptyWarehouseForm)
+    setShowAddModal(true)
+  }
 
   // Bulk delete mutation
   const bulkDeleteMutation = useMutation({
@@ -202,6 +312,21 @@ function WarehousesPage() {
 
   const handleEdit = (warehouse: WarehouseData) => {
     setSelectedWarehouse(warehouse)
+    setForm({
+      name: warehouse.name || '',
+      code: warehouse.code || '',
+      warehouse_type: warehouse.warehouse_type || 'MAIN',
+      location: warehouse.location ? String(warehouse.location) : '',
+      manager: warehouse.manager ? String(warehouse.manager) : '',
+      phone: warehouse.phone || '',
+      email: warehouse.email || '',
+      total_capacity: warehouse.total_capacity !== null && warehouse.total_capacity !== undefined ? String(warehouse.total_capacity) : '',
+      is_active: warehouse.is_active,
+      is_receiving_enabled: warehouse.is_receiving_enabled,
+      is_shipping_enabled: warehouse.is_shipping_enabled,
+      has_fire_suppression: warehouse.has_fire_suppression,
+      has_spill_containment: warehouse.has_spill_containment,
+    })
     setShowEditModal(true)
   }
 
@@ -224,7 +349,7 @@ function WarehousesPage() {
             <p className="text-gray-600">Manage warehouse locations and storage facilities</p>
           </div>
           {can('inventory.add_warehouse') && (
-          <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
+          <Button className="mofad-btn-primary" onClick={handleAdd}>
             <Plus className="h-4 w-4 mr-2" />
             Add Warehouse
           </Button>
@@ -351,7 +476,7 @@ function WarehousesPage() {
                   : 'Get started by adding a new warehouse'}
               </p>
               {can('inventory.add_warehouse') && (
-              <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
+              <Button className="mofad-btn-primary" onClick={handleAdd}>
                 <Plus className="w-4 h-4 mr-2" />
                 Add Warehouse
               </Button>
@@ -599,24 +724,151 @@ function WarehousesPage() {
           </div>
         )}
 
-        {/* Add Warehouse Modal */}
-        {showAddModal && (
+        {/* Add / Edit Warehouse Modal */}
+        {isFormOpen && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between mb-6">
-                <h3 className="text-lg font-bold">Add New Warehouse</h3>
-                <Button variant="ghost" size="sm" onClick={() => setShowAddModal(false)}>
+                <h3 className="text-lg font-bold">{showEditModal ? 'Edit Warehouse' : 'Add New Warehouse'}</h3>
+                <Button variant="ghost" size="sm" onClick={closeForm}>
                   <X className="h-4 w-4" />
                 </Button>
               </div>
-              <div className="space-y-4">
-                <p className="text-gray-500 text-center py-8">
-                  Warehouse creation form will be implemented here.
-                </p>
-              </div>
+              <form
+                id="warehouse-form"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  saveMutation.mutate()
+                }}
+                className="space-y-4"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Code</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      value={form.code}
+                      onChange={(e) => setForm({ ...form, code: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg font-mono focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+                    <select
+                      value={form.warehouse_type}
+                      onChange={(e) => setForm({ ...form, warehouse_type: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                    >
+                      <option value="MAIN">Main Warehouse</option>
+                      <option value="SECONDARY">Secondary</option>
+                      <option value="MANAGED">Managed</option>
+                      <option value="distribution">Distribution</option>
+                      <option value="retail">Retail Storage</option>
+                      <option value="lubebay">Lubebay</option>
+                      <option value="substore">Sub-store</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Total Capacity (L)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.total_capacity}
+                      onChange={(e) => setForm({ ...form, total_capacity: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>
+                    <select
+                      value={form.location}
+                      onChange={(e) => setForm({ ...form, location: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                    >
+                      <option value="">No location</option>
+                      {locations.map((loc: any) => (
+                        <option key={loc.id} value={loc.id}>{loc.name || loc.code}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Manager</label>
+                    <select
+                      value={form.manager}
+                      onChange={(e) => setForm({ ...form, manager: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                    >
+                      <option value="">No manager</option>
+                      {users.map((u: any) => (
+                        <option key={u.id} value={u.id}>
+                          {`${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+                    <input
+                      type="text"
+                      maxLength={20}
+                      value={form.phone}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                    <input
+                      type="email"
+                      value={form.email}
+                      onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t">
+                  {([
+                    ['is_active', 'Active'],
+                    ['is_receiving_enabled', 'Receiving enabled'],
+                    ['is_shipping_enabled', 'Shipping enabled'],
+                    ['has_fire_suppression', 'Fire suppression'],
+                    ['has_spill_containment', 'Spill containment'],
+                  ] as const).map(([key, label]) => (
+                    <label key={key} className="flex items-center gap-2 text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={form[key]}
+                        onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+                        className="rounded border-gray-300"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </form>
               <div className="flex gap-2 justify-end mt-6">
-                <Button variant="outline" onClick={() => setShowAddModal(false)}>Cancel</Button>
-                <Button className="mofad-btn-primary" disabled>Add Warehouse</Button>
+                <Button variant="outline" onClick={closeForm} disabled={saveMutation.isPending}>Cancel</Button>
+                <Button
+                  type="submit"
+                  form="warehouse-form"
+                  className="mofad-btn-primary"
+                  disabled={saveMutation.isPending || !form.name.trim()}
+                >
+                  {saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  {showEditModal ? 'Save Changes' : 'Add Warehouse'}
+                </Button>
               </div>
             </div>
           </div>

@@ -11,6 +11,7 @@ import { Pagination } from '@/components/ui/Pagination'
 import { useSelection } from '@/hooks/useSelection'
 import api from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 
 interface Permission {
   id: number
@@ -170,6 +171,7 @@ const PermissionsSelector = ({
 
 function RolesPage() {
   const can = useCan()
+  const confirmAction = useConfirm()
   const [roles, setRoles] = useState<Role[]>([])
   const [allPermissions, setAllPermissions] = useState<ModulePermission[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -348,7 +350,7 @@ function RolesPage() {
   }
 
   const handleDelete = async (roleId: number) => {
-    if (!confirm('Are you sure you want to delete this role? This action cannot be undone.')) {
+    if (!(await confirmAction({ title: 'Delete role', message: 'Delete this role? This cannot be undone.', confirmText: 'Delete', variant: 'danger' }))) {
       return
     }
 
@@ -366,7 +368,7 @@ function RolesPage() {
 
   const handleToggleStatus = async (role: Role) => {
     const action = role.is_active ? 'deactivate' : 'activate'
-    if (!confirm(`Are you sure you want to ${action} this role?`)) {
+    if (!(await confirmAction({ title: `${action[0].toUpperCase()}${action.slice(1)} role`, message: `Are you sure you want to ${action} this role?`, confirmText: action[0].toUpperCase() + action.slice(1) }))) {
       return
     }
 

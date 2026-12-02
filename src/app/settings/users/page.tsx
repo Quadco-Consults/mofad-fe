@@ -11,6 +11,7 @@ import { useSelection } from '@/hooks/useSelection'
 import { AppLayout } from '@/components/layout/AppLayout'
 import api from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 
 interface User {
   id: number
@@ -89,6 +90,7 @@ const defaultSystemRoles = [
 
 function UsersPage() {
   const can = useCan()
+  const confirmAction = useConfirm()
   const router = useRouter()
   const [users, setUsers] = useState<User[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -326,7 +328,7 @@ function UsersPage() {
   }
 
   const handleDelete = async (userId: number) => {
-    if (!confirm('Are you sure you want to delete this user? This action cannot be undone.')) {
+    if (!(await confirmAction({ title: 'Delete user', message: 'Delete this user? This cannot be undone.', confirmText: 'Delete', variant: 'danger' }))) {
       return
     }
 
@@ -379,7 +381,7 @@ function UsersPage() {
 
   const handleToggleStatus = async (user: User) => {
     const action = user.is_active ? 'deactivate' : 'activate'
-    if (!confirm(`Are you sure you want to ${action} this user?`)) {
+    if (!(await confirmAction({ title: `${action[0].toUpperCase()}${action.slice(1)} user`, message: `Are you sure you want to ${action} this user?`, confirmText: action[0].toUpperCase() + action.slice(1) }))) {
       return
     }
 

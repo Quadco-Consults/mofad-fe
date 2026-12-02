@@ -27,6 +27,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { useCan } from '@/hooks/usePermissions'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 
 interface DailySalesSummary {
   id: string
@@ -85,6 +86,7 @@ function LubebayLodgementsPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const can = useCan()
+  const confirmAction = useConfirm()
 
   // Tab state
   const [activeTab, setActiveTab] = useState<'summaries' | 'lodgements'>('summaries')
@@ -1126,8 +1128,8 @@ function LubebayLodgementsPage() {
                 {(selectedLodgement.approval_status === 'pending' || selectedLodgement.approval_status === 'awaiting_approval') && can('accounts.approve_lodgement') && (
                   <div className="flex gap-3 pt-4 border-t">
                     <Button
-                      onClick={() => {
-                        if (confirm('Are you sure you want to approve this lodgement?')) {
+                      onClick={async () => {
+                        if (await confirmAction({ title: 'Approve lodgement', message: 'Approve this lodgement?', confirmText: 'Approve', variant: 'info' })) {
                           approveMutation.mutate(selectedLodgement.id)
                         }
                       }}

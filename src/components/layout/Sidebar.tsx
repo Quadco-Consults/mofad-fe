@@ -186,13 +186,6 @@ const navigationSections: NavSection[] = [
         // Everyone may write memos; without orders.view_memo they see only their own.
       },
       {
-        label: 'Lodgements',
-        href: '/accounts/lodgements',
-        icon: DollarSign,
-        color: 'from-gray-500 to-gray-600',
-        permissions: ['accounts.view_lodgement'],
-      },
-      {
         // Company-wide figures: the "View reports and company dashboards" permission.
         label: 'Reports',
         permissions: ['core.view_reports'],

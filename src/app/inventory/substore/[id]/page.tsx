@@ -34,6 +34,7 @@ import {
   Phone,
   Mail,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface SubstoreInventoryItem {
   id: number
@@ -288,7 +289,19 @@ export default function SubstoreDetailPage() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={filteredInventory.length === 0}
+              onClick={() => downloadCsv(
+                `substore-inventory-${substore.code || substoreId}-${csvDateStamp()}.csv`,
+                ['Substore', 'Substore code', 'Location', 'Product', 'Current stock', 'Reserved', 'Available', 'Min level', 'Max level', 'Avg cost', 'Total value', 'Status'],
+                filteredInventory.map((item: SubstoreInventoryItem) => [
+                  substore.name, substore.code, substore.location_name, item.product_name, item.quantity_on_hand,
+                  item.quantity_reserved, item.quantity_available, item.minimum_level, item.maximum_level, item.average_cost,
+                  (item.quantity_on_hand * item.average_cost) || 0, getStockStatus(item),
+                ]),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>

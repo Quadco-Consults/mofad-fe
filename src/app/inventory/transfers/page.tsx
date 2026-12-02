@@ -33,6 +33,7 @@ import {
   MapPin,
   FileCheck,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface StockTransferItem {
   id: number
@@ -340,6 +341,15 @@ export default function StockTransfersPage() {
   // Selection hook
   const selection = useSelection<StockTransfer>()
 
+  const handleExport = () => downloadCsv(
+    `stock-transfers-${csvDateStamp()}.csv`,
+    ['Transfer #', 'From', 'To', 'Items', 'Total quantity', 'Status', 'Requested by', 'Created', 'Transfer date', 'Expected date'],
+    transfers.map((t) => [
+      t.transfer_number, t.from_warehouse_name || `Warehouse ${t.from_warehouse}`, t.to_warehouse_name || `Warehouse ${t.to_warehouse}`,
+      t.total_items || 0, t.total_quantity, t.status, t.requested_by_name, t.created_at, t.transfer_date, t.expected_date,
+    ]),
+  )
+
   // Workflow mutations
   const submitMutation = useMutation({
     mutationFn: (id: number) => apiClient.submitStockTransfer(id),
@@ -467,7 +477,11 @@ export default function StockTransfersPage() {
             <p className="text-muted-foreground">Manage inventory transfers between warehouses</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={transfers.length === 0}
+              onClick={handleExport}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
@@ -579,7 +593,11 @@ export default function StockTransfersPage() {
                   <option value="cancelled">Cancelled</option>
                 </select>
 
-                <Button variant="outline">
+                <Button
+                  variant="outline"
+                  disabled={transfers.length === 0}
+                  onClick={handleExport}
+                >
                   <Download className="w-4 h-4 mr-2" />
                   Export
                 </Button>

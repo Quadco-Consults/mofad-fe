@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, Suspense } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams, useParams } from 'next/navigation'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -42,12 +42,17 @@ const formatCurrency = (amount: number | string) => {
   }).format(numAmount)
 }
 
+// Also rendered by /admin/payment-vouchers/[id]/edit: there the route's `id` param puts the form in
+// edit mode (load the draft voucher, PATCH it; memo/PRO are fixed after creation).
 function CreatePaymentVoucherPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const params = useParams()
   const queryClient = useQueryClient()
 
-  const proIdFromUrl = searchParams.get('pro')
+  const editVoucherId = typeof params?.id === 'string' ? params.id : null
+  const isEditMode = !!editVoucherId
+  const proIdFromUrl = isEditMode ? null : searchParams.get('pro')
   const [sourceType, setSourceType] = useState<'memo' | 'pro'>(proIdFromUrl ? 'pro' : 'memo')
 
   const [formData, setFormData] = useState<PaymentVoucherFormData>({
@@ -63,6 +68,30 @@ function CreatePaymentVoucherPageContent() {
     notes: '',
   })
 
+  // Edit mode: load the voucher being edited
+  const { data: editVoucher, isLoading: editVoucherLoading } = useQuery({
+    queryKey: ['payment-voucher', editVoucherId],
+    queryFn: () => apiClient.getPaymentVoucherById(editVoucherId!),
+    enabled: isEditMode,
+  })
+
+  useEffect(() => {
+    if (!editVoucher) return
+    setSourceType(editVoucher.pro ? 'pro' : 'memo')
+    setFormData({
+      memo: editVoucher.memo ?? null,
+      pro: editVoucher.pro ?? null,
+      payee_name: editVoucher.payee_name || '',
+      payee_bank_name: editVoucher.payee_bank_name || '',
+      payee_account_number: editVoucher.payee_account_number || '',
+      payee_account_name: editVoucher.payee_account_name || '',
+      payment_method: editVoucher.payment_method || 'bank_transfer',
+      amount: editVoucher.amount != null ? String(editVoucher.amount) : '',
+      description: editVoucher.description || '',
+      notes: editVoucher.notes || '',
+    })
+  }, [editVoucher])
+
   // Fetch approved memos (procurement memos)
   const { data: memosData } = useQuery({
     queryKey: ['memos', 'approved', 'procurement'],
@@ -70,7 +99,7 @@ function CreatePaymentVoucherPageContent() {
       const response = await apiClient.get('/memos/?status=approved&category=procurement')
       return response
     },
-    enabled: sourceType === 'memo',
+    enabled: sourceType === 'memo' && !isEditMode,
   })
 
   // Fetch approved PROs
@@ -80,7 +109,7 @@ function CreatePaymentVoucherPageContent() {
       const response = await apiClient.get('/pros/?status=approved,sent,confirmed,partially_delivered,delivered')
       return response
     },
-    enabled: sourceType === 'pro',
+    enabled: sourceType === 'pro' && !isEditMode,
   })
 
   // Fetch specific PRO if ID is in URL
@@ -196,10 +225,41 @@ function CreatePaymentVoucherPageContent() {
     },
   })
 
+  // Edit mode: only the fields PaymentVoucherUpdateSerializer accepts (memo/pro can't change)
+  const buildUpdatePayload = (data: PaymentVoucherFormData) => ({
+    payee_name: data.payee_name,
+    payee_bank_name: data.payee_bank_name,
+    payee_account_number: data.payee_account_number,
+    payee_account_name: data.payee_account_name,
+    payment_method: data.payment_method,
+    amount: parseFloat(data.amount),
+    description: data.description,
+    notes: data.notes,
+  })
+
+  const updateVoucherMutation = useMutation({
+    mutationFn: (data: PaymentVoucherFormData) =>
+      apiClient.updatePaymentVoucher(editVoucherId!, buildUpdatePayload(data)),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['payment-vouchers'] })
+      queryClient.invalidateQueries({ queryKey: ['payment-voucher', editVoucherId] })
+      toast.success('Payment voucher updated successfully!')
+      router.push(`/admin/payment-vouchers/${editVoucherId}`)
+    },
+    onError: (error: any) => {
+      console.error('Error updating payment voucher:', error)
+      toast.error(error.response?.data?.message || error.message || 'Failed to update payment voucher')
+    },
+  })
+
   // Submit as draft
   const handleSaveDraft = () => {
     if ((!formData.memo && !formData.pro) || !formData.payee_name || !formData.amount || !formData.description) {
       toast.error('Please fill in all required fields')
+      return
+    }
+    if (isEditMode) {
+      updateVoucherMutation.mutate(formData)
       return
     }
     createVoucherMutation.mutate(formData)
@@ -209,6 +269,21 @@ function CreatePaymentVoucherPageContent() {
   const handleSubmitForReview = async () => {
     if ((!formData.memo && !formData.pro) || !formData.payee_name || !formData.amount || !formData.description) {
       toast.error('Please fill in all required fields')
+      return
+    }
+
+    if (isEditMode) {
+      try {
+        await apiClient.updatePaymentVoucher(editVoucherId!, buildUpdatePayload(formData))
+        await apiClient.submitPaymentVoucher(editVoucherId!)
+        queryClient.invalidateQueries({ queryKey: ['payment-vouchers'] })
+        queryClient.invalidateQueries({ queryKey: ['payment-voucher', editVoucherId] })
+        toast.success('Payment voucher updated and submitted for review!')
+        router.push(`/admin/payment-vouchers/${editVoucherId}`)
+      } catch (error: any) {
+        console.error('Error updating/submitting payment voucher:', error)
+        toast.error(error.response?.data?.message || error.message || 'Failed to update payment voucher')
+      }
       return
     }
 
@@ -252,6 +327,29 @@ function CreatePaymentVoucherPageContent() {
 
   const selectedMemo = memos.find((m: any) => m.id === formData.memo)
   const selectedPro = selectedProData || pros.find((p: any) => p.id === formData.pro)
+  const isSaving = createVoucherMutation.isPending || updateVoucherMutation.isPending
+
+  if (isEditMode && (editVoucherLoading || !editVoucher || editVoucher.status !== 'draft')) {
+    return (
+      <AppLayout>
+        <div className="space-y-6 max-w-4xl mx-auto">
+          <Button variant="ghost" onClick={() => router.back()}>
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
+          </Button>
+          <Card>
+            <CardContent className="p-6 text-center text-muted-foreground">
+              {editVoucherLoading
+                ? 'Loading payment voucher...'
+                : !editVoucher
+                  ? 'Payment voucher not found.'
+                  : 'Only draft payment vouchers can be edited.'}
+            </CardContent>
+          </Card>
+        </div>
+      </AppLayout>
+    )
+  }
 
   return (
     <AppLayout>
@@ -263,8 +361,12 @@ function CreatePaymentVoucherPageContent() {
             Back
           </Button>
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Create Payment Voucher</h1>
-            <p className="text-muted-foreground mt-1">Create a new payment voucher for supplier payment</p>
+            <h1 className="text-3xl font-bold text-foreground">
+              {isEditMode ? `Edit Payment Voucher ${editVoucher?.voucher_number || ''}` : 'Create Payment Voucher'}
+            </h1>
+            <p className="text-muted-foreground mt-1">
+              {isEditMode ? 'Update this draft payment voucher' : 'Create a new payment voucher for supplier payment'}
+            </p>
           </div>
         </div>
 
@@ -274,8 +376,20 @@ function CreatePaymentVoucherPageContent() {
             <CardTitle>Voucher Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
+            {/* Edit mode: the voucher's memo/PRO is fixed after creation */}
+            {isEditMode && (
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded-md">
+                <p className="text-sm">
+                  <strong>Payment Source:</strong>{' '}
+                  {editVoucher?.pro
+                    ? `Purchase Order ${editVoucher.pro_number || `#${editVoucher.pro}`}`
+                    : `Procurement Memo ${editVoucher?.memo_number || `#${editVoucher?.memo}`}`}
+                </p>
+              </div>
+            )}
+
             {/* Source Type Selection (if not coming from PRO URL) */}
-            {!proIdFromUrl && (
+            {!proIdFromUrl && !isEditMode && (
               <div>
                 <label className="block text-sm font-medium mb-2">Payment Source *</label>
                 <div className="flex gap-4">
@@ -312,7 +426,7 @@ function CreatePaymentVoucherPageContent() {
             )}
 
             {/* Memo Selection */}
-            {sourceType === 'memo' && (
+            {sourceType === 'memo' && !isEditMode && (
               <div>
                 <label className="block text-sm font-medium mb-2">
                   <FileText className="w-4 h-4 inline mr-2" />
@@ -345,7 +459,7 @@ function CreatePaymentVoucherPageContent() {
             )}
 
             {/* PRO Selection */}
-            {sourceType === 'pro' && (
+            {sourceType === 'pro' && !isEditMode && (
               <div>
                 <label className="block text-sm font-medium mb-2">
                   <Package className="w-4 h-4 inline mr-2" />
@@ -531,12 +645,12 @@ function CreatePaymentVoucherPageContent() {
               <Button
                 variant="outline"
                 onClick={handleSaveDraft}
-                disabled={createVoucherMutation.isPending}
+                disabled={isSaving}
               >
                 <Save className="w-4 h-4 mr-2" />
-                {createVoucherMutation.isPending ? 'Saving...' : 'Save as Draft'}
+                {isSaving ? 'Saving...' : isEditMode ? 'Save Changes' : 'Save as Draft'}
               </Button>
-              <Button onClick={handleSubmitForReview}>
+              <Button onClick={handleSubmitForReview} disabled={isSaving}>
                 <Send className="w-4 h-4 mr-2" />
                 Submit for Review
               </Button>

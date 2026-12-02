@@ -37,6 +37,7 @@ import {
   Thermometer,
   RefreshCw,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface Service {
   id: number
@@ -332,7 +333,18 @@ export default function ServicesPage() {
               <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={services.length === 0}
+              onClick={() => downloadCsv(
+                `services-${csvDateStamp()}.csv`,
+                ['Service', 'Code', 'Category', 'Description', 'Base price', 'Min price', 'Max price', 'Status'],
+                services.map((s) => [
+                  s.name, s.code, s.category, s.description, s.base_price, s.minimum_price, s.maximum_price,
+                  s.is_active ? 'Active' : 'Inactive',
+                ]),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>

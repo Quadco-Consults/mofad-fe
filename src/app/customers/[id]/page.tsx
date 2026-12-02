@@ -31,6 +31,7 @@ import {
   Clock,
   AlertCircle
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 const getStatusBadge = (status: string) => {
   const colors: Record<string, string> = {
@@ -257,14 +258,29 @@ export default function CustomerDetailPage() {
             </div>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={filteredTransactions.length === 0}
+              onClick={() => downloadCsv(
+                `customer-statement-${customer.customer_code || customerId}-${csvDateStamp()}.csv`,
+                ['Customer', 'Customer code', 'Current balance', 'Credit limit', 'Date', 'Type', 'Description', 'Payment method', 'Reference', 'Amount', 'Balance after'],
+                filteredTransactions.map((t: any) => [
+                  customer.name, customer.customer_code, customer.current_balance, customer.credit_limit,
+                  t.created_at, t.transaction_type, t.description, t.payment_method, t.reference_number,
+                  t.amount, t.balance_after ?? t.balance,
+                ]),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export Statement
             </Button>
-            {can('customers.add_customertransaction') && (
-            <Button className="mofad-btn-primary">
+            {can('accounts.add_lodgement') && (
+            <Button
+              className="mofad-btn-primary"
+              onClick={() => router.push(`/customers/transactions?new=1&customer=${customerId}`)}
+            >
               <FileText className="w-4 h-4 mr-2" />
-              New Transaction
+              Record Lodgement
             </Button>
             )}
           </div>

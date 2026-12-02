@@ -22,6 +22,7 @@ import {
   AlertTriangle,
   X,
 } from 'lucide-react'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 
 interface PRO {
   id: number
@@ -83,6 +84,7 @@ const getStatusBadge = (status: string) => {
 export default function ApprovePROPage() {
   const router = useRouter()
   const can = useCan()
+  const confirmAction = useConfirm()
   const queryClient = useQueryClient()
   const { addToast } = useToast()
 
@@ -191,14 +193,14 @@ export default function ApprovePROPage() {
     },
   })
 
-  const handleReview = (id: number) => {
-    if (confirm('Are you sure you want to review and send this PRO to approver?')) {
+  const handleReview = async (id: number) => {
+    if (await confirmAction({ title: 'Review PRO', message: 'Mark this PRO reviewed and send it to the approver?', confirmText: 'Send to approver', variant: 'info' })) {
       reviewMutation.mutate(id)
     }
   }
 
-  const handleApprove = (id: number) => {
-    if (confirm('Are you sure you want to approve this PRO?')) {
+  const handleApprove = async (id: number) => {
+    if (await confirmAction({ title: 'Approve PRO', message: 'Approve this PRO?', confirmText: 'Approve', variant: 'info' })) {
       approveMutation.mutate(id)
     }
   }

@@ -7,16 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Pagination } from '@/components/ui/Pagination'
 import apiClient from '@/lib/apiClient'
-import { useCan } from '@/hooks/usePermissions'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import {
-  Plus,
   Search,
   Filter,
   Download,
   Eye,
-  Edit,
   ArrowDown,
   ArrowUp,
   ArrowLeftRight,
@@ -31,6 +28,7 @@ import {
   TrendingUp,
   TrendingDown,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface StockTransaction {
   id: number
@@ -107,7 +105,6 @@ const getStatusIcon = (status: string) => {
 }
 
 export default function StockTransactionsPage() {
-  const can = useCan()
   const [searchTerm, setSearchTerm] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -167,16 +164,21 @@ export default function StockTransactionsPage() {
             <p className="text-muted-foreground">Track all inventory movements and adjustments</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={allFilteredTransactions.length === 0}
+              onClick={() => downloadCsv(
+                `stock-transactions-${csvDateStamp()}.csv`,
+                ['Date', 'Type', 'Status', 'Product', 'Code', 'Quantity', 'Unit', 'Total cost', 'Reference', 'From', 'To', 'By'],
+                allFilteredTransactions.map((t: StockTransaction) => [
+                  t.transaction_date, t.transaction_type, t.status, t.product_name, t.product_code, t.quantity,
+                  t.unit_type, t.total_cost, t.reference, t.source, t.destination, t.created_by,
+                ]),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
-            {can('inventory.add_stocktransaction') && (
-            <Button className="mofad-btn-primary">
-              <Plus className="w-4 h-4 mr-2" />
-              New Transaction
-            </Button>
-            )}
           </div>
         </div>
 
@@ -382,19 +384,6 @@ export default function StockTransactionsPage() {
                       </div>
                     </div>
 
-                    {/* Actions */}
-                    <div className="flex lg:flex-col gap-2">
-                      <Button variant="outline" size="sm">
-                        <Eye className="w-4 h-4 mr-2" />
-                        View
-                      </Button>
-                      {transaction.status === 'pending' && can('inventory.change_stocktransaction') && (
-                        <Button variant="outline" size="sm">
-                          <Edit className="w-4 h-4 mr-2" />
-                          Edit
-                        </Button>
-                      )}
-                    </div>
                   </div>
                 </CardContent>
               </Card>

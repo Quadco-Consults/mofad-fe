@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Search, Filter, Download, Plus, Eye, Edit, Trash2, TrendingUp, CreditCard, Clock, X } from 'lucide-react'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { Button } from '@/components/ui/Button'
@@ -10,6 +10,36 @@ import { Pagination } from '@/components/ui/Pagination'
 import { AppLayout } from '@/components/layout/AppLayout'
 import apiClient from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
+import { useToast } from '@/components/ui/Toast'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
+
+interface LodgementFormData {
+  customer: number
+  prf: number
+  amount_lodged: number
+  lodgement_date: string
+  payment_method: string
+  bank_name: string
+  account_number: string
+  deposit_slip_number: string
+  reference_number: string
+  description: string
+  notes: string
+}
+
+const emptyLodgementForm = (customer = 0): LodgementFormData => ({
+  customer,
+  prf: 0,
+  amount_lodged: 0,
+  lodgement_date: new Date().toISOString().split('T')[0],
+  payment_method: 'bank_transfer',
+  bank_name: '',
+  account_number: '',
+  deposit_slip_number: '',
+  reference_number: '',
+  description: '',
+  notes: '',
+})
 
 interface CustomerLodgement {
   id: number
@@ -39,9 +69,11 @@ interface CustomerLodgement {
 function CustomerTransactionsPage() {
   const router = useRouter()
   const can = useCan()
+  const queryClient = useQueryClient()
+  const { addToast } = useToast()
   const { data: lodgementResponse, isLoading, error } = useQuery({
     queryKey: ['customer-lodgements'],
-    queryFn: () => apiClient.get('/lodgements/', { params: { lodgement_type: 'customer' } })
+    queryFn: () => apiClient.get('/lodgements/', { lodgement_type: 'customer' })
   })
 
   const lodgements = (lodgementResponse?.results || []) as CustomerLodgement[]
@@ -52,7 +84,90 @@ function CustomerTransactionsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize] = useState(20)
   const [showAddModal, setShowAddModal] = useState(false)
-  const [showEditModal, setShowEditModal] = useState(false)
+  const [formData, setFormData] = useState<LodgementFormData>(emptyLodgementForm())
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({})
+  const [customerSearch, setCustomerSearch] = useState('')
+
+  // Open the modal pre-filled when arriving from a customer page (?new=1&customer=<id>)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('new') === '1' && can('accounts.add_lodgement')) {
+      setFormData(emptyLodgementForm(parseInt(params.get('customer') || '0') || 0))
+      setShowAddModal(true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Customers for the modal (substores/lubebays excluded)
+  const { data: customersData, isLoading: customersLoading } = useQuery({
+    queryKey: ['customers', customerSearch, 'exclude-stations'],
+    queryFn: () => apiClient.get('/customers/', {
+      search: customerSearch || undefined,
+      page_size: 100,
+      exclude_stations: 'true',
+    }),
+    enabled: showAddModal,
+  })
+  const customerOptions: { id: number; name: string }[] = (customersData?.results || customersData?.data?.results || [])
+
+  // If the pre-selected customer isn't in the search results, load it so the select can show it
+  const { data: preselectedCustomer } = useQuery({
+    queryKey: ['customer-detail', formData.customer],
+    queryFn: () => apiClient.get(`/customers/${formData.customer}/`),
+    enabled: showAddModal && !!formData.customer && !customerOptions.some(c => c.id === formData.customer),
+  })
+
+  // The selected customer's PRFs (optional link)
+  const { data: customerPrfsData, isLoading: customerPrfsLoading } = useQuery({
+    queryKey: ['customer-prfs', formData.customer, 'for-lodgement'],
+    queryFn: () => apiClient.getPrfs({ client_id: formData.customer, page_size: 100 }),
+    enabled: showAddModal && !!formData.customer,
+  })
+  const customerPrfs: { id: number; prf_number: string; estimated_total?: string | number }[] =
+    (customerPrfsData?.results || customerPrfsData?.data?.results || [])
+
+  const closeAddModal = () => {
+    setShowAddModal(false)
+    setFormData(emptyLodgementForm())
+    setFormErrors({})
+    setCustomerSearch('')
+  }
+
+  const createMutation = useMutation({
+    mutationFn: (data: LodgementFormData) => apiClient.createLodgement({
+      lodgement_type: 'customer',
+      customer: data.customer,
+      prf: data.prf || undefined,
+      amount_lodged: data.amount_lodged,
+      lodgement_date: data.lodgement_date,
+      payment_method: data.payment_method,
+      bank_name: data.bank_name || undefined,
+      account_number: data.account_number || undefined,
+      deposit_slip_number: data.deposit_slip_number || undefined,
+      reference_number: data.reference_number || undefined,
+      description: data.description || undefined,
+      notes: data.notes || undefined,
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['customer-lodgements'] })
+      queryClient.invalidateQueries({ queryKey: ['prfs-for-lodgement'] })
+      closeAddModal()
+      addToast({ type: 'success', title: 'Success', message: 'Lodgement created successfully' })
+    },
+    onError: (error: any) => {
+      addToast({ type: 'error', title: 'Error', message: error.message || 'Failed to create lodgement' })
+    },
+  })
+
+  const handleCreateLodgement = () => {
+    const errors: Record<string, string> = {}
+    if (!formData.customer) errors.customer = 'Customer is required'
+    if (!formData.amount_lodged || formData.amount_lodged <= 0) errors.amount_lodged = 'Amount must be greater than 0'
+    if (!formData.lodgement_date) errors.lodgement_date = 'Date is required'
+    setFormErrors(errors)
+    if (Object.keys(errors).length > 0) return
+    createMutation.mutate(formData)
+  }
 
   // Reset page when filters change
   useEffect(() => {
@@ -188,12 +303,23 @@ function CustomerTransactionsPage() {
             <p className="text-gray-600">Track and approve customer deposits against PRF orders</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={allFilteredLodgements.length === 0}
+              onClick={() => downloadCsv(
+                `customer-lodgements-${csvDateStamp()}.csv`,
+                ['Lodgement #', 'PRF #', 'Customer', 'Customer ID', 'Amount lodged', 'Payment method', 'Lodgement date', 'Created at', 'Lodged by', 'Teller/Bank ref', 'Bank', 'Status'],
+                allFilteredLodgements.map((l) => [
+                  l.lodgement_number, l.prf_number, l.customer_name, l.customer, l.amount_lodged, l.payment_method,
+                  l.lodgement_date, l.created_at, l.lodged_by_name, l.deposit_slip_number || l.reference_number, l.bank_name, l.approval_status,
+                ]),
+              )}
+            >
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>
             {can('accounts.add_lodgement') && (
-            <Button className="mofad-btn-primary" onClick={() => setShowAddModal(true)}>
+            <Button className="mofad-btn-primary" onClick={() => { setFormData(emptyLodgementForm()); setShowAddModal(true) }}>
               <Plus className="h-4 w-4 mr-2" />
               Add Lodgement
             </Button>
@@ -447,7 +573,7 @@ function CustomerTransactionsPage() {
             <div className="relative bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                onClick={closeAddModal}
                 className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-600 rounded transition-colors z-10"
                 aria-label="Close"
               >
@@ -457,54 +583,150 @@ function CustomerTransactionsPage() {
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Customer</label>
-                    <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500">
-                      <option>Select Customer</option>
-                      <option>Conoil Petroleum Ltd</option>
-                      <option>MRS Oil Nigeria Plc</option>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Customer *</label>
+                    <input
+                      type="text"
+                      placeholder="Search customers..."
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 mb-2"
+                      value={customerSearch}
+                      onChange={(e) => setCustomerSearch(e.target.value)}
+                    />
+                    <select
+                      className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 ${formErrors.customer ? 'border-red-500' : 'border-gray-300'}`}
+                      value={formData.customer || ''}
+                      onChange={(e) => setFormData({ ...formData, customer: parseInt(e.target.value) || 0, prf: 0 })}
+                    >
+                      <option value="">{customersLoading ? 'Loading customers...' : 'Select Customer'}</option>
+                      {preselectedCustomer && !customerOptions.some(c => c.id === formData.customer) && (
+                        <option value={formData.customer}>{(preselectedCustomer as any).name}</option>
+                      )}
+                      {customerOptions.map(c => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
                     </select>
+                    {formErrors.customer && <p className="text-red-500 text-xs mt-1">{formErrors.customer}</p>}
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">PRF</label>
-                    <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500">
-                      <option>Select PRF</option>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">PRF (optional)</label>
+                    <select
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                      value={formData.prf || ''}
+                      onChange={(e) => setFormData({ ...formData, prf: parseInt(e.target.value) || 0 })}
+                      disabled={!formData.customer}
+                    >
+                      <option value="">
+                        {!formData.customer ? 'Select a customer first' : customerPrfsLoading ? 'Loading PRFs...' : 'No PRF'}
+                      </option>
+                      {customerPrfs.map(prf => (
+                        <option key={prf.id} value={prf.id}>
+                          {prf.prf_number}{prf.estimated_total ? ` - ${formatCurrency(Number(prf.estimated_total))}` : ''}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Amount Lodged</label>
-                    <input type="number" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500" placeholder="0.00" />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Amount Lodged *</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 ${formErrors.amount_lodged ? 'border-red-500' : 'border-gray-300'}`}
+                      placeholder="0.00"
+                      value={formData.amount_lodged || ''}
+                      onChange={(e) => setFormData({ ...formData, amount_lodged: parseFloat(e.target.value) || 0 })}
+                    />
+                    {formErrors.amount_lodged && <p className="text-red-500 text-xs mt-1">{formErrors.amount_lodged}</p>}
                   </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Lodgement Date *</label>
+                    <input
+                      type="date"
+                      className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 ${formErrors.lodgement_date ? 'border-red-500' : 'border-gray-300'}`}
+                      value={formData.lodgement_date}
+                      onChange={(e) => setFormData({ ...formData, lodgement_date: e.target.value })}
+                    />
+                    {formErrors.lodgement_date && <p className="text-red-500 text-xs mt-1">{formErrors.lodgement_date}</p>}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
-                    <select className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500">
-                      <option>Bank Transfer</option>
-                      <option>Cash</option>
-                      <option>Cheque</option>
-                      <option>POS</option>
-                      <option>Mobile Money</option>
+                    <select
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                      value={formData.payment_method}
+                      onChange={(e) => setFormData({ ...formData, payment_method: e.target.value })}
+                    >
+                      <option value="bank_transfer">Bank Transfer</option>
+                      <option value="cash">Cash</option>
+                      <option value="cheque">Cheque</option>
+                      <option value="pos">POS</option>
+                      <option value="mobile_money">Mobile Money</option>
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Bank Name</label>
+                    <input
+                      type="text"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                      value={formData.bank_name}
+                      onChange={(e) => setFormData({ ...formData, bank_name: e.target.value })}
+                    />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Bank Name</label>
-                    <input type="text" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Account Number</label>
+                    <input
+                      type="text"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                      value={formData.account_number}
+                      onChange={(e) => setFormData({ ...formData, account_number: e.target.value })}
+                    />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Deposit Slip Number</label>
-                    <input type="text" className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500" />
+                    <input
+                      type="text"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                      value={formData.deposit_slip_number}
+                      onChange={(e) => setFormData({ ...formData, deposit_slip_number: e.target.value })}
+                    />
                   </div>
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Reference Number</label>
+                  <input
+                    type="text"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                    value={formData.reference_number}
+                    onChange={(e) => setFormData({ ...formData, reference_number: e.target.value })}
+                  />
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
-                  <textarea className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500" rows={3}></textarea>
+                  <textarea
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                    rows={3}
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  ></textarea>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+                  <textarea
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                    rows={2}
+                    value={formData.notes}
+                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  ></textarea>
                 </div>
               </div>
               <div className="flex gap-2 justify-end mt-6">
-                <Button variant="outline" onClick={() => setShowAddModal(false)}>Cancel</Button>
-                <Button className="mofad-btn-primary">Create Lodgement</Button>
+                <Button variant="outline" onClick={closeAddModal}>Cancel</Button>
+                <Button className="mofad-btn-primary" onClick={handleCreateLodgement} disabled={createMutation.isPending}>
+                  {createMutation.isPending ? 'Creating...' : 'Create Lodgement'}
+                </Button>
               </div>
             </div>
           </div>

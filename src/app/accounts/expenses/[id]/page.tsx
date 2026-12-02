@@ -225,7 +225,7 @@ export default function ExpenseDetailPage() {
               <RefreshCw className="w-4 h-4 mr-2" />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button variant="outline" onClick={() => window.print()}>
               <Printer className="w-4 h-4 mr-2" />
               Print
             </Button>
@@ -265,8 +265,8 @@ export default function ExpenseDetailPage() {
                 Mark as Paid
               </Button>
             )}
-            {can('accounts.change_expense') && (
-              <Button className="mofad-btn-primary">
+            {expense.status === 'pending' && can('accounts.change_expense') && (
+              <Button className="mofad-btn-primary" onClick={() => router.push(`/accounts?edit=${expense.id}`)}>
                 <Edit className="w-4 h-4 mr-2" />
                 Edit
               </Button>

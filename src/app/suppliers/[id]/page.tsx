@@ -28,8 +28,25 @@ import {
   Download,
   Printer,
   Loader2,
-  Eye
+  Eye,
+  X,
+  Save
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
+
+// Must match Supplier.PAYMENT_TERMS_CHOICES on the backend
+const PAYMENT_TERMS_OPTIONS = ['Net 30', 'Net 60', 'Net 90', 'Cash on Delivery', 'Advance Payment']
+
+interface SupplierEditForm {
+  name: string
+  contact_person: string
+  email: string
+  phone: string
+  address: string
+  tax_id: string
+  payment_terms: string
+  credit_limit: number | null
+}
 
 interface Supplier {
   id: number
@@ -62,6 +79,18 @@ export default function SupplierDetailPage() {
   const can = useCan()
   const supplierId = params.id as string
   const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'payments'>('overview')
+  const queryClient = useQueryClient()
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [editForm, setEditForm] = useState<SupplierEditForm>({
+    name: '',
+    contact_person: '',
+    email: '',
+    phone: '',
+    address: '',
+    tax_id: '',
+    payment_terms: 'Net 30',
+    credit_limit: null,
+  })
 
   // Fetch supplier from API
   const { data: supplier, isLoading: supplierLoading } = useQuery({
@@ -91,6 +120,74 @@ export default function SupplierDetailPage() {
   })
 
   const payments = paymentsData?.results || []
+
+  const updateSupplierMutation = useMutation({
+    mutationFn: (data: any) => api.updateSupplier(supplierId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['supplier', supplierId] })
+      queryClient.invalidateQueries({ queryKey: ['suppliers'] })
+      setShowEditModal(false)
+    },
+    onError: (error: any) => {
+      console.error('Failed to update supplier:', error)
+      alert(error.message || 'Failed to update supplier')
+    }
+  })
+
+  const handleEditSupplier = () => {
+    if (!supplier) return
+    setEditForm({
+      name: supplier.name,
+      contact_person: supplier.contact_person || '',
+      email: supplier.email || '',
+      phone: supplier.phone || '',
+      address: supplier.address || '',
+      tax_id: supplier.tax_id || '',
+      payment_terms: PAYMENT_TERMS_OPTIONS.includes(supplier.payment_terms) ? supplier.payment_terms : 'Net 30',
+      credit_limit: supplier.credit_limit != null ? Number(supplier.credit_limit) : null,
+    })
+    setShowEditModal(true)
+  }
+
+  const handleSaveSupplier = () => {
+    if (!editForm.name || !editForm.contact_person || !editForm.email || !editForm.phone) {
+      alert('Please fill in all required fields: Name, Contact Person, Email, and Phone')
+      return
+    }
+    updateSupplierMutation.mutate({
+      name: editForm.name,
+      contact_person: editForm.contact_person,
+      email: editForm.email,
+      phone: editForm.phone,
+      address: editForm.address || '',
+      tax_id: editForm.tax_id || '',
+      payment_terms: editForm.payment_terms,
+      credit_limit: editForm.credit_limit || 0,
+    })
+  }
+
+  const handleExport = () => {
+    if (!supplier) return
+    downloadCsv(
+      `supplier-${supplier.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${csvDateStamp()}.csv`,
+      ['Field', 'Value'],
+      [
+        ['Name', supplier.name],
+        ['Contact Person', supplier.contact_person],
+        ['Email', supplier.email],
+        ['Phone', supplier.phone],
+        ['Address', supplier.address],
+        ['Tax ID', supplier.tax_id],
+        ['Supplier Type', supplier.supplier_type],
+        ['Payment Terms', supplier.payment_terms],
+        ['Credit Limit', supplier.credit_limit],
+        ['Current Balance', supplier.current_balance],
+        ['Status', supplier.status],
+        ['Total Value YTD', supplier.total_value_ytd],
+        ['Total Orders YTD', supplier.total_orders_ytd],
+      ],
+    )
+  }
 
   if (supplierLoading) {
     return (
@@ -184,16 +281,16 @@ export default function SupplierDetailPage() {
             </div>
           </div>
           <div className="flex gap-3">
-            <button className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
+            <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
               <Download className="h-4 w-4" />
               Export
             </button>
-            <button className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
+            <button onClick={() => window.print()} className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
               <Printer className="h-4 w-4" />
               Print
             </button>
             {can('suppliers.change_supplier') && (
-            <button className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700">
+            <button onClick={handleEditSupplier} className="flex items-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700">
               <Edit className="h-4 w-4" />
               Edit Supplier
             </button>
@@ -520,6 +617,139 @@ export default function SupplierDetailPage() {
             )}
           </div>
         </div>
+
+        {/* Edit Supplier Modal (same fields as the suppliers list page's edit modal) */}
+        {showEditModal && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between p-6 border-b border-gray-200">
+                <h2 className="text-xl font-bold text-gray-900">Edit Supplier</h2>
+                <button
+                  onClick={() => setShowEditModal(false)}
+                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Supplier Name *</label>
+                    <input
+                      type="text"
+                      value={editForm.name}
+                      onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                      placeholder="Company name"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Contact Person *</label>
+                    <input
+                      type="text"
+                      value={editForm.contact_person}
+                      onChange={(e) => setEditForm({ ...editForm, contact_person: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                      placeholder="Contact person name"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Email *</label>
+                    <input
+                      type="email"
+                      value={editForm.email}
+                      onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                      placeholder="supplier@example.com"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Phone *</label>
+                    <input
+                      type="tel"
+                      value={editForm.phone}
+                      onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                      placeholder="+234 xxx xxx xxxx"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
+                    <textarea
+                      value={editForm.address}
+                      onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
+                      rows={2}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                      placeholder="Company address"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Tax Number</label>
+                    <input
+                      type="text"
+                      value={editForm.tax_id}
+                      onChange={(e) => setEditForm({ ...editForm, tax_id: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                      placeholder="Tax identification number"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Payment Terms</label>
+                    <select
+                      value={editForm.payment_terms}
+                      onChange={(e) => setEditForm({ ...editForm, payment_terms: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                    >
+                      {PAYMENT_TERMS_OPTIONS.map((term) => (
+                        <option key={term} value={term}>{term}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Credit Limit (₦)</label>
+                    <input
+                      type="number"
+                      value={editForm.credit_limit ?? ''}
+                      onChange={(e) => setEditForm({ ...editForm, credit_limit: e.target.value ? parseFloat(e.target.value) : null })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                      placeholder="0.00"
+                      min="0"
+                      step="0.01"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 p-6 border-t border-gray-200">
+                <button
+                  onClick={() => setShowEditModal(false)}
+                  className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                  disabled={updateSupplierMutation.isPending}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveSupplier}
+                  disabled={updateSupplierMutation.isPending}
+                  className="px-4 py-2 bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-lg hover:from-orange-600 hover:to-amber-600 transition-all flex items-center gap-2 disabled:opacity-50"
+                >
+                  {updateSupplierMutation.isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      Update Supplier
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </AppLayout>
   )

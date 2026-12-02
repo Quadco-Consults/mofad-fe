@@ -38,6 +38,7 @@ import {
   AlertTriangle,
 } from 'lucide-react'
 import { useCan } from '@/hooks/usePermissions'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface SubstoreTransaction {
   id: number
@@ -673,7 +674,18 @@ export default function SubstoreTransactionsPage() {
               <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={transactions.length === 0}
+              onClick={() => downloadCsv(
+                `substore-transactions-${csvDateStamp()}.csv`,
+                ['Transaction #', 'Bank reference', 'Substore', 'Substore code', 'Type', 'Amount', 'Balance', 'Status', 'Date', 'Created by', 'Comment'],
+                transactions.map((t: SubstoreTransaction) => [
+                  t.transaction_number, t.bank_reference, t.substore_name || `Substore #${t.substore}`, t.substore_code,
+                  t.transaction_type, Number(t.amount), Number(t.balance), t.approval_status, t.created_datetime, t.created_by_name, t.comment,
+                ]),
+              )}
+            >
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>

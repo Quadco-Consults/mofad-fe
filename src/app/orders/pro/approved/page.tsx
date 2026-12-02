@@ -18,6 +18,7 @@ import {
   PackageCheck,
   FileCheck,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface PRO {
   id: number
@@ -148,7 +149,23 @@ export default function ApprovedPROPage() {
             <p className="text-muted-foreground">View all purchase orders that have been approved</p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={pros.length === 0}
+              onClick={() => downloadCsv(
+                `approved-pros-${csvDateStamp()}.csv`,
+                ['PRO number', 'Supplier', 'Supplier contact', 'Items', 'Total amount', 'Received value', 'Pending value', 'Status', 'Delivery', 'Created'],
+                pros.map((pro) => {
+                  const receivedValue = (pro.items || []).reduce((sum: number, item: any) =>
+                    sum + Number(item.received_quantity || item.quantity_delivered || 0) * Number(item.unit_price || 0), 0)
+                  const totalOrderValue = Number(pro.total_amount) || 0
+                  return [
+                    pro.pro_number, pro.supplier, pro.supplier_contact, pro.items_count, totalOrderValue, receivedValue,
+                    totalOrderValue - receivedValue, pro.status, pro.delivery_status, pro.created_at,
+                  ]
+                }),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>

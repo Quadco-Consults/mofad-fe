@@ -24,7 +24,9 @@ import {
   ProductModals,
   initialFormData,
   type BinCardData,
+  getPriceFromSchemes,
 } from './components'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 export default function ProductsPage() {
   const router = useRouter()
@@ -472,7 +474,19 @@ export default function ProductsPage() {
               <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={products.length === 0}
+              onClick={() => downloadCsv(
+                `products-${csvDateStamp()}.csv`,
+                ['Product', 'Code', 'Category', 'Brand', 'Package size', 'Unit', 'Cost price', 'Direct (Wholesale)', 'LubeBay', 'Station (Retail)', 'Min stock', 'Status'],
+                products.map((p: any) => [
+                  p.name, p.code, p.category, p.brand, p.package_size, p.unit_of_measure, p.cost_price,
+                  getPriceFromSchemes(p, 'direct'), getPriceFromSchemes(p, 'lubebay'), getPriceFromSchemes(p, 'station'),
+                  p.minimum_stock_level, p.is_active ? 'Active' : 'Inactive',
+                ]),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>

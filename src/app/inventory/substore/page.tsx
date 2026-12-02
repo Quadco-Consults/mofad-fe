@@ -35,6 +35,7 @@ import {
   XCircle,
   ArrowRightLeft,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 const getCategoryIcon = (category?: string) => {
   switch (category?.toLowerCase()) {
@@ -211,6 +212,43 @@ export default function SubstoreInventoryPage() {
     setShowViewModal(true)
   }
 
+  // Creates a draft stock transfer (same as the create-transfer page); it is then submitted
+  // for approval from the transfers list.
+  const createTransferMutation = useMutation({
+    mutationFn: () => {
+      if (!selectedInventory) throw new Error('No item selected')
+      return apiClient.createStockTransfer({
+        from_warehouse: selectedInventory.warehouse,
+        to_warehouse: targetWarehouse,
+        transfer_date: new Date().toISOString().split('T')[0],
+        items: [
+          {
+            product: selectedInventory.product,
+            quantity_to_transfer: transferQuantity,
+            unit_cost: Number(selectedInventory.average_cost) || 0,
+          },
+        ],
+      })
+    },
+    onSuccess: (response: any) => {
+      queryClient.invalidateQueries({ queryKey: ['stock-transfers'] })
+      queryClient.invalidateQueries({ queryKey: ['stock-transfer-stats'] })
+      addToast({
+        type: 'success',
+        title: 'Transfer Created',
+        message: `Transfer ${response?.transfer_number || ''} created as a draft. Submit it for approval from Stock Transfers.`,
+      })
+      setShowTransferModal(false)
+    },
+    onError: (error: any) => {
+      addToast({
+        type: 'error',
+        title: 'Failed to create transfer',
+        message: error.message || 'An error occurred',
+      })
+    },
+  })
+
   const handleTransfer = (item: SubstoreInventoryItem) => {
     setSelectedInventory(item)
     setTransferQuantity(0)
@@ -234,12 +272,23 @@ export default function SubstoreInventoryPage() {
               <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={allFilteredInventory.length === 0}
+              onClick={() => downloadCsv(
+                `substore-inventory-${csvDateStamp()}.csv`,
+                ['Store', 'Store code', 'Product', 'Product code', 'Category', 'On hand', 'Available', 'Minimum level', 'Average cost'],
+                allFilteredInventory.map((item: SubstoreInventoryItem) => [
+                  item.warehouse_name, item.warehouse_code, item.product_name, item.product_code, item.product_category,
+                  item.quantity_on_hand, item.quantity_available, item.minimum_level, item.average_cost,
+                ]),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
             {can('inventory.add_stocktransfer') && (
-            <Button className="mofad-btn-primary">
+            <Button className="mofad-btn-primary" onClick={() => router.push('/inventory/transfers/create')}>
               <ArrowRightLeft className="w-4 h-4 mr-2" />
               Request Transfer
             </Button>
@@ -737,18 +786,15 @@ export default function SubstoreInventoryPage() {
                 </Button>
                 <Button
                   className="mofad-btn-primary"
-                  disabled={!targetWarehouse || transferQuantity <= 0 || transferQuantity > selectedInventory.quantity_available}
-                  onClick={() => {
-                    addToast({
-                      type: 'info',
-                      title: 'Transfer Requested',
-                      message: 'Stock transfer request has been submitted for approval'
-                    })
-                    setShowTransferModal(false)
-                  }}
+                  disabled={createTransferMutation.isPending || !targetWarehouse || transferQuantity <= 0 || transferQuantity > selectedInventory.quantity_available}
+                  onClick={() => createTransferMutation.mutate()}
                 >
-                  <Save className="w-4 h-4 mr-2" />
-                  Submit Request
+                  {createTransferMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4 mr-2" />
+                  )}
+                  Create Transfer
                 </Button>
               </div>
             </div>

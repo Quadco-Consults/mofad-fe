@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import type { SupplierReturnNote, SRNStats, SRNStatus, ReturnType } from '@/types/supplier-returns'
 import { getStatusLabel, getStatusColor, getReturnTypeLabel } from '@/types/supplier-returns'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface MetricCardProps {
   title: string
@@ -162,7 +163,18 @@ export default function SupplierReturnsPage() {
               New Return
             </Button>
             )}
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={!returns || returns.length === 0}
+              onClick={() => downloadCsv(
+                `supplier-returns-${csvDateStamp()}.csv`,
+                ['SRN number', 'Created', 'Supplier', 'PRO number', 'Return type', 'Total value', 'Items', 'Created by', 'Status'],
+                (returns || []).map((r) => [
+                  r.srn_number, r.created_at, r.supplier, r.pro_number, r.return_type, r.total_return_value,
+                  r.items_count, r.created_by_name, r.status,
+                ]),
+              )}
+            >
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>

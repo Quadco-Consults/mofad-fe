@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -14,6 +14,7 @@ import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useToast } from '@/components/ui/Toast'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 import { Expense, ExpenseType, Account } from '@/types/api'
 import {
   Plus,
@@ -354,6 +355,37 @@ export default function ExpensesPage() {
     setShowEditModal(true)
   }
 
+  // The expense detail page's Edit button links here with ?edit=<id>; open that expense's edit modal
+  useEffect(() => {
+    const editId = new URLSearchParams(window.location.search).get('edit')
+    if (!editId) return
+    window.history.replaceState(null, '', window.location.pathname)
+    apiClient.getExpenseById(editId)
+      .then((expense: Expense) => {
+        if (expense?.status === 'pending') handleEdit(expense)
+      })
+      .catch(() => addToast({ type: 'error', title: 'Error', message: 'Failed to load expense for editing' }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const handleExport = () => {
+    downloadCsv(
+      `expenses-${csvDateStamp()}.csv`,
+      ['Expense #', 'Description', 'Type', 'Vendor', 'Invoice #', 'Amount', 'Payment Method', 'Status', 'Date'],
+      expenses.map((expense: Expense) => [
+        expense.expense_number,
+        expense.description,
+        expense.expense_type_name,
+        expense.vendor_name,
+        expense.invoice_number,
+        expense.amount,
+        getPaymentMethodLabel(expense.payment_method),
+        expense.status,
+        expense.expense_date,
+      ]),
+    )
+  }
+
   const handleDelete = (expense: Expense) => {
     setSelectedExpense(expense)
     setShowDeleteModal(true)
@@ -412,7 +444,7 @@ export default function ExpensesPage() {
               <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button variant="outline" onClick={handleExport} disabled={expenses.length === 0}>
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>

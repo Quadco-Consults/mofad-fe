@@ -27,6 +27,7 @@ import { Payment } from '@/types/api'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { useCan } from '@/hooks/usePermissions'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 type PaymentFormData = {
   payment_type: 'incoming' | 'outgoing'
@@ -78,11 +79,15 @@ function AccountTransactionsPage() {
       if (statusFilter !== 'all') params.status = statusFilter
       if (paymentMethodFilter !== 'all') params.payment_method = paymentMethodFilter
       if (searchTerm) params.search = searchTerm
+      params.page_size = '500'
       return apiClient.get<Payment[]>('/payments/', params)
     },
   })
 
-  const payments = Array.isArray(paymentsData) ? paymentsData : []
+  // The list is paginated ({results: [...]}); older responses were a plain array.
+  const payments: Payment[] = Array.isArray(paymentsData)
+    ? paymentsData
+    : ((paymentsData as any)?.results ?? [])
 
   // Create payment mutation
   const createMutation = useMutation({
@@ -277,6 +282,23 @@ function AccountTransactionsPage() {
     return labels[type] || type
   }
 
+  const handleExport = () => {
+    downloadCsv(
+      `transactions-${csvDateStamp()}.csv`,
+      ['Payment #', 'Description', 'Type', 'Amount', 'Payment Method', 'Reference Type', 'Payment Date', 'Status'],
+      payments.map((payment) => [
+        payment.payment_number,
+        payment.description,
+        payment.payment_type,
+        payment.amount,
+        getPaymentMethodLabel(payment.payment_method),
+        getReferenceTypeLabel(payment.reference_type),
+        payment.payment_date,
+        payment.status,
+      ]),
+    )
+  }
+
   // Calculate summary stats
   const totalPayments = payments.length
   const clearedPayments = payments.filter(p => p.status === 'cleared').length
@@ -309,7 +331,7 @@ function AccountTransactionsPage() {
             <p className="text-gray-600">Monitor all payments and transactions</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline">
+            <Button variant="outline" onClick={handleExport} disabled={payments.length === 0}>
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>

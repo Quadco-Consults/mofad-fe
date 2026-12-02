@@ -27,6 +27,7 @@ import { useToast } from '@/components/ui/Toast'
 import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { useCan } from '@/hooks/usePermissions'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 
 interface PRF {
   id: number
@@ -100,6 +101,7 @@ function LodgementsPage() {
   const queryClient = useQueryClient()
   const { addToast } = useToast()
   const can = useCan()
+  const confirmAction = useConfirm()
 
   // Tab state
   const [activeTab, setActiveTab] = useState<'prfs' | 'lodgements'>('prfs')
@@ -341,8 +343,8 @@ function LodgementsPage() {
     return labels[method] || method
   }
 
-  const handleApproveLodgement = (lodgement: Lodgement) => {
-    if (window.confirm('Are you sure you want to approve this lodgement?')) {
+  const handleApproveLodgement = async (lodgement: Lodgement) => {
+    if (await confirmAction({ title: 'Approve lodgement', message: 'Approve this lodgement?', confirmText: 'Approve', variant: 'info' })) {
       approveMutation.mutate(lodgement.id)
     }
   }

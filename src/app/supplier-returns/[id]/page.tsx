@@ -34,6 +34,7 @@ import type {
   SRNRefundData,
 } from '@/types/supplier-returns'
 import { getStatusLabel, getStatusColor, getReturnTypeLabel, getResolutionTypeLabel } from '@/types/supplier-returns'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 export default function SupplierReturnDetailPage() {
   const router = useRouter()
@@ -268,7 +269,23 @@ export default function SupplierReturnDetailPage() {
               )}
 
               {srn.debit_note_number && (
-                <Button variant="outline">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const header = [srn.debit_note_number, srn.srn_number, srn.status, srn.supplier, srn.pro_number, srn.grn_number,
+                      srn.warehouse_name, srn.return_type, srn.resolution_type, srn.total_quantity, srn.total_return_value, srn.refund_amount, srn.created_at]
+                    downloadCsv(
+                      `debit-note-${srn.debit_note_number}-${csvDateStamp()}.csv`,
+                      ['Debit note #', 'SRN number', 'Status', 'Supplier', 'PRO number', 'GRN number', 'Warehouse', 'Return type', 'Resolution',
+                        'Total quantity', 'Total return value', 'Refund amount', 'Created', 'Product', 'SKU', 'Batch', 'Quantity returned', 'Unit',
+                        'Unit cost', 'Item total value', 'Packaging condition', 'Defect'],
+                      srn.items.length > 0
+                        ? srn.items.map((item) => [...header, item.product_name, item.product_sku, item.batch_number, item.quantity_returned,
+                            item.product_unit, item.unit_cost, item.total_value, item.packaging_condition, item.defect_description])
+                        : [header],
+                    )
+                  }}
+                >
                   <Download className="h-4 w-4 mr-2" />
                   Download Debit Note
                 </Button>

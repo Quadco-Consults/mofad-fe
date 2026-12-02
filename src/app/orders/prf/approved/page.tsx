@@ -18,6 +18,7 @@ import {
   PackageCheck,
   FileCheck,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 interface PRF {
   id: number
@@ -152,7 +153,18 @@ export default function ApprovedPRFPage() {
             <p className="text-muted-foreground">View all purchase requisitions that have been approved</p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={prfs.length === 0}
+              onClick={() => downloadCsv(
+                `approved-prfs-${csvDateStamp()}.csv`,
+                ['PRF number', 'Title', 'Purpose', 'Department', 'Priority', 'Items', 'Estimated total', 'Status', 'Approved at', 'Approved by'],
+                prfs.map((prf) => [
+                  prf.prf_number, prf.title, prf.purpose, prf.department, prf.priority, prf.total_items,
+                  prf.estimated_total, prf.status, prf.approved_at, prf.approved_by_name,
+                ]),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>

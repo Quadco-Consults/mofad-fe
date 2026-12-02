@@ -29,6 +29,8 @@ import {
   DollarSign,
   Truck,
 } from 'lucide-react'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
+import { useToast } from '@/components/ui/Toast'
 
 interface PendingApproval {
   id: number
@@ -93,6 +95,8 @@ const getTypeBadgeColor = (type: string) => {
 export default function ApprovalsPage() {
   const router = useRouter()
   const can = useCan()
+  const confirmAction = useConfirm()
+  const { addToast } = useToast()
 
   // Permission each approval type needs, mirroring the backend actions.
   const APPROVE_PERMISSIONS: Record<string, string> = {
@@ -220,7 +224,7 @@ export default function ApprovalsPage() {
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['pending-approvals'] })
       setSelectedItems(new Set())
-      alert(`Bulk approval complete: ${result.approved} approved, ${result.failed} failed`)
+      addToast({ type: result.failed ? 'warning' : 'success', title: 'Bulk approval complete', message: `${result.approved} approved, ${result.failed} failed` })
       refetch()
     },
   })
@@ -242,18 +246,18 @@ export default function ApprovalsPage() {
       setIsRejectModalOpen(false)
       setRejectReason('')
       setBulkRejectMode(false)
-      alert(`Bulk rejection complete: ${result.rejected} rejected, ${result.failed} failed`)
+      addToast({ type: result.failed ? 'warning' : 'success', title: 'Bulk rejection complete', message: `${result.rejected} rejected, ${result.failed} failed` })
       refetch()
     },
   })
 
   const handleApprove = async (item: PendingApproval) => {
-    if (confirm(`Are you sure you want to approve ${item.title}?`)) {
+    if (await confirmAction({ title: 'Approve', message: `Approve ${item.title}?`, confirmText: 'Approve', variant: 'info' })) {
       try {
         await approveMutation.mutateAsync(item)
-        alert(`${item.title} has been approved!`)
+        addToast({ type: 'success', title: 'Approved', message: `${item.title} has been approved.` })
       } catch (error) {
-        alert(`Error approving: ${(error as Error).message}`)
+        addToast({ type: 'error', title: 'Approval failed', message: (error as Error).message })
       }
     }
   }
@@ -272,7 +276,7 @@ export default function ApprovalsPage() {
 
   const confirmReject = async () => {
     if (!rejectReason.trim()) {
-      alert('Please provide a rejection reason')
+      addToast({ type: 'error', title: 'Reason required', message: 'Please provide a rejection reason.' })
       return
     }
 
@@ -281,9 +285,9 @@ export default function ApprovalsPage() {
     } else if (itemToReject) {
       try {
         await rejectMutation.mutateAsync({ item: itemToReject, reason: rejectReason })
-        alert(`${itemToReject.title} has been rejected!`)
+        addToast({ type: 'success', title: 'Rejected', message: `${itemToReject.title} has been rejected.` })
       } catch (error) {
-        alert(`Error rejecting: ${(error as Error).message}`)
+        addToast({ type: 'error', title: 'Rejection failed', message: (error as Error).message })
       }
     }
   }
@@ -462,8 +466,8 @@ export default function ApprovalsPage() {
                   <Button
                     variant="default"
                     size="sm"
-                    onClick={() => {
-                      if (confirm(`Approve ${selectedItems.size} items?`)) {
+                    onClick={async () => {
+                      if (await confirmAction({ title: 'Approve selected', message: `Approve ${selectedItems.size} items?`, confirmText: 'Approve all', variant: 'info' })) {
                         bulkApproveMutation.mutate()
                       }
                     }}

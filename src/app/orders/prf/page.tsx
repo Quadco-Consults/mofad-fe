@@ -42,6 +42,7 @@ import {
   Ban,
   RotateCcw,
 } from 'lucide-react'
+import { downloadCsv, csvDateStamp } from '@/lib/exportCsv'
 
 const getStatusIcon = (status: string) => {
   switch (status) {
@@ -690,7 +691,18 @@ export default function PRFPage() {
               <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
-            <Button variant="outline">
+            <Button
+              variant="outline"
+              disabled={prfs.length === 0}
+              onClick={() => downloadCsv(
+                `prfs-${csvDateStamp()}.csv`,
+                ['PRF number', 'Customer', 'Amount', 'Status', 'Total lodged', 'Payment confirmed', 'Goods issued', 'Created'],
+                prfs.map((prf: any) => [
+                  prf.prf_number, prf.customer_name, prf.estimated_total, prf.status, prf.total_lodged,
+                  prf.payment_confirmed ? 'Yes' : 'No', prf.goods_issued ? 'Yes' : 'No', prf.created_at,
+                ]),
+              )}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
