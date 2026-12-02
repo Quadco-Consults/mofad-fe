@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 // Use the unified API client
-import api from '@/lib/api-client'
+import api from '@/lib/apiClient'
 import { User, LoginForm } from '@/types'
 import { getTokenExpiry, isSessionExpired } from '@/lib/session'
 

@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
-import apiClient from '@/lib/api-client'
+import apiClient from '@/lib/apiClient'
 import { ArrowLeft, Calendar, CreditCard, Package, User } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'

@@ -6,7 +6,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { useToast } from '@/components/ui/Toast'
 import { useAuthStore } from '@/store/authStore'
-import api from '@/lib/api-client'
+import api from '@/lib/apiClient'
 import { AccountStats } from '@/types'
 import {
   User,
