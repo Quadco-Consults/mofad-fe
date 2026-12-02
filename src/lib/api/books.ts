@@ -92,5 +92,8 @@ export const booksApi = {
   generalLedger: async (params: Record<string, any>) => unwrap(await apiClient.get('/ledger/general-ledger/', clean(params))),
   vatReturn: async (params?: Record<string, any>) => unwrap(await apiClient.get('/ledger/vat-return/', clean(params))),
   accounts: async (): Promise<any[]> => list(await apiClient.get('/accounts/', { page_size: 500 })),
+  openingBalances: async () => unwrap(await apiClient.get('/finance-settings/opening-balances/')),
+  postOpeningBalances: async (banks: Record<string, string>) =>
+    unwrap(await apiClient.post('/finance-settings/opening-balances/', { banks })),
   reverseEntry: async (id: number, reason: string) => unwrap(await apiClient.post(`/journal-entries/${id}/reverse/`, { reason })),
 }

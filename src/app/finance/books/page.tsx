@@ -10,6 +10,7 @@ import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useCan } from '@/hooks/usePermissions'
 import { booksApi, BankAccount, FinanceSettings } from '@/lib/api/books'
 import { formatCurrency } from '@/lib/utils'
+import { OpeningBalances } from './OpeningBalances'
 
 const inputClass = 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm'
 
@@ -51,6 +52,7 @@ export default function BooksSettingsPage() {
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['finance-settings'] })
+      queryClient.invalidateQueries({ queryKey: ['opening-balances'] })
       addToast({ type: 'success', title: 'Saved', message: 'Finance settings updated.' })
     },
     onError: (err: any) => addToast({ type: 'error', title: 'Could not save', message: err?.message || 'Please try again.' }),
@@ -70,6 +72,7 @@ export default function BooksSettingsPage() {
     mutationFn: (bank: Partial<BankAccount>) => (bank.id ? booksApi.updateBankAccount(bank.id, bank) : booksApi.createBankAccount(bank)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bank-accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['opening-balances'] })
       setBankForm(null)
       addToast({ type: 'success', title: 'Bank account saved', message: 'It has its own ledger account.' })
     },
@@ -161,6 +164,8 @@ export default function BooksSettingsPage() {
             </div>
           </div>
         )}
+
+        <OpeningBalances />
 
         <section className="bg-white rounded-xl border overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4 border-b">
