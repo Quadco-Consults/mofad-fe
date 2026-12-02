@@ -55,6 +55,7 @@ interface AuthState {
   checkAuth: () => Promise<void>
   expireSession: () => void
   updateUser: (user: Partial<User>) => void
+  refreshUser: () => Promise<void>
   clearError: () => void
   setHasHydrated: (hasHydrated: boolean) => void
 }
@@ -321,6 +322,19 @@ export const useAuthStore = create<AuthState>()(
             localStorage.setItem('auth_user', JSON.stringify(newUser))
           }
           set({ user: newUser })
+        }
+      },
+
+      // Reload the signed-in user's roles and permissions, so a change made in Settings -> Roles
+      // or Users reaches their menus without signing out. Failures are ignored: the session
+      // checks elsewhere deal with expired tokens.
+      refreshUser: async () => {
+        if (!get().isAuthenticated) return
+        try {
+          const fresh = await api.getUser()
+          get().updateUser(fresh)
+        } catch {
+          // keep the cached user
         }
       },
 

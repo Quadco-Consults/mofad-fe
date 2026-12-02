@@ -4,12 +4,12 @@ import type { AccessibleEntity, User } from '@/types'
 
 type EntityType = 'warehouse' | 'substore' | 'lubebay'
 
-// Mirrors the backend User.is_admin(): superusers, staff, and anyone holding an
+// Mirrors the backend User.is_admin(): superusers and anyone holding an
 // "Admin" or "Super Admin" role (case-insensitive) can see every entity.
 const ADMIN_ROLES = ['admin', 'super admin']
 
 function isAdminUser(user: User): boolean {
-  if (user.is_superuser || user.is_staff) return true
+  if (user.is_superuser) return true
   const names = [...(user.roles ?? []), ...(user.role ? [user.role] : [])]
   return names.some(name => typeof name === 'string' && ADMIN_ROLES.includes(name.toLowerCase()))
 }

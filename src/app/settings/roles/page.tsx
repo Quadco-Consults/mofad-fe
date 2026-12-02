@@ -41,8 +41,12 @@ const ACTION_LABELS: Record<string, string> = {
   delete: 'Delete',
 }
 
-const actionLabel = (action: string) =>
-  ACTION_LABELS[action] || action.charAt(0).toUpperCase() + action.slice(1)
+// View/Add/Edit/Delete for the standard permissions; workflow actions (approve,
+// issue goods, confirm payment...) show their full name, e.g. "Approve or reject PRFs".
+const actionLabel = (permission: { action: string; name?: string }) =>
+  ACTION_LABELS[permission.action] ||
+  permission.name ||
+  permission.action.charAt(0).toUpperCase() + permission.action.slice(1).replace(/_/g, ' ')
 
 interface Role {
   id: number
@@ -149,7 +153,7 @@ const PermissionsSelector = ({
                           onChange={() => togglePermission(permission.id, form, setForm)}
                           className="rounded border-gray-300 text-green-600 focus:ring-green-500 mr-1"
                         />
-                        {actionLabel(permission.action)}
+                        {actionLabel(permission)}
                       </label>
                     ))}
                   </div>
@@ -801,7 +805,7 @@ function RolesPage() {
                                 <div className="flex flex-wrap gap-1.5">
                                   {submodule.permissions.map((perm) => (
                                     <span key={perm.id} className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
-                                      {actionLabel(perm.action)}
+                                      {actionLabel(perm)}
                                     </span>
                                   ))}
                                 </div>

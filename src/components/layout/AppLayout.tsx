@@ -15,7 +15,7 @@ interface AppLayoutProps {
 }
 
 export function AppLayout({ children }: AppLayoutProps) {
-  const { isAuthenticated, isLoading, checkAuth, _hasHydrated, sessionExpired } = useAuthStore()
+  const { isAuthenticated, isLoading, checkAuth, refreshUser, _hasHydrated, sessionExpired } = useAuthStore()
   const router = useRouter()
   const pathname = usePathname()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -26,6 +26,17 @@ export function AppLayout({ children }: AppLayoutProps) {
     checkAuth()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
+
+  // Menus follow the user's permissions, which an administrator may change at any time: reload
+  // them when the app opens and whenever the browser tab regains focus.
+  useEffect(() => {
+    if (!_hasHydrated || !isAuthenticated) return
+    refreshUser()
+    const onFocus = () => refreshUser()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [_hasHydrated, isAuthenticated])
 
   useEffect(() => {
     // Only check auth after Zustand has hydrated from localStorage

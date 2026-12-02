@@ -398,26 +398,35 @@ function UsersPage() {
   }
 
   const handleCreateUser = async () => {
-    // Validate form
-    if (!newUserForm.email || !newUserForm.password || !newUserForm.first_name || !newUserForm.last_name) {
-      showError('Please fill in all required fields')
+    // Name, email and role are enough: with no password the server makes one and emails it.
+    if (!newUserForm.email || !newUserForm.first_name || !newUserForm.last_name) {
+      showError('Please fill in the name and email')
+      return
+    }
+    if (newUserForm.roles.length === 0) {
+      showError('Pick at least one role - a user with no role sees nothing')
       return
     }
 
-    if (newUserForm.password !== newUserForm.confirm_password) {
-      showError('Passwords do not match')
-      return
-    }
-
-    if (newUserForm.password.length < 8) {
-      showError('Password must be at least 8 characters')
-      return
+    const password = newUserForm.password.trim()
+    if (password) {
+      if (password !== newUserForm.confirm_password.trim()) {
+        showError('Passwords do not match')
+        return
+      }
+      if (password.length < 8) {
+        showError('Password must be at least 8 characters')
+        return
+      }
     }
 
     try {
       setIsSaving(true)
-      await api.createUser(newUserForm)
-      showSuccess('User created successfully. Welcome email has been sent.')
+      const { password: _p, confirm_password: _c, ...rest } = newUserForm
+      await api.createUser(password ? { ...rest, password, confirm_password: password } : rest)
+      showSuccess(password
+        ? 'User created.'
+        : 'User created. Their sign-in password has been emailed to them.')
       setShowAddModal(false)
       setNewUserForm(initialNewUserForm)
       fetchUsers()
@@ -958,14 +967,14 @@ function UsersPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Password *</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Password (optional)</label>
                     <div className="flex gap-2">
                       <input
                         type="text"
                         className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
                         value={newUserForm.password}
                         onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })}
-                        placeholder="Min 8 characters"
+                        placeholder="Leave blank to email one"
                       />
                       <Button variant="outline" onClick={generatePassword} type="button">
                         Generate
@@ -973,7 +982,7 @@ function UsersPage() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Confirm Password *</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Confirm Password</label>
                     <input
                       type="text"
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
@@ -984,7 +993,7 @@ function UsersPage() {
                 </div>
                 <div className="grid grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Roles (Select multiple)</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Roles * (what they see and can do)</label>
                     <div className="border border-gray-300 rounded-lg p-3 max-h-48 overflow-y-auto space-y-2">
                       {availableRoles.map(role => (
                         <label key={role.value} className="flex items-center space-x-2 cursor-pointer hover:bg-gray-50 p-2 rounded">

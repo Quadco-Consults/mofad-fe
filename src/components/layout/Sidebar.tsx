@@ -51,12 +51,6 @@ import {
   ArrowLeftRight,
 } from 'lucide-react'
 
-// Define user roles for access control
-type UserRole = 'admin' | 'manager' | 'accountant' | 'storekeeper' | 'user'
-
-// All roles that have access to admin features
-const ADMIN_ROLES: UserRole[] = ['admin', 'manager']
-
 interface NavItem {
   label: string
   href: string
@@ -65,18 +59,12 @@ interface NavItem {
   badge?: string
   isNew?: boolean
   color?: string
-  // "app_label.codename" strings (e.g. "inventory.view_warehouse"). If set,
-  // the item is visible when the user holds ANY of these - takes priority
-  // over `roles` and is the preferred way to gate an item backed by a real
-  // model. Superusers/admins automatically hold every permission, so no
-  // separate bypass is needed here.
+  // "app_label.codename" permissions (e.g. "inventory.view_warehouse") ticked
+  // on the user's roles in Settings -> Roles. The item shows when the user
+  // holds ANY of them. Admins hold every permission. Only the Dashboard has
+  // none; every other item must list its permissions, so a user without a
+  // role sees nothing but the Dashboard.
   permissions?: string[]
-  // Legacy/fallback gating for items with no single backing model (e.g.
-  // planned modules like Finance, Fleet). Ignored when `permissions` is set.
-  roles?: UserRole[] // If neither is specified, all authenticated users can see it
-  // Company-wide figures: hidden unless the user can view reports (the API
-  // refuses these endpoints otherwise).
-  reportsOnly?: boolean
 }
 
 const navigation: NavItem[] = [
@@ -104,10 +92,12 @@ const navigationSections: NavSection[] = [
         href: '/orders',
         icon: ShoppingCart,
         color: 'from-gray-500 to-gray-600',
-        permissions: ['orders.view_prf', 'orders.view_pro'],
+        permissions: ['orders.view_prf', 'orders.view_pro', 'orders.issue_prf', 'orders.receive_pro'],
         children: [
           { label: 'PRF - Purchase Requisition', href: '/orders/prf', icon: FileText, permissions: ['orders.view_prf'] },
           { label: 'PRO - Purchase Request', href: '/orders/pro', icon: ShoppingCart, permissions: ['orders.view_pro'] },
+          { label: 'Approvals', href: '/orders/approvals', icon: ClipboardCheck, permissions: ['orders.review_prf', 'orders.approve_prf', 'orders.review_pro', 'orders.approve_pro', 'accounts.approve_lodgement', 'accounts.approve_expense', 'inventory.approve_stocktransfer'] },
+          { label: 'Storekeeper Desk', href: '/operations/storekeeper', icon: Package, permissions: ['orders.issue_prf', 'orders.receive_pro'] },
           { label: 'Archive', href: '/archive/orders', icon: Archive, permissions: ['orders.view_prf', 'orders.view_pro'] },
         ],
       },
@@ -193,7 +183,7 @@ const navigationSections: NavSection[] = [
         href: '/admin/memo',
         icon: FileCheck,
         color: 'from-gray-500 to-gray-600',
-        permissions: ['orders.view_memo'],
+        // Everyone may write memos; without orders.view_memo they see only their own.
       },
       {
         label: 'Lodgements',
@@ -203,18 +193,17 @@ const navigationSections: NavSection[] = [
         permissions: ['accounts.view_lodgement'],
       },
       {
-        // No backing Django model - purely aggregated/computed views - gated
-        // by the same report-access check the API applies.
+        // Company-wide figures: the "View reports and company dashboards" permission.
         label: 'Reports',
-        reportsOnly: true,
+        permissions: ['core.view_reports'],
         href: '/reports',
         icon: TrendingUp,
         color: 'from-green-500 to-green-600',
         children: [
-          { label: 'Current Stock Report', href: '/reports/stock-report', icon: Package },
-          { label: 'Financial Reports', href: '/reports/financial', icon: TrendingUp },
-          { label: 'Monthly P&L', href: '/reports/monthly', icon: Calendar },
-          { label: 'Inventory Analytics', href: '/reports/inventory', icon: BarChart3 },
+          { label: 'Current Stock Report', href: '/reports/stock-report', icon: Package, permissions: ['core.view_reports'] },
+          { label: 'Financial Reports', href: '/reports/financial', icon: TrendingUp, permissions: ['core.view_reports'] },
+          { label: 'Monthly P&L', href: '/reports/monthly', icon: Calendar, permissions: ['core.view_reports'] },
+          { label: 'Inventory Analytics', href: '/reports/inventory', icon: BarChart3, permissions: ['core.view_reports'] },
         ],
       },
     ]
@@ -228,14 +217,14 @@ const navigationSections: NavSection[] = [
         icon: Calculator,
         color: 'from-gray-500 to-gray-600',
         isNew: true,
-        roles: ['admin', 'manager', 'accountant'],
+        permissions: ['core.view_finance'],
         children: [
-          { label: 'Financial Dashboard', href: '/finance', icon: Calculator },
-          { label: 'General Ledger', href: '/finance/general-ledger', icon: BookOpen },
-          { label: 'Accounts Receivable', href: '/finance/receivables', icon: Receipt },
-          { label: 'Accounts Payable', href: '/finance/payables', icon: CreditCard },
-          { label: 'Cash Flow Analysis', href: '/finance/cash-flow', icon: TrendingUp },
-          { label: 'Budget Management', href: '/finance/budget', icon: DollarSign },
+          { label: 'Financial Dashboard', href: '/finance', icon: Calculator, permissions: ['core.view_finance'] },
+          { label: 'General Ledger', href: '/finance/general-ledger', icon: BookOpen, permissions: ['core.view_finance'] },
+          { label: 'Accounts Receivable', href: '/finance/receivables', icon: Receipt, permissions: ['core.view_finance'] },
+          { label: 'Accounts Payable', href: '/finance/payables', icon: CreditCard, permissions: ['core.view_finance'] },
+          { label: 'Cash Flow Analysis', href: '/finance/cash-flow', icon: TrendingUp, permissions: ['core.view_finance'] },
+          { label: 'Budget Management', href: '/finance/budget', icon: DollarSign, permissions: ['budget.view_budget'] },
         ],
       },
       {
@@ -271,11 +260,18 @@ const navigationSections: NavSection[] = [
         permissions: ['orders.view_prfreversalrequest'],
       },
       {
+        label: 'Payment Vouchers',
+        href: '/admin/payment-vouchers',
+        icon: CreditCard,
+        color: 'from-gray-500 to-gray-600',
+        permissions: ['orders.view_paymentvoucher'],
+      },
+      {
         label: 'Supplier Returns',
         href: '/supplier-returns',
         icon: Package,
         color: 'from-gray-500 to-gray-600',
-        roles: ADMIN_ROLES,
+        permissions: ['orders.view_supplierreturnnote'],
       },
     ]
   },
@@ -329,11 +325,11 @@ const navigationSections: NavSection[] = [
         href: '/admin/inventory-management',
         icon: Box,
         color: 'from-gray-500 to-gray-600',
-        roles: ADMIN_ROLES,
+        permissions: ['assets.view_asset', 'assets.view_consumable', 'assets.view_requisition'],
         children: [
-          { label: 'Assets', href: '/admin/inventory-management/assets', icon: Box },
-          { label: 'Consumables', href: '/admin/inventory-management/consumables', icon: Coffee },
-          { label: 'Item Requisition', href: '/admin/inventory-management/requisitions', icon: ClipboardPenLine },
+          { label: 'Assets', href: '/admin/inventory-management/assets', icon: Box, permissions: ['assets.view_asset'] },
+          { label: 'Consumables', href: '/admin/inventory-management/consumables', icon: Coffee, permissions: ['assets.view_consumable'] },
+          { label: 'Item Requisition', href: '/admin/inventory-management/requisitions', icon: ClipboardPenLine, permissions: ['assets.view_requisition'] },
         ],
       },
       {
@@ -341,13 +337,13 @@ const navigationSections: NavSection[] = [
         href: '/admin/fleet-management',
         icon: Truck,
         color: 'from-gray-500 to-gray-600',
-        roles: ADMIN_ROLES,
+        permissions: ['fleet.view_vehicle', 'fleet.view_fuelrecord', 'fleet.view_vehicleassignment', 'fleet.view_triplog'],
         children: [
-          { label: 'Vehicle Registry', href: '/admin/fleet-management/vehicles', icon: Truck },
-          { label: 'Fuel Management', href: '/admin/fleet-management/fuel', icon: Fuel },
-          { label: 'Vehicle Assignment', href: '/admin/fleet-management/assignments', icon: MapPin },
-          { label: 'Trip Logs', href: '/admin/fleet-management/trips', icon: Calendar },
-          { label: 'Vehicle Reports', href: '/admin/fleet-management/reports', icon: ClipboardCheck },
+          { label: 'Vehicle Registry', href: '/admin/fleet-management/vehicles', icon: Truck, permissions: ['fleet.view_vehicle'] },
+          { label: 'Fuel Management', href: '/admin/fleet-management/fuel', icon: Fuel, permissions: ['fleet.view_fuelrecord'] },
+          { label: 'Vehicle Assignment', href: '/admin/fleet-management/assignments', icon: MapPin, permissions: ['fleet.view_vehicleassignment'] },
+          { label: 'Trip Logs', href: '/admin/fleet-management/trips', icon: Calendar, permissions: ['fleet.view_triplog'] },
+          { label: 'Vehicle Reports', href: '/admin/fleet-management/reports', icon: ClipboardCheck, permissions: ['fleet.view_vehicle'] },
         ],
       },
       {
@@ -355,13 +351,13 @@ const navigationSections: NavSection[] = [
         href: '/admin/maintenance',
         icon: Wrench,
         color: 'from-gray-500 to-gray-600',
-        roles: ADMIN_ROLES,
+        permissions: ['maintenance.view_maintenanceschedule', 'maintenance.view_workorder', 'maintenance.view_serviceprovider'],
         children: [
-          { label: 'Maintenance Schedule', href: '/admin/maintenance/schedule', icon: Calendar },
-          { label: 'Work Orders', href: '/admin/maintenance/work-orders', icon: ClipboardList },
-          { label: 'Preventive Maintenance', href: '/admin/maintenance/preventive', icon: Wrench },
-          { label: 'Equipment History', href: '/admin/maintenance/history', icon: BookOpen },
-          { label: 'Service Providers', href: '/admin/maintenance/providers', icon: Users },
+          { label: 'Maintenance Schedule', href: '/admin/maintenance/schedule', icon: Calendar, permissions: ['maintenance.view_maintenanceschedule'] },
+          { label: 'Work Orders', href: '/admin/maintenance/work-orders', icon: ClipboardList, permissions: ['maintenance.view_workorder'] },
+          { label: 'Preventive Maintenance', href: '/admin/maintenance/preventive', icon: Wrench, permissions: ['maintenance.view_maintenanceschedule'] },
+          { label: 'Equipment History', href: '/admin/maintenance/history', icon: BookOpen, permissions: ['maintenance.view_workorder'] },
+          { label: 'Service Providers', href: '/admin/maintenance/providers', icon: Users, permissions: ['maintenance.view_serviceprovider'] },
         ],
       },
     ]
@@ -374,12 +370,11 @@ const navigationSections: NavSection[] = [
         href: '/settings/users',
         icon: Users,
         color: 'from-gray-500 to-gray-600',
-        permissions: ['authentication.view_user', 'authorization.view_role'],
+        permissions: ['authentication.view_user', 'authorization.view_role', 'authentication.view_department'],
         children: [
           { label: 'Users', href: '/settings/users', icon: Users, permissions: ['authentication.view_user'] },
           { label: 'Roles and Permissions', href: '/settings/roles', icon: Shield, permissions: ['authorization.view_role'] },
-          // No backing Django model for Department - keep the existing role gate.
-          { label: 'Departments', href: '/settings/departments', icon: Building2, roles: ADMIN_ROLES },
+          { label: 'Departments', href: '/settings/departments', icon: Building2, permissions: ['authentication.view_department'] },
         ],
       },
       {
@@ -392,7 +387,8 @@ const navigationSections: NavSection[] = [
           'inventory.view_warehouse',
           'core.view_state',
           'core.view_location',
-          'inventory.view_lubebayservice',
+          'products.view_service',
+          'carwash.view_carwashservice',
           'core.view_expensetype',
           'core.view_auditlog',
         ],
@@ -400,7 +396,7 @@ const navigationSections: NavSection[] = [
           { label: 'Warehouses', href: '/settings/warehouses', icon: Warehouse, permissions: ['inventory.view_warehouse'] },
           { label: 'States', href: '/settings/states', icon: Building2, permissions: ['core.view_state'] },
           { label: 'Locations', href: '/settings/locations', icon: MapPin, permissions: ['core.view_location'] },
-          { label: 'Lubebay Catalog', href: '/settings/lubebay-catalog', icon: Wrench, permissions: ['inventory.view_lubebayservice'] },
+          { label: 'Lubebay Catalog', href: '/settings/lubebay-catalog', icon: Wrench, permissions: ['products.view_service', 'carwash.view_carwashservice'] },
           { label: 'Expense Types', href: '/settings/expense-types', icon: Receipt, permissions: ['core.view_expensetype'] },
           { label: 'Audit Logs', href: '/settings/audit-logs', icon: ClipboardCheck, permissions: ['core.view_auditlog'] },
         ],
@@ -413,37 +409,23 @@ interface SidebarProps {
   collapsed: boolean
 }
 
-// Helper function to check if user has access to a nav item.
-// `permissions` (real "app_label.codename" strings) takes priority when set
-// - visible if the user holds ANY of them. Falls back to the legacy `roles`
-// gate for items with no single backing model. Items with neither are
-// visible to all authenticated users.
-const hasAccess = (item: NavItem, userRole: string | undefined, userPermissions: string[], canViewReports: boolean): boolean => {
-  if (item.reportsOnly && !canViewReports) {
-    return false
-  }
-  if (item.permissions && item.permissions.length > 0) {
-    return item.permissions.some(p => userPermissions.includes(p))
-  }
-  if (!item.roles || item.roles.length === 0) {
+// An item shows when the user holds ANY of its permissions. Only items with
+// no permissions at all (the Dashboard) show to everyone signed in.
+const hasAccess = (item: NavItem, userPermissions: Set<string>): boolean => {
+  if (!item.permissions || item.permissions.length === 0) {
     return true
   }
-  return item.roles.includes(userRole as UserRole)
+  return item.permissions.some(p => userPermissions.has(p))
 }
 
 // Filters a nav item list, recursing into children. A parent with a
 // children list is dropped unless it's independently accessible or at
 // least one child survives filtering - an expandable item with nothing
 // inside it isn't useful.
-const filterNavigation = (items: NavItem[], userRole: string | undefined, userPermissions: string[], canViewReports: boolean): NavItem[] => {
+const filterNavigation = (items: NavItem[], userPermissions: Set<string>): NavItem[] => {
   return items.reduce<NavItem[]>((acc, item) => {
-    if (item.reportsOnly && !canViewReports) {
-      return acc
-    }
-    const filteredChildren = item.children
-      ? filterNavigation(item.children, userRole, userPermissions, canViewReports)
-      : undefined
-    const ownAccess = hasAccess(item, userRole, userPermissions, canViewReports)
+    const filteredChildren = item.children ? filterNavigation(item.children, userPermissions) : undefined
+    const ownAccess = hasAccess(item, userPermissions)
     const visible = item.children ? (ownAccess || (filteredChildren?.length ?? 0) > 0) : ownAccess
 
     if (visible) {
@@ -454,11 +436,11 @@ const filterNavigation = (items: NavItem[], userRole: string | undefined, userPe
 }
 
 // Helper function to filter navigation sections, dropping any section left with no items
-const filterNavigationSections = (sections: typeof navigationSections, userRole: string | undefined, userPermissions: string[], canViewReports: boolean) => {
+const filterNavigationSections = (sections: typeof navigationSections, userPermissions: Set<string>) => {
   return sections
     .map(section => ({
       ...section,
-      items: filterNavigation(section.items, userRole, userPermissions, canViewReports),
+      items: filterNavigation(section.items, userPermissions),
     }))
     .filter(section => section.items.length > 0)
 }
@@ -470,38 +452,16 @@ export function Sidebar({ collapsed }: SidebarProps) {
   const activeItemRef = useRef<HTMLDivElement>(null)
   const navRef = useRef<HTMLElement>(null)
 
-  // Get user role - handle different ways role might be stored
-  const userRole = useMemo(() => {
-    if (!user) return undefined
-    // Check if roles is an array of strings (new multi-role system)
-    if (user.roles && Array.isArray(user.roles) && user.roles.length > 0) {
-      const firstRole = user.roles[0]
-      // Return first role if it's a string
-      if (typeof firstRole === 'string') return firstRole
-      // Return role name if it's an object with name property
-      if (firstRole && typeof firstRole === 'object' && 'name' in firstRole) {
-        return (firstRole as any).name
-      }
-    }
-    // Check if role is stored directly on user (backward compatibility)
-    if ((user as any).role) return (user as any).role
-    return 'user' // Default to regular user
-  }, [user])
+  // Permissions come from the user's roles; the app reloads them when it opens and when the
+  // tab regains focus, so changes in Settings -> Roles show up without signing out.
+  const userPermissions = useMemo(() => new Set<string>(user?.permission_codenames || []), [user])
 
-  const userPermissions = useMemo(() => user?.permission_codenames || [], [user])
-  // Only an explicit false hides report items: sessions stored before the
-  // field existed keep the menu, and the API still enforces access.
-  const canViewReports = user?.can_view_reports !== false
+  const filteredNavigation = useMemo(() => filterNavigation(navigation, userPermissions), [userPermissions])
 
-  // Filter navigation based on user role/permissions
-  const filteredNavigation = useMemo(() => {
-    return filterNavigation(navigation, userRole, userPermissions, canViewReports)
-  }, [userRole, userPermissions, canViewReports])
-
-  // Filter navigation sections based on user role/permissions
-  const filteredNavigationSections = useMemo(() => {
-    return filterNavigationSections(navigationSections, userRole, userPermissions, canViewReports)
-  }, [userRole, userPermissions, canViewReports])
+  const filteredNavigationSections = useMemo(
+    () => filterNavigationSections(navigationSections, userPermissions),
+    [userPermissions]
+  )
 
   const toggleExpanded = (href: string) => {
     setExpandedItems(prev =>

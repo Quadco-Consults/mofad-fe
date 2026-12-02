@@ -33,15 +33,16 @@ export default function PRFReversalModal({ prf, isOpen, onClose }: PRFReversalMo
 
   const needsManagerApproval = requiresManagerApproval(prf.status)
 
-  // Fetch users with manager/admin roles for authorization dropdown
+  // Users who can authorise reversing a fulfilled PRF: admins and management-level roles.
   const { data: managers } = useQuery({
     queryKey: ['users', 'managers'],
     queryFn: async () => {
-      const response = await apiClient.get('/users/')
-      // Filter for users with admin or manager roles
-      return response.filter((user: any) =>
-        user.roles?.some((role: any) =>
-          role.name === 'admin' || role.name === 'manager'
+      const response: any = await apiClient.getUsers({ is_active: true, page_size: 500 })
+      const users = Array.isArray(response) ? response : response.results || response.data || []
+      const authorisers = ['admin', 'super admin', 'management', 'manager', 'coo', 'cfo', 'md']
+      return users.filter((user: any) =>
+        (user.roles || []).some((role: any) =>
+          authorisers.includes(String(typeof role === 'string' ? role : role?.name).toLowerCase())
         )
       )
     },
