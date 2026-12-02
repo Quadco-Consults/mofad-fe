@@ -53,3 +53,5 @@ Thumbs.db
 .Spotlight-V100
 .Trashes
 ehthumbs.db
+# Yarn is this project's package manager (yarn.lock); npm's lockfile must not come back.
+package-lock.json
