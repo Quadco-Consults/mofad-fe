@@ -15,6 +15,8 @@ const ROWS = [
   { key: 'trade_receivables', label: 'Debtors', source: 'Customer balances owed' },
   { key: 'trade_payables', label: 'Creditors', source: 'Goods received from suppliers, less payments' },
   { key: 'prepayments', label: 'Advances to suppliers', source: 'Paid ahead of delivery' },
+  { key: 'ppe_cost', label: 'Property, plant & equipment', source: 'Asset register, at cost (assets held at go-live)' },
+  { key: 'ppe_depreciation', label: 'Accumulated depreciation', source: 'Asset register, to the day before go-live' },
 ]
 
 /**

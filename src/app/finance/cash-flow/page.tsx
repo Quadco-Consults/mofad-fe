@@ -1,22 +1,18 @@
 'use client'
 
 import { AppLayout } from '@/components/layout/AppLayout'
-import { CashFlowAnalysis } from '@/components/finance/CashFlowAnalysis'
+import { CashFlowStatement } from '@/components/finance/CashFlowStatement'
 
+/** Cash flow from the general ledger (IAS 7): where cash came from and went, by activity. */
 export default function CashFlowPage() {
   return (
     <AppLayout>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Cash Flow Analysis</h1>
-            <p className="text-muted-foreground">Monitor cash inflows, outflows, and liquidity position</p>
-          </div>
+      <div className="p-6 space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Cash Flow</h1>
+          <p className="text-sm text-gray-600">Every movement in the bank and in cash at the outlets, grouped by operating, investing and financing activities.</p>
         </div>
-
-        {/* Cash Flow Analysis Component */}
-        <CashFlowAnalysis />
+        <CashFlowStatement />
       </div>
     </AppLayout>
   )

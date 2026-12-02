@@ -6,11 +6,13 @@ import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { booksApi } from '@/lib/api/books'
+import { CashFlowStatement } from '@/components/finance/CashFlowStatement'
 import { formatCurrency, formatDate } from '@/lib/utils'
 
 const TABS = [
   { key: 'pl', label: 'Profit or Loss' },
   { key: 'fp', label: 'Financial Position' },
+  { key: 'cf', label: 'Cash Flows' },
   { key: 'tb', label: 'Trial Balance' },
   { key: 'ledger', label: 'General Ledger' },
   { key: 'vat', label: 'VAT' },
@@ -32,7 +34,7 @@ function StatementsContent() {
   const [dateTo, setDateTo] = useState(today())
   const [account, setAccount] = useState(params.get('account') || '')
 
-  const periodTabs = tab === 'pl' || tab === 'ledger' || tab === 'vat'
+  const periodTabs = tab === 'pl' || tab === 'ledger' || tab === 'vat' || tab === 'cf'
 
   return (
     <AppLayout>
@@ -62,6 +64,7 @@ function StatementsContent() {
 
         {tab === 'pl' && <ProfitOrLoss dateFrom={dateFrom} dateTo={dateTo} />}
         {tab === 'fp' && <FinancialPosition asOf={dateTo} />}
+        {tab === 'cf' && <CashFlowStatement dateFrom={dateFrom} dateTo={dateTo} />}
         {tab === 'tb' && <TrialBalance asOf={dateTo} onOpen={(id) => { setAccount(String(id)); setTab('ledger') }} />}
         {tab === 'ledger' && <Ledger account={account} setAccount={setAccount} dateFrom={dateFrom} dateTo={dateTo} />}
         {tab === 'vat' && <Vat dateFrom={dateFrom} dateTo={dateTo} />}

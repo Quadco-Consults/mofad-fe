@@ -95,5 +95,8 @@ export const booksApi = {
   openingBalances: async () => unwrap(await apiClient.get('/finance-settings/opening-balances/')),
   postOpeningBalances: async (banks: Record<string, string>) =>
     unwrap(await apiClient.post('/finance-settings/opening-balances/', { banks })),
+  cashFlow: async (params?: Record<string, any>) => unwrap(await apiClient.get('/ledger/cash-flow/', clean(params))),
+  runDepreciation: async (year: number, month: number) =>
+    unwrap(await apiClient.post('/finance-settings/run-depreciation/', { year, month })),
   reverseEntry: async (id: number, reason: string) => unwrap(await apiClient.post(`/journal-entries/${id}/reverse/`, { reason })),
 }

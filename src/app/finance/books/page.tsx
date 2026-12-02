@@ -11,6 +11,7 @@ import { useCan } from '@/hooks/usePermissions'
 import { booksApi, BankAccount, FinanceSettings } from '@/lib/api/books'
 import { formatCurrency } from '@/lib/utils'
 import { OpeningBalances } from './OpeningBalances'
+import { Depreciation } from './Depreciation'
 
 const inputClass = 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm'
 
@@ -99,17 +100,18 @@ export default function BooksSettingsPage() {
           <p className="text-sm text-gray-600">How the general ledger runs: when the books start, closed periods, VAT and bank accounts.</p>
         </div>
 
-        {!settings?.books_start_date && (
-          <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900">
-            The books have not started. Set the go-live date, add the bank accounts and enter opening balances as a journal
-            (against &quot;Opening balances&quot;). From then on every sale, payment, expense and payroll posts automatically.
+        {settings?.books_start_date && banks.length === 0 && (
+          <div className="p-4 rounded-lg bg-blue-50 border border-blue-200 text-sm text-blue-900">
+            The books are already running: every sale, payment, expense, payroll and asset has posted automatically since{' '}
+            {settings.books_start_date}. Money banked goes to a holding account until bank accounts are added. When the
+            finance office is ready, add the bank accounts, check the go-live date and post the opening balances below.
           </div>
         )}
 
         <section className="bg-white rounded-xl border p-5 space-y-4">
           <h2 className="font-semibold">Ledger</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Field label="Go-live date" hint="Events from this date post to the ledger">
+            <Field label="Go-live date" hint="Events from this date post automatically">
               <input type="date" className={inputClass} disabled={!canEdit} value={form.books_start_date || ''} onChange={(e) => set('books_start_date')(e.target.value)} />
             </Field>
             <Field label="Books closed up to" hint="No posting on or before this date">
@@ -166,6 +168,8 @@ export default function BooksSettingsPage() {
         )}
 
         <OpeningBalances />
+
+        <Depreciation />
 
         <section className="bg-white rounded-xl border overflow-hidden">
           <div className="flex items-center justify-between px-5 py-4 border-b">
