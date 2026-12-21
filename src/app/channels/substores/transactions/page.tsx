@@ -363,8 +363,8 @@ function CreateTransactionModal({ isOpen, onClose, onSubmit, isLoading }: Create
               value={formData.transaction_type}
               onChange={(e) => setFormData(prev => ({ ...prev, transaction_type: e.target.value }))}
             >
-              <option value="CREDIT">Credit (Deposit)</option>
-              <option value="DEBIT">Debit (Withdrawal)</option>
+              <option value="CREDIT">Sale</option>
+              <option value="DEBIT">Reversal</option>
             </select>
           </div>
 

@@ -251,6 +251,10 @@ export const useAuthStore = create<AuthState>()(
         const storedUser = localStorage.getItem('auth_user')
 
         if (!token || !storedUser) {
+          // No saved sign-in, so any auth cookie is stale (left by an earlier session, or by another
+          // app on the same host - cookies ignore the port). Drop it, or the route guard sends
+          // /auth/login straight back here and the page loops blank.
+          document.cookie = 'auth_token=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;'
           set({
             user: null,
             isAuthenticated: false,

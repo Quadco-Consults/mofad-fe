@@ -355,7 +355,8 @@ export default function SubstoreDashboard() {
     { id: 'overview' as const, label: 'Overview', icon: BarChart3 },
     { id: 'sales' as const, label: 'Sales', icon: ShoppingCart },
     { id: 'stock' as const, label: 'Stock', icon: Package },
-    { id: 'services' as const, label: 'Services', icon: Wrench },
+    // Services are sold through a lube bay linked to the substore; a shop without one (Gudu) sells none.
+    ...(bays.length > 0 ? [{ id: 'services' as const, label: 'Services', icon: Wrench }] : []),
   ]
 
   const lineEditor = (
@@ -659,7 +660,7 @@ export default function SubstoreDashboard() {
                         {recentRows.slice(0, 10).map((t) => (
                           <tr key={t.id}>
                             <td className="py-2 px-4 font-mono">{t.transaction_number}</td>
-                            <td className="py-2 px-4">{t.type === 'DEBIT' ? 'Debit' : 'Credit (sale)'}</td>
+                            <td className="py-2 px-4">{t.type === 'DEBIT' ? 'Reversal' : 'Sale'}</td>
                             <td className="py-2 px-4 text-right font-medium">{formatCurrency(num(t.amount))}</td>
                             <td className="py-2 px-4 text-center">
                               <StatusBadge status={t.approval_status} palette={SST_STATUS} />
@@ -712,7 +713,7 @@ export default function SubstoreDashboard() {
                       {sales.map((t) => (
                         <tr key={t.id} className="hover:bg-gray-50">
                           <td className="py-3 px-4 font-mono text-sm">{t.transaction_number}</td>
-                          <td className="py-3 px-4 text-sm">{t.transaction_type === 'DEBIT' ? 'Debit' : 'Credit (sale)'}</td>
+                          <td className="py-3 px-4 text-sm">{t.transaction_type === 'DEBIT' ? 'Reversal' : 'Sale'}</td>
                           <td className="py-3 px-4 text-right font-medium">{formatCurrency(num(t.amount))}</td>
                           <td className="py-3 px-4 text-center">
                             <StatusBadge status={t.approval_status} palette={SST_STATUS} />

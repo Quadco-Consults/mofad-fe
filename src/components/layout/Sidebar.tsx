@@ -163,6 +163,8 @@ const navigationSections: NavSection[] = [
           { label: 'Expenses', href: '/channels/carwash/expenses', icon: Receipt, permissions: ['carwash.view_carwashexpense'] },
         ],
       },
+      // Shops MOFAD stocks, which sell and bank their takings (Gudu).
+      { label: 'Substores', href: '/channels/substores', icon: Store, permissions: ['substores.view_substore'] },
     ],
   },
   {
@@ -308,8 +310,6 @@ const navigationSections: NavSection[] = [
           { label: 'Lube bays', href: '/archive/lubebays', icon: Car, permissions: ['lubebays.view_lubebayservicetransaction', 'lubebays.view_lubebaytransaction', 'lubebays.view_lubebayexpense'] },
           { label: 'Customers', href: '/archive/customers', icon: Users, permissions: ['customers.view_customertransaction'] },
           { label: 'Accounts', href: '/archive/accounts', icon: BookOpen, permissions: ['accounts.view_expense', 'accounts.view_journalentry'] },
-          // Substores are no longer used day to day; their history stays readable here.
-          { label: 'Substores (old)', href: '/channels/substores', icon: Store, permissions: ['substores.view_substore'] },
           { label: 'Substore records', href: '/archive/substores', icon: Archive, permissions: ['substores.view_substoretransaction', 'substores.view_substorestocktransaction'] },
         ],
       },
