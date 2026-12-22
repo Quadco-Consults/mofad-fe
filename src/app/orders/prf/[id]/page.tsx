@@ -495,72 +495,25 @@ export default function PRFViewPage() {
     }, 500)
   }
 
+  // One invoice wherever it is opened (owner, 2026-12-22): the tax invoice once approved, a
+  // pro-forma before, none for supplies to our own branches - in one click.
+  const invoiceLabel = prf?.invoice_document === 'proforma' ? 'pro-forma invoice' : 'invoice'
   const handlePreviewInvoice = async () => {
     if (!prfId) return
-
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://mofad-app-363f0ff77886.herokuapp.com/api/v1'
-      const url = `${apiBaseUrl}/prfs/${prfId}/invoice/`
-      const token = localStorage.getItem('auth_token')
-
-      // Open in new tab with authorization
-      const newWindow = window.open('', '_blank')
-      if (newWindow) {
-        newWindow.document.write('<html><head><title>Invoice Preview</title></head><body style="margin:0;"><iframe src="' + url + '" style="border:none;width:100%;height:100vh;"></iframe></body></html>')
-
-        // Fetch and display PDF
-        const response = await fetch(url, {
-          method: 'GET',
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
-
-        if (response.ok) {
-          const blob = await response.blob()
-          const blobUrl = window.URL.createObjectURL(blob)
-          newWindow.location.href = blobUrl
-        }
-      }
+      await apiClient.previewPdf(`/prfs/${prfId}/invoice/`, `${invoiceLabel} ${prf?.prf_number || ''}`)
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Error', message: 'Failed to preview invoice' })
+      addToast({ type: 'error', title: `Could not open the ${invoiceLabel}`, message: error?.message || 'Please try again.' })
     }
   }
 
   const handleDownloadInvoice = async () => {
     if (!prfId) return
-
     try {
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://mofad-app-363f0ff77886.herokuapp.com/api/v1'
-      const response = await fetch(`${apiBaseUrl}/prfs/${prfId}/invoice/`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`,
-        },
-      })
-
-      if (!response.ok) {
-        throw new Error('Failed to download invoice')
-      }
-
-      // Get the filename from the Content-Disposition header or use a default
-      const contentDisposition = response.headers.get('Content-Disposition')
-      const filename = contentDisposition
-        ? contentDisposition.split('filename=')[1].replace(/"/g, '')
-        : `Invoice_${prf?.invoice_number || prf?.prf_number}.pdf`
-
-      // Create a blob from the response and trigger download
-      const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = filename
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-
-      addToast({ type: 'success', title: 'Success', message: 'Invoice downloaded successfully' })
+      const name = prf?.invoice_document === 'proforma' ? `Proforma_${prf?.prf_number}` : `Invoice_${prf?.invoice_number || prf?.prf_number}`
+      await apiClient.downloadPdf(`/prfs/${prfId}/invoice/`, String(name).replace(/\//g, '-'))
     } catch (error: any) {
-      addToast({ type: 'error', title: 'Error', message: error.message || 'Failed to download invoice' })
+      addToast({ type: 'error', title: `Could not download the ${invoiceLabel}`, message: error?.message || 'Please try again.' })
     }
   }
 
@@ -693,6 +646,13 @@ export default function PRFViewPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {/* The invoice in one click (owner, 2026-12-22) */}
+            {prf.invoice_document && prf.invoice_document !== 'none' && (
+              <Button onClick={handlePreviewInvoice} className="flex items-center gap-2">
+                <Eye className="w-4 h-4" />
+                {prf.invoice_document === 'proforma' ? 'Pro-forma invoice' : 'Invoice'}
+              </Button>
+            )}
             {/* Documents Dropdown Menu */}
             <div className="relative">
               <Button
@@ -737,10 +697,9 @@ export default function PRFViewPage() {
                       <span>Download PDF</span>
                     </button>
 
-                    {(prf.status === 'approved' || prf.status === 'ready_for_issue' || prf.goods_issued) && (
+                    {prf.invoice_document && prf.invoice_document !== 'none' && (
                       <>
                         <div className="border-t border-gray-200 my-1" />
-
                         <button
                           onClick={() => {
                             handlePreviewInvoice()
@@ -749,9 +708,8 @@ export default function PRFViewPage() {
                           className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-3 text-gray-700"
                         >
                           <Eye className="w-4 h-4" />
-                          <span>Preview Invoice</span>
+                          <span>{prf.invoice_document === 'proforma' ? 'Preview pro-forma invoice' : 'Preview invoice'}</span>
                         </button>
-
                         <button
                           onClick={() => {
                             handleDownloadInvoice()
@@ -760,9 +718,13 @@ export default function PRFViewPage() {
                           className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-3 text-gray-700"
                         >
                           <Download className="w-4 h-4" />
-                          <span>Download Invoice</span>
+                          <span>{prf.invoice_document === 'proforma' ? 'Download pro-forma invoice' : 'Download invoice'}</span>
                         </button>
+                      </>
+                    )}
 
+                    {(prf.status === 'approved' || prf.status === 'ready_for_issue' || prf.goods_issued) && (
+                      <>
                         <div className="border-t border-gray-200 my-1" />
 
                         <button

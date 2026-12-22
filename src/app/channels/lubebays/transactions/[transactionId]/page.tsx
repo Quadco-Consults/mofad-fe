@@ -3,7 +3,7 @@
 import { useParams, useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import apiClient from '@/lib/apiClient'
-import { ArrowLeft, Calendar, CreditCard, Download, Loader2, Package, User } from 'lucide-react'
+import { ArrowLeft, Calendar, CreditCard, Download, Eye, Loader2, Package, User } from 'lucide-react'
 import { useState } from 'react'
 import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
@@ -337,23 +337,30 @@ export default function LubebayTransactionDetailPage() {
   )
 }
 
-/** The customer's receipt, with the NRS IRN and QR code once the sale is reported (B2C). */
+/** The customer's receipt, with the NRS IRN and QR code once the sale is reported (B2C): preview in one click. */
 function ReceiptButton({ sale }: { sale: { id: number; transaction_number: string } }) {
   const { addToast } = useToast()
-  const [busy, setBusy] = useState(false)
-  const download = async () => {
-    setBusy(true)
+  const [busy, setBusy] = useState<'view' | 'pdf' | null>(null)
+  const path = `/einvoicing/sale-receipt/${sale.id}/`
+  const run = async (kind: 'view' | 'pdf') => {
+    setBusy(kind)
     try {
-      await apiClient.downloadPdf(`/einvoicing/sale-receipt/${sale.id}/`, `Receipt_${sale.transaction_number}`)
+      if (kind === 'view') await apiClient.previewPdf(path, `Receipt ${sale.transaction_number}`)
+      else await apiClient.downloadPdf(path, `Receipt_${sale.transaction_number}`)
     } catch (err: any) {
-      addToast({ type: 'error', title: 'Could not download the receipt', message: err?.message || 'Please try again.' })
+      addToast({ type: 'error', title: 'Could not open the receipt', message: err?.message || 'Please try again.' })
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
   return (
-    <Button variant="outline" onClick={download} disabled={busy}>
-      {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />} Receipt
-    </Button>
+    <div className="flex gap-2">
+      <Button onClick={() => run('view')} disabled={busy !== null}>
+        {busy === 'view' ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Eye className="w-4 h-4 mr-2" />} Preview receipt
+      </Button>
+      <Button variant="outline" title="Download PDF" onClick={() => run('pdf')} disabled={busy !== null}>
+        {busy === 'pdf' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+      </Button>
+    </div>
   )
 }

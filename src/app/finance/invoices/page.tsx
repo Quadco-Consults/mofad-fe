@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Download, FileText, Loader2, Search, Send, X } from 'lucide-react'
+import { AlertTriangle, Download, Eye, FileText, Loader2, Search, Send, X } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
@@ -42,6 +42,9 @@ export default function InvoicesPage() {
   const [status, setStatus] = useState('open')
   const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState<number | null>(null)
+  const { addToast } = useToast()
+  const preview = (inv: Invoice) => booksApi.previewInvoice(inv).catch((err: any) =>
+    addToast({ type: 'error', title: 'Could not open the invoice', message: err?.message || 'Please try again.' }))
 
   const { data: summary } = useQuery({ queryKey: ['invoices', 'summary'], queryFn: booksApi.invoiceSummary })
   const { data, isLoading, error } = useQuery({
@@ -116,6 +119,7 @@ export default function InvoicesPage() {
                     <th className="px-4 py-3 text-right font-semibold">Balance</th>
                     <th className="px-4 py-3 text-center font-semibold">Status</th>
                     <th className="px-4 py-3 text-center font-semibold">NRS</th>
+                    <th className="px-4 py-3" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -137,6 +141,13 @@ export default function InvoicesPage() {
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${NRS_STYLE[inv.nrs_status]}`}>{inv.nrs_status_display}</span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button type="button" title="Preview invoice" aria-label={`Preview ${inv.invoice_number}`}
+                          onClick={(e) => { e.stopPropagation(); preview(inv) }}
+                          className="p-1.5 rounded-md text-gray-500 hover:text-primary-700 hover:bg-primary-50">
+                          <Eye className="w-4 h-4" />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -163,7 +174,7 @@ function InvoiceDetail({ id, onClose }: { id: number; onClose: () => void }) {
     try {
       await run()
     } catch (err: any) {
-      addToast({ type: 'error', title: 'Could not download', message: err?.message || 'Please try again.' })
+      addToast({ type: 'error', title: 'Could not open', message: err?.message || 'Please try again.' })
     } finally {
       setDownloading(null)
     }
@@ -194,9 +205,14 @@ function InvoiceDetail({ id, onClose }: { id: number; onClose: () => void }) {
           </div>
           <div className="flex items-center gap-2">
             {inv && (
-              <Button size="sm" variant="outline" disabled={downloading !== null} onClick={() => download('invoice', () => booksApi.invoicePdf(inv))}>
-                {downloading === 'invoice' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4 mr-1" />} PDF
-              </Button>
+              <>
+                <Button size="sm" disabled={downloading !== null} onClick={() => download('preview', () => booksApi.previewInvoice(inv))}>
+                  {downloading === 'preview' ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Eye className="w-4 h-4 mr-1" />} Preview
+                </Button>
+                <Button size="sm" variant="outline" title="Download PDF" disabled={downloading !== null} onClick={() => download('invoice', () => booksApi.invoicePdf(inv))}>
+                  {downloading === 'invoice' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                </Button>
+              </>
             )}
             {canCredit && (
               <Button size="sm" variant="outline" onClick={() => setCrediting(true)}>Credit note</Button>
@@ -274,7 +290,11 @@ function InvoiceDetail({ id, onClose }: { id: number; onClose: () => void }) {
                           </Button>
                         )}
                         <span className="font-medium">{formatCurrency(n(c.total))}</span>
-                        <Button size="sm" variant="outline" disabled={downloading !== null}
+                        <Button size="sm" variant="outline" title="Preview credit note" disabled={downloading !== null}
+                          onClick={() => download(`cnp-${c.id}`, () => booksApi.previewCreditNote(c))}>
+                          {downloading === `cnp-${c.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+                        </Button>
+                        <Button size="sm" variant="outline" title="Download PDF" disabled={downloading !== null}
                           onClick={() => download(`cn-${c.id}`, () => booksApi.creditNotePdf(c))}>
                           {downloading === `cn-${c.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                         </Button>

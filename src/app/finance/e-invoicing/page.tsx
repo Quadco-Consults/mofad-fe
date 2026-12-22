@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, CheckCircle2, Circle, Download, FileKey, Loader2, Play, PlugZap, Save, Search, Send,
+  AlertTriangle, CheckCircle2, Circle, Download, Eye, FileKey, Loader2, Play, PlugZap, Save, Search, Send,
 } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Button } from '@/components/ui/Button'
@@ -186,12 +186,17 @@ function Documents({ onRetryRejected, retrying }: { onRetryRejected: () => void;
     }
   }
 
-  const download = async (row: EInvoiceRow) => {
-    setBusy(`pdf-${row.key}`)
+  const download = async (row: EInvoiceRow, preview = false) => {
+    setBusy(`${preview ? 'view' : 'pdf'}-${row.key}`)
     try {
-      if (row.kind === 'outlet_sale') await booksApi.outletReceiptPdf(row.id, row.number)
-      else if (row.kind === 'invoice') await booksApi.invoicePdf({ id: row.id, invoice_number: row.number } as any)
-      else await booksApi.creditNotePdf({ id: row.id, credit_note_number: row.number })
+      if (row.kind === 'outlet_sale') await (preview ? booksApi.previewOutletReceipt : booksApi.outletReceiptPdf)(row.id, row.number)
+      else if (row.kind === 'invoice') {
+        const inv = { id: row.id, invoice_number: row.number }
+        await (preview ? booksApi.previewInvoice(inv) : booksApi.invoicePdf(inv))
+      } else {
+        const note = { id: row.id, credit_note_number: row.number }
+        await (preview ? booksApi.previewCreditNote(note) : booksApi.creditNotePdf(note))
+      }
     } catch (err: any) {
       addToast({ type: 'error', title: 'Could not download', message: err?.message || 'Please try again.' })
     } finally {
@@ -267,7 +272,10 @@ function Documents({ onRetryRejected, retrying }: { onRetryRejected: () => void;
                     {r.nrs_error && <p className="text-xs text-red-600 mt-1">{r.nrs_error}</p>}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-right">
-                    <Button size="sm" variant="outline" title="PDF" disabled={busy !== null} onClick={() => download(r)}>
+                    <Button size="sm" variant="outline" title="Preview" disabled={busy !== null} onClick={() => download(r, true)}>
+                      {busy === `view-${r.key}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+                    </Button>
+                    <Button size="sm" variant="outline" className="ml-2" title="Download PDF" disabled={busy !== null} onClick={() => download(r)}>
                       {busy === `pdf-${r.key}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                     </Button>
                     {r.nrs_status !== 'accepted' && can('accounts.void_invoice') && (

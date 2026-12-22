@@ -3649,6 +3649,37 @@ class ApiClient {
     setTimeout(() => URL.revokeObjectURL(url), 10000)
   }
 
+  /**
+   * Open a PDF in a new tab in one click (owner, 2026-12-22: preview invoices without extra pages).
+   * The tab opens at once so the browser doesn't block it, then shows the PDF when it arrives.
+   */
+  async previewPdf(path: string, title = 'Document'): Promise<void> {
+    const tab = window.open('', '_blank')
+    if (tab) {
+      tab.document.title = title
+      tab.document.body.style.cssText = 'margin:0;font-family:system-ui,sans-serif;color:#6b7280'
+      tab.document.body.innerHTML = '<p style="padding:24px">Opening ' + title.replace(/[<>&]/g, '') + '...</p>'
+    }
+    const headers: Record<string, string> = {}
+    if (this.authToken) headers['Authorization'] = `Bearer ${this.authToken}`
+    let message = ''
+    try {
+      const response = await fetch(`${this.baseURL}${path}`, { method: 'GET', headers })
+      if (!response.ok) {
+        const body = await response.json().catch(() => null)
+        message = body?.error || body?.message || (response.status === 404 ? 'Not found.' : 'Could not open the document.')
+        throw new Error(message)
+      }
+      const url = URL.createObjectURL(await response.blob())
+      if (tab) tab.location.href = url
+      else window.open(url, '_blank')
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (err: any) {
+      if (tab) tab.close()
+      throw new Error(message || err?.message || 'Could not open the document.')
+    }
+  }
+
   /** Download a payslip PDF (the owner's own, or any for HR). */
   async openPayslipPdf(id: number | string, filename = 'payslip'): Promise<void> {
     const headers: Record<string, string> = {}

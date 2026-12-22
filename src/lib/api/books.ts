@@ -242,7 +242,11 @@ export const booksApi = {
   creditNotePdf: (note: { id: number; credit_note_number: string }) =>
     apiClient.downloadPdf(`/credit-notes/${note.id}/pdf/`, note.credit_note_number),
   voidInvoice: async (id: number, reason: string) => unwrap(await apiClient.post(`/invoices/${id}/void/`, { reason })),
-  invoicePdf: (invoice: Invoice) => apiClient.downloadPdf(`/invoices/${invoice.id}/pdf/`, invoice.invoice_number),
+  invoicePdf: (invoice: Pick<Invoice, 'id' | 'invoice_number'>) => apiClient.downloadPdf(`/invoices/${invoice.id}/pdf/`, invoice.invoice_number),
+  previewInvoice: (invoice: Pick<Invoice, 'id' | 'invoice_number'>) => apiClient.previewPdf(`/invoices/${invoice.id}/pdf/`, invoice.invoice_number),
+  previewCreditNote: (note: { id: number; credit_note_number: string }) =>
+    apiClient.previewPdf(`/credit-notes/${note.id}/pdf/`, note.credit_note_number),
+  previewOutletReceipt: (id: number, number: string) => apiClient.previewPdf(`/einvoicing/outlet-sales/${id}/pdf/`, `Receipt ${number}`),
   statement: async (params: Record<string, any>) => unwrap(await apiClient.get('/invoices/statement/', clean(params))),
 
   profitOrLoss: async (params?: Record<string, any>) => unwrap(await apiClient.get('/ledger/profit-or-loss/', clean(params))),
