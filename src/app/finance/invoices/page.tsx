@@ -321,7 +321,7 @@ function NrsPanel({ doc, onSend, sending }: { doc: Invoice; onSend?: () => void;
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-xs text-gray-500">NRS e-invoice · IRN</p>
-          <p className="font-mono font-medium break-all">{doc.irn || 'Not yet assigned (set the NRS service ID in Finance settings)'}</p>
+          <p className="font-mono font-medium break-all">{doc.irn || 'Not yet assigned (set the NRS service ID under Finance → E-invoicing)'}</p>
         </div>
         <span className="flex items-center gap-2">
           <span className={`px-2 py-1 rounded-full text-xs font-medium ${NRS_STYLE[doc.nrs_status]}`}>{doc.nrs_status_display}</span>

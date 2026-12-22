@@ -178,6 +178,7 @@ const navigationSections: NavSection[] = [
       { label: 'Receivables', href: '/finance/receivables', icon: Receipt, permissions: ['core.view_finance'] },
       { label: 'Payables', href: '/finance/payables', icon: CreditCard, permissions: ['core.view_finance'] },
       { label: 'Books & bank accounts', href: '/finance/books', icon: Landmark, permissions: ['accounts.view_financesettings', 'accounts.view_bankaccount'] },
+      { label: 'E-invoicing (NRS)', href: '/finance/e-invoicing', icon: FileText, permissions: ['accounts.view_invoice'] },
       { label: 'General ledger', href: '/finance/general-ledger', icon: BookOpen, permissions: ['core.view_finance'] },
       { label: 'Financial statements', href: '/finance/statements', icon: FileText, permissions: ['accounts.view_account'] },
       { label: 'Cash flow', href: '/finance/cash-flow', icon: TrendingUp, permissions: ['core.view_finance'] },

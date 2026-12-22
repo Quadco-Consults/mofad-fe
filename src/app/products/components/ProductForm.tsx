@@ -150,7 +150,7 @@ export function ProductForm({
                 value={formData.hs_code}
                 onChange={(e: any) => onChange('hs_code', e.target.value)}
                 error={formErrors.hs_code}
-                helpText="Harmonised System code for the NRS e-invoice (customs tariff code for the product)."
+                helpText="For the NRS e-invoice. Leave blank to use the code set for this product's category (Finance → E-invoicing → Items & VAT)."
               />
             </div>
 

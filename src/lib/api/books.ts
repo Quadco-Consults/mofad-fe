@@ -31,6 +31,11 @@ export interface FinanceSettings {
   einvoicing_enabled: boolean
   nrs_business_id: string
   nrs_service_id: string
+  nrs_mode: 'sandbox' | 'live'
+  nrs_keys_uploaded_at: string | null
+  nrs_connection_checked_at: string | null
+  nrs_connection_ok: boolean
+  nrs_connection_message: string
   einvoicing_start_date: string | null
   nrs_invoice_type_code: string
   nrs_credit_note_type_code: string
@@ -50,6 +55,56 @@ export interface NrsConnection {
   authenticated: boolean | null
   message: string
   invoice_types?: { code: string; value: string }[]
+}
+
+export type EInvoicingMode = 'off' | 'sandbox' | 'live'
+
+export interface EInvoicingOverview {
+  mode: EInvoicingMode
+  start_date: string | null
+  checklist: { key: string; label: string; ok: boolean; detail?: string; live_only?: boolean; warning?: boolean }[]
+  counts: { missing_details: number; pending: number; accepted: number; rejected: number }
+  company: string[]
+  connection: string[]
+  missing_codes: { products: Record<string, number>; services: Record<string, number> }
+  business_customers_without_tin: ReadinessList
+  business_customers_without_email: ReadinessList
+  invoiced_customers_without_address: ReadinessList
+  keys_uploaded_at: string | null
+  connection_checked_at: string | null
+}
+
+export interface EInvoiceRow {
+  key: string
+  id: number
+  kind: 'invoice' | 'credit_note' | 'outlet_sale'
+  number: string
+  date: string
+  buyer: string
+  buyer_tin: string
+  where: string
+  invoice_kind: 'B2B' | 'B2C'
+  vat: string
+  total: string
+  irn: string
+  nrs_status: NrsStatus
+  nrs_status_display: string
+  nrs_error: string
+  nrs_cleared_in: string
+  nrs_attempts: number
+  link: { invoice?: number; credit_note?: number; outlet_sale?: number }
+}
+
+export interface TaxClass {
+  id: number
+  kind: 'product' | 'service'
+  category: string
+  label: string
+  code: string
+  description: string
+  unit: string
+  suggested_code: string
+  in_use: number
 }
 
 export interface NrsSendResult { accepted: number; rejected: number; waiting: number; payments_reported: number }
@@ -109,6 +164,7 @@ export interface BankAccount {
   account_name: string
   currency: string
   is_active: boolean
+  show_on_invoices: boolean
   notes: string
   ledger_account: number
   ledger_code: string
@@ -157,6 +213,24 @@ export const booksApi = {
   },
   invoice: async (id: number | string): Promise<Invoice> => unwrap(await apiClient.get(`/invoices/${id}/`)),
   invoiceSummary: async () => unwrap(await apiClient.get('/invoices/summary/')),
+  einvoicingOverview: async (): Promise<EInvoicingOverview> => unwrap(await apiClient.get('/einvoicing/overview/')),
+  einvoices: async (params?: Record<string, any>): Promise<EInvoiceRow[]> => {
+    const d = unwrap(await apiClient.get('/einvoicing/documents/', clean(params)))
+    return d?.results ?? []
+  },
+  einvoicingRun: async (includeRejected = false): Promise<NrsSendResult> =>
+    unwrap(await apiClient.post('/einvoicing/run/', { include_rejected: includeRejected })),
+  setEinvoicingMode: async (mode: EInvoicingMode): Promise<{ mode: EInvoicingMode; queued: number; requeued: number }> =>
+    unwrap(await apiClient.post('/einvoicing/mode/', { mode })),
+  uploadCryptoKeys: async (content: string): Promise<{ uploaded_at: string }> =>
+    unwrap(await apiClient.post('/einvoicing/crypto-keys/', { content })),
+  testNrsConnection: async (): Promise<NrsConnection & { ok: boolean }> => unwrap(await apiClient.post('/einvoicing/connection/', {})),
+  taxClasses: async (): Promise<{ results: TaxClass[]; missing: EInvoicingOverview['missing_codes']; vat_rate: string }> =>
+    unwrap(await apiClient.get('/einvoicing/tax-classes/')),
+  updateTaxClass: async (id: number, data: Partial<TaxClass>): Promise<TaxClass> =>
+    unwrap(await apiClient.patch(`/einvoicing/tax-classes/${id}/`, data)),
+  sendOutletSale: async (id: number): Promise<EInvoiceRow> => unwrap(await apiClient.post(`/einvoicing/outlet-sales/${id}/send/`, {})),
+  outletReceiptPdf: (id: number, number: string) => apiClient.downloadPdf(`/einvoicing/outlet-sales/${id}/pdf/`, `Receipt_${number}`),
   nrsConnection: async (): Promise<NrsConnection> => unwrap(await apiClient.get('/finance-settings/nrs-connection/')),
   nrsSend: async (includeRejected = false): Promise<NrsSendResult> =>
     unwrap(await apiClient.post('/finance-settings/nrs-send/', { include_rejected: includeRejected })),

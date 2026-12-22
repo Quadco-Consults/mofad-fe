@@ -3,7 +3,9 @@
 import { useParams, useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import apiClient from '@/lib/apiClient'
-import { ArrowLeft, Calendar, CreditCard, Package, User } from 'lucide-react'
+import { ArrowLeft, Calendar, CreditCard, Download, Loader2, Package, User } from 'lucide-react'
+import { useState } from 'react'
+import { useToast } from '@/components/ui/Toast'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -126,10 +128,15 @@ export default function LubebayTransactionDetailPage() {
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back to Lubebay
           </Button>
-          <h1 className="text-3xl font-bold">Transaction Details</h1>
-          <p className="text-muted-foreground mt-1">
-            View complete details of this transaction
-          </p>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-3xl font-bold">Transaction Details</h1>
+              <p className="text-muted-foreground mt-1">
+                View complete details of this transaction
+              </p>
+            </div>
+            {['confirmed', 'CONFIRMED'].includes(transaction.approval_status) && <ReceiptButton sale={transaction} />}
+          </div>
         </div>
 
       {/* Transaction Header Info */}
@@ -327,5 +334,26 @@ export default function LubebayTransactionDetailPage() {
       </Card>
       </div>
     </AppLayout>
+  )
+}
+
+/** The customer's receipt, with the NRS IRN and QR code once the sale is reported (B2C). */
+function ReceiptButton({ sale }: { sale: { id: number; transaction_number: string } }) {
+  const { addToast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const download = async () => {
+    setBusy(true)
+    try {
+      await apiClient.downloadPdf(`/einvoicing/sale-receipt/${sale.id}/`, `Receipt_${sale.transaction_number}`)
+    } catch (err: any) {
+      addToast({ type: 'error', title: 'Could not download the receipt', message: err?.message || 'Please try again.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button variant="outline" onClick={download} disabled={busy}>
+      {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />} Receipt
+    </Button>
   )
 }

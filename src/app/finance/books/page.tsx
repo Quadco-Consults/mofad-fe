@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Landmark, Loader2, Plus, RefreshCw, Save } from 'lucide-react'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -12,21 +13,9 @@ import { booksApi, BankAccount, FinanceSettings } from '@/lib/api/books'
 import { formatCurrency } from '@/lib/utils'
 import { OpeningBalances } from './OpeningBalances'
 import { Depreciation } from './Depreciation'
-import { EInvoicingReadinessPanel, NrsConnectionPanel } from './EInvoicingReadiness'
 
 const inputClass = 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm'
 
-/** NRS state codes (resources/states). */
-const NG_STATES: [string, string][] = [
-  ['NG-AB', 'Abia'], ['NG-AD', 'Adamawa'], ['NG-AK', 'Akwa Ibom'], ['NG-AN', 'Anambra'], ['NG-BA', 'Bauchi'],
-  ['NG-BY', 'Bayelsa'], ['NG-BE', 'Benue'], ['NG-BO', 'Borno'], ['NG-CR', 'Cross River'], ['NG-DE', 'Delta'],
-  ['NG-EB', 'Ebonyi'], ['NG-ED', 'Edo'], ['NG-EK', 'Ekiti'], ['NG-EN', 'Enugu'], ['NG-FC', 'FCT Abuja'],
-  ['NG-GO', 'Gombe'], ['NG-IM', 'Imo'], ['NG-JI', 'Jigawa'], ['NG-KD', 'Kaduna'], ['NG-KN', 'Kano'],
-  ['NG-KT', 'Katsina'], ['NG-KE', 'Kebbi'], ['NG-KO', 'Kogi'], ['NG-KW', 'Kwara'], ['NG-LA', 'Lagos'],
-  ['NG-NA', 'Nasarawa'], ['NG-NI', 'Niger'], ['NG-OG', 'Ogun'], ['NG-ON', 'Ondo'], ['NG-OS', 'Osun'],
-  ['NG-OY', 'Oyo'], ['NG-PL', 'Plateau'], ['NG-RI', 'Rivers'], ['NG-SO', 'Sokoto'], ['NG-TA', 'Taraba'],
-  ['NG-YO', 'Yobe'], ['NG-ZA', 'Zamfara'],
-]
 
 /**
  * Books settings (owner, 2026-12-02): the go-live date (nothing posts to the ledger before it),
@@ -65,22 +54,10 @@ export default function BooksSettingsPage() {
       company_vat_number: form.company_vat_number,
       company_email: form.company_email,
       company_phone: form.company_phone,
-      einvoicing_enabled: !!form.einvoicing_enabled,
-      nrs_business_id: form.nrs_business_id,
-      nrs_service_id: form.nrs_service_id,
-      einvoicing_start_date: form.einvoicing_start_date || null,
-      nrs_invoice_type_code: form.nrs_invoice_type_code,
-      nrs_credit_note_type_code: form.nrs_credit_note_type_code,
-      company_city: form.company_city,
-      company_state_code: form.company_state_code,
-      company_lga_code: form.company_lga_code,
-      company_postal_zone: form.company_postal_zone,
-      business_description: form.business_description,
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['finance-settings'] })
       queryClient.invalidateQueries({ queryKey: ['opening-balances'] })
-      queryClient.invalidateQueries({ queryKey: ['einvoicing-readiness'] })
       addToast({ type: 'success', title: 'Saved', message: 'Finance settings updated.' })
     },
     onError: (err: any) => addToast({ type: 'error', title: 'Could not save', message: err?.message || 'Please try again.' }),
@@ -177,47 +154,12 @@ export default function BooksSettingsPage() {
           </div>
         </section>
 
-        <section className="bg-white rounded-xl border p-5 space-y-4">
+        <section className="bg-white rounded-xl border p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold">NRS e-invoicing</h2>
-            <p className="text-sm text-gray-600">
-              Direct-sale invoices and credit notes are reported to the NRS, which validates each one and returns the QR code printed on it.
-              The IRN is made from the invoice number, the NRS service ID and the date.
-            </p>
+            <p className="text-sm text-gray-600">Mode, crypto keys, connection, item codes and every e-invoice are on their own page.</p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Field label="NRS business ID"><input className={inputClass} disabled={!canEdit} value={form.nrs_business_id || ''} onChange={(e) => set('nrs_business_id')(e.target.value)} /></Field>
-            <Field label="NRS service ID" hint="8 letters and digits. Fixed once invoices carry IRNs.">
-              <input className={`${inputClass} uppercase`} maxLength={8} disabled={!canEdit} value={form.nrs_service_id || ''} onChange={(e) => set('nrs_service_id')(e.target.value)} />
-            </Field>
-            <div className="pt-6 text-sm">
-              <label className="flex items-start gap-2">
-                <input type="checkbox" className="mt-1" disabled={!canEdit} checked={!!form.einvoicing_enabled} onChange={(e) => set('einvoicing_enabled')(e.target.checked)} />
-                <span>E-invoicing is in force<span className="block text-xs text-gray-500">Invoices can then only be corrected by credit note, never voided.</span></span>
-              </label>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Field label="City"><input className={inputClass} disabled={!canEdit} value={form.company_city || ''} onChange={(e) => set('company_city')(e.target.value)} /></Field>
-            <Field label="State">
-              <select className={inputClass} disabled={!canEdit} value={form.company_state_code || ''} onChange={(e) => set('company_state_code')(e.target.value)}>
-                <option value="">Choose...</option>
-                {NG_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-              </select>
-            </Field>
-            <Field label="LGA code" hint="Optional, e.g. NG-FC-AMA"><input className={inputClass} disabled={!canEdit} value={form.company_lga_code || ''} onChange={(e) => set('company_lga_code')(e.target.value)} /></Field>
-            <Field label="Postal code"><input className={inputClass} disabled={!canEdit} value={form.company_postal_zone || ''} onChange={(e) => set('company_postal_zone')(e.target.value)} /></Field>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Field label="Business description"><input className={inputClass} disabled={!canEdit} value={form.business_description || ''} onChange={(e) => set('business_description')(e.target.value)} /></Field>
-            <Field label="Report invoices from" hint="Invoices dated from this day go to the NRS. Defaults to the day it is switched on.">
-              <input type="date" className={inputClass} disabled={!canEdit} value={form.einvoicing_start_date || ''} onChange={(e) => set('einvoicing_start_date')(e.target.value)} />
-            </Field>
-            <Field label="Invoice type code" hint="NRS: 381 Commercial Invoice"><input className={inputClass} maxLength={3} disabled={!canEdit} value={form.nrs_invoice_type_code || ''} onChange={(e) => set('nrs_invoice_type_code')(e.target.value)} /></Field>
-            <Field label="Credit note type code" hint="NRS: 380 Credit Note"><input className={inputClass} maxLength={3} disabled={!canEdit} value={form.nrs_credit_note_type_code || ''} onChange={(e) => set('nrs_credit_note_type_code')(e.target.value)} /></Field>
-          </div>
-          <EInvoicingReadinessPanel />
-          <NrsConnectionPanel enabled={!!settings?.einvoicing_enabled} />
+          <Link href="/finance/e-invoicing"><Button variant="outline">Open E-invoicing (NRS)</Button></Link>
         </section>
 
         {canEdit && (
@@ -267,7 +209,7 @@ export default function BooksSettingsPage() {
               <tbody className="divide-y">
                 {banks.map((b) => (
                   <tr key={b.id}>
-                    <td className="px-4 py-2 font-medium">{b.name}{!b.is_active && <span className="ml-2 text-xs text-gray-400">inactive</span>}</td>
+                    <td className="px-4 py-2 font-medium">{b.name}{!b.is_active && <span className="ml-2 text-xs text-gray-400">inactive</span>}{b.show_on_invoices && b.is_active && <span className="ml-2 text-xs rounded-full bg-green-100 text-green-800 px-2 py-0.5">on invoices</span>}</td>
                     <td className="px-4 py-2">{b.bank_name}</td>
                     <td className="px-4 py-2">{b.account_number}</td>
                     <td className="px-4 py-2">
@@ -297,6 +239,10 @@ export default function BooksSettingsPage() {
               ))}
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={bankForm.is_active !== false} onChange={(e) => setBankForm({ ...bankForm, is_active: e.target.checked })} /> Active</label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={!!bankForm.show_on_invoices} onChange={(e) => setBankForm({ ...bankForm, show_on_invoices: e.target.checked })} />
+              <span>Show on invoices<span className="block text-xs text-gray-500">Printed under &quot;Please pay to&quot; on customer invoices.</span></span>
+            </label>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setBankForm(null)}>Cancel</Button>
               <Button disabled={saveBank.isPending || !bankForm.name || !bankForm.bank_name || !bankForm.account_number} onClick={() => saveBank.mutate(bankForm)}>Save</Button>
