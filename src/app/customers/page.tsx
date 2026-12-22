@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
 import { AppLayout } from '@/components/layout/AppLayout'
+import { CUSTOMER_CATEGORIES } from './[id]/TaxDetailsEditor'
 import api from '@/lib/apiClient'
 import { useCan } from '@/hooks/usePermissions'
 import { Button } from '@/components/ui/Button'
@@ -71,7 +72,10 @@ export default function CustomersPage() {
     contact_person: '',
     credit_limit: '',
     payment_terms: '',
-    notes: ''
+    notes: '',
+    tax_id: '',
+    customer_category: 'retail',
+    is_own_branch: false,
   })
 
   const itemsPerPage = 30
@@ -109,7 +113,10 @@ export default function CustomersPage() {
         contact_person: '',
         credit_limit: '',
         payment_terms: '',
-        notes: ''
+        notes: '',
+        tax_id: '',
+        customer_category: 'retail',
+        is_own_branch: false,
       })
     },
     onError: (error) => {
@@ -138,6 +145,9 @@ export default function CustomersPage() {
       contact_person: formData.contact_person || undefined,
       credit_limit: formData.credit_limit ? parseFloat(formData.credit_limit) : undefined,
       payment_terms: formData.payment_terms ? parseInt(formData.payment_terms) : undefined,
+      tax_id: formData.tax_id.trim() || undefined,
+      customer_category: formData.customer_category,
+      is_own_branch: formData.is_own_branch,
       notes: formData.notes || undefined,
     }
 
@@ -335,6 +345,35 @@ export default function CustomersPage() {
                     min="0"
                   />
                 </div>
+              </div>
+
+              {/* Tax and NRS e-invoicing */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Category</label>
+                  <select
+                    value={formData.customer_category}
+                    onChange={(e) => setFormData({ ...formData, customer_category: e.target.value })}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                  >
+                    {CUSTOMER_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">TIN</label>
+                  <input
+                    type="text"
+                    value={formData.tax_id}
+                    onChange={(e) => setFormData({ ...formData, tax_id: e.target.value })}
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                    placeholder="Needed on NRS e-invoices for businesses"
+                  />
+                </div>
+                <label className="flex items-start gap-2 text-sm md:col-span-2">
+                  <input type="checkbox" className="mt-1" checked={formData.is_own_branch}
+                    onChange={(e) => setFormData({ ...formData, is_own_branch: e.target.checked })} />
+                  <span>Our own branch (e.g. GUDU SHOP)<span className="block text-xs text-gray-500">Supplies to it get no tax invoice and are not reported to the NRS.</span></span>
+                </label>
               </div>
 
               {/* Notes */}

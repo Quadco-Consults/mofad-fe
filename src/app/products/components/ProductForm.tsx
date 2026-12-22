@@ -143,6 +143,18 @@ export function ProductForm({
             </div>
 
             <div className="mt-4">
+              <FormInput
+                label="HS code"
+                name="hs_code"
+                placeholder="e.g. 2710.19.50"
+                value={formData.hs_code}
+                onChange={(e: any) => onChange('hs_code', e.target.value)}
+                error={formErrors.hs_code}
+                helpText="Harmonised System code for the NRS e-invoice (customs tariff code for the product)."
+              />
+            </div>
+
+            <div className="mt-4">
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Description
               </label>

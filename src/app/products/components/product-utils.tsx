@@ -147,6 +147,7 @@ export const initialFormData: ProductFormData = {
   name: '',
   code: '',
   description: '',
+  hs_code: '',
   category: 'engine_oil',
   subcategory: '',
   brand: '',

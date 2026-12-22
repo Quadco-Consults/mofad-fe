@@ -10,6 +10,7 @@ import apiClient from '@/lib/apiClient'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { StatValue, StatHint } from '@/components/ui/StatValue'
 import { CreditLimitEditor } from './CreditLimitEditor'
+import { TaxDetailsEditor } from './TaxDetailsEditor'
 import { useCan } from '@/hooks/usePermissions'
 import {
   ArrowLeft,
@@ -361,6 +362,20 @@ export default function CustomerDetailPage() {
                   </div>
                 </div>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Tax and NRS e-invoicing */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Building className="w-5 h-5" />
+                Tax and e-invoicing
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <TaxDetailsEditor customerId={customerId} taxId={(customer as any).tax_id}
+                category={(customer as any).customer_category} isOwnBranch={(customer as any).is_own_branch} />
             </CardContent>
           </Card>
 

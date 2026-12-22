@@ -143,6 +143,7 @@ export interface Product {
   id: number
   name: string
   code: string
+  hs_code?: string
   description?: string
   category: 'fuel' | 'lubricant' | 'additive' | 'service' | 'equipment' | 'other' | 'engine_oil' | 'hydraulic_oil' | 'gear_oil' | 'brake_fluid' | 'coolant' | 'grease' | 'filter'
   subcategory?: string
@@ -195,6 +196,7 @@ export interface Product {
 export interface ProductFormData {
   name: string
   code?: string
+  hs_code?: string
   description?: string
   category: 'fuel' | 'lubricant' | 'additive' | 'service' | 'equipment' | 'other' | 'engine_oil' | 'hydraulic_oil' | 'gear_oil' | 'brake_fluid' | 'coolant' | 'grease' | 'filter'
   subcategory?: string

@@ -184,6 +184,7 @@ export default function ProductDetailPage() {
     setFormData({
       name: p.name,
       description: p.description || '',
+      hs_code: p.hs_code || '',
       category: p.category,
       subcategory: p.subcategory || '',
       brand: p.brand || '',
